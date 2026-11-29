@@ -1,5 +1,5 @@
 name = "Goalkeeper A"
-reaction_rate = 50
+reaction_rate = 90
 speed_rate = 50
 tackle_rate = 50
 shot_power = 50
