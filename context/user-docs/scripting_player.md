@@ -1,9 +1,7 @@
 # Lua Scripts: Player Reference
 
 Development-stage documentation: a scripting reference for those configuring
-players and teams. Full data formats (`static.toml`, `tactical.toml`, `context`, `GAME_DATA`,
-decision) — [`protocols.md`](protocols.md); general context — [`project_overview.md`](project_overview.md);
-script internals — [`scripting_developer.md`](scripting_developer.md).
+players and teams.
 
 IMPORTANT: user-authored Lua scripts are an intermediate state. In the future a dedicated user language will be developed and transpiled to Lua. Therefore, at the development stage many capabilities of user Lua scripts (for example, direct calls to core.lua functions) are not restricted: they will not be available to the user in the real user programming language. Nevertheless, the separation of abstraction levels must be observed.
 
@@ -65,7 +63,7 @@ team preambles or player scripts.
 
 Squad numbers identify players for now; a dedicated DSL "player" type will replace them later.
 
-### 3.1 State Access ([`core.lua`](../ynwa-scripts/preambles/core.lua))
+### 3.1 State Access ([`core.lua`](../../ynwa-scripts/preambles/core.lua))
 
 | Function | Returns |
 |---|---|
@@ -74,18 +72,20 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `my_team_name()` | `"A"` or `"B"` |
 | `get_ball_owner_team()` | `"A"`, `"B"`, or `"None"` |
 
-### 3.2 Queries ([`stdlib.lua`](../ynwa-scripts/preambles/stdlib.lua))
+### 3.2 Queries ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
 
 | Function | Parameters | Returns |
 |---|---|---|
 | `distance(p1, p2)` | two positions | horizontal distance (without Y) |
 | `teammate_position(n)` | squad number | teammate position (opaque `{x, y, z}`) |
 | `opponent_position(n)` | squad number | opponent position (opaque `{x, y, z}`) |
-| `ball_owner_number()` | — | squad number of the ball owner, or `nil` when nobody possesses the ball |
+| `teammate_numbers()` | — | squad numbers of teammates, excluding me |
+| `opponent_numbers()` | — | squad numbers of opponents |
+| `ball_owner_number()` | — | squad number of the ball owner, or `nil` when nobody possesses it (including during an in-flight pass, while `get_ball_owner_team()` still reports the passing team) |
 | `count_teammates_around(pos, r)` | position, radius | number of teammates (including me) strictly closer than `r` |
 | `count_opponents_around(pos, r)` | position, radius | number of opponents strictly closer than `r` |
 
-### 3.3 Condition Checks ([`stdlib.lua`](../ynwa-scripts/preambles/stdlib.lua))
+### 3.3 Condition Checks ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
 
 | Function | Parameters | Returns |
 |---|---|---|
@@ -97,25 +97,35 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `is_opponent_ahead/behind/left/right(n)` | squad number | the same checks for an opponent |
 | `is_ball_ahead()` / `is_ball_behind()` | — | ball is strictly closer to the opponent goal / own goal along Z than me (no tolerance; false for both when level) |
 
-### 3.4 Decision-Making Functions ([`stdlib.lua`](../ynwa-scripts/preambles/stdlib.lua))
+### 3.4 Decision-Making Functions ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
 
 | Function | Parameters | Action |
 |---|---|---|
 | `stop(reason?)` | reason | stop in place |
-| `chase_ball()` | — | run after the ball |
-| `run_to_region(from, to)` | corner notations | run to the center of the region |
-| `run_to_start_position()` | — | run to the center of the `start` region |
-| `run_to_attack_position()` | — | run to the center of the `attack` region |
-| `run_to_defence_position()` | — | run to the center of the `defence` region |
-| `run_to_opponent_penalty_area()` | — | run to the center of the opponent's penalty area |
-| `kick_to_position(pos, reason?)` | opaque position, reason | kick to that position |
-| `kick_to_opponent_goal()` | — | kick at the opponent's goal |
-| `default_goalkeeper_cover_position()` | — | take a position on the goal line: Z from the `defence` region, X follows the ball clamped by the goal width |
-| `default_goalkeeper_with_ball()` | — | pass to the nearest teammate at least 15 m away, otherwise kick at the opponent's goal |
+| `chase_ball(reason?)` | reason | run after the ball, leading a moving ball |
+| `run_to_region(from, to, reason?)` | corner notations, reason | run to the center of the region |
+| `run_to_start_position(reason?)` | reason | run to the center of the `start` region |
+| `run_to_attack_position(reason?)` | reason | run to the center of the `attack` region |
+| `run_to_defence_position(reason?)` | reason | run to the center of the `defence` region |
+| `run_to_opponent_penalty_area(reason?)` | reason | run to the center of the opponent's penalty area |
+| `kick_to_position(pos, speed, reason?)` | opaque position, speed (m/s), reason | kick to that position |
+| `pass_to(number, reason?)` | squad number, reason | lead a teammate and pass to them |
+| `kick_to_opponent_goal(reason?)` | reason | kick at the opponent's goal |
+| `default_goalkeeper_cover_position(reason?)` | reason | take a position on the goal line: Z from the `defence` region, X follows the ball clamped by the goal width |
+| `default_goalkeeper_with_ball(reason?)` | reason | pass to the nearest teammate at least 15 m away, otherwise kick at the opponent's goal |
+
+### 3.5 Iterators ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
+
+`for ... in` helpers over squad-number lists:
+
+| Function | Parameters | Yields |
+|---|---|---|
+| `each(numbers)` | squad-number list | each number in list order |
+| `order_by_distance_asc(numbers)` | teammate-number list | teammate numbers by ascending distance to me, stable on ties |
 
 ## 4. Team Preamble and `team_play`
 
-[`preamble.lua`](../teams/team_a/preamble.lua) — team tactics. Defines the `team_play` table
+[`preamble.lua`](../../teams/team_a/preamble.lua) — team tactics. Defines the `team_play` table
 (default behavior for all players) and common tables (e.g., `goalkeeper_play`).
 
 `team_play` is a table whose keys are ball-possession states:
@@ -142,7 +152,7 @@ The `make_decision()` dispatcher is defined in stdlib and calls the handler in t
 
 ## 5. Player Script and `player_play`
 
-[`script.lua`](../teams/team_a/players/10/script.lua) — the optional player script. Defines
+[`script.lua`](../../teams/team_a/players/10/script.lua) — the optional player script. Defines
 the `player_play` table — a partial override: specified states replace `team_play`,
 unspecified ones fall back to `team_play`.
 
@@ -161,8 +171,8 @@ player_play = { i_have_ball = forward_with_ball }
 Region and zone objects are internal to the engine preambles: team preambles and player
 scripts never receive or inspect them directly. Use the public functions instead:
 
-- tactical regions: `run_to_attack_position()`, `run_to_defence_position()`,
-  `run_to_region(from, to)`;
+- tactical regions: `run_to_start_position()`, `run_to_attack_position()`,
+  `run_to_defence_position()`, `run_to_region(from, to)`;
 - the opponent penalty area: `is_in_opponent_penalty_area()`,
   `run_to_opponent_penalty_area()`;
 - positions: `my_position()`, `ball_position()`, `teammate_position(n)`,
