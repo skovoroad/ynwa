@@ -33,3 +33,11 @@
 #### Scenario: Accuracy-scaled kick speed spread never exceeds the cap
 - **WHEN** a player with `shot_accuracy = 100` and a player with `shot_accuracy = 10` each kick the ball at `temperature = 1.0`
 - **THEN** the `shot_accuracy = 100` player's ball speed stays within `[95%, 100%]` of the capped reference speed, and the `shot_accuracy = 10` player's ball speed stays within `[75%, 100%]` of the capped reference speed, never exceeding it
+
+### Requirement: Physics System Kinematics and Ball Friction
+
+`PhysicsSystem` SHALL compute `dt = timestamp - self.last_update` (init `0.0`), update `last_update = timestamp`, and return if `dt <= 0.0`. Players integrate `position += velocity * dt` without inertia, collisions, or boundary clamping. A possessed ball snaps to its owner's position with `velocity = 0`; a moving free ball decelerates by `3.5` m/s² (clamped at `0.0` speed) **before** integrating `ball.position += ball.velocity * dt` (no gravity or bounce).
+
+#### Scenario: Semi-implicit free-ball friction integration without direction reversal
+- **WHEN** `PhysicsSystem` advances a moving free ball over `dt > 0.0`
+- **THEN** ball speed is first reduced by `3.5 * dt` m/s (clamped to `>= 0.0` so friction never reverses velocity) and the updated velocity is then multiplied by `dt` to advance `ball.position`

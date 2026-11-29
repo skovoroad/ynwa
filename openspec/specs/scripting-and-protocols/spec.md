@@ -38,7 +38,7 @@ At `DecisionEngine::new`, each VM SHALL bind `static_data` **once** to global `G
 
 ### Requirement: Engine Config and `GAME_DATA` JSON Schema
 
-Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "players": [{"script", "team", "static_data"}]}` where each player's `static_data` (exposed as `GAME_DATA`) contains `field: {width, length, columns, rows}`, `physics: {max_player_speed, max_kick_speed, ball_friction}` sourced from `ynwa-core` constants, and `zones` transformed into that player's team orientation (`Team::B` coordinates and arc angles flipped, while zone keys `<name>` / `<name>_a` / `<name>_b` keep their canonical names).
+Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "players": [{"script", "team", "static_data"}]}` where each player's `static_data` (exposed as `GAME_DATA`) contains `field: {width, length, columns, rows}`, `physics: {max_kick_speed, max_player_speed, avg_player_speed, ball_friction}` sourced from `ynwa-core` constants, and `zones` transformed into that player's team orientation (`Team::B` coordinates and arc angles flipped, while zone keys `<name>` / `<name>_a` / `<name>_b` keep their canonical names).
 
 #### Scenario: Zone JSON representations in `GAME_DATA.zones`
 - **WHEN** `Field` zones are serialized into `GAME_DATA.zones`
@@ -46,7 +46,7 @@ Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "play
 
 #### Scenario: Physics constants in `GAME_DATA.physics`
 - **WHEN** a player's `GAME_DATA` is initialized
-- **THEN** `GAME_DATA.physics` contains `max_player_speed`, `max_kick_speed`, and `ball_friction` matching the engine's `MAX_SPEED_METERS_PER_SECOND`, `kick_speed(100)`, and `BALL_FRICTION_DECELERATION` constants
+- **THEN** `GAME_DATA.physics` contains `max_kick_speed`, `max_player_speed`, `avg_player_speed`, and `ball_friction` matching the engine's `kick_speed(100)`, `MAX_SPEED_METERS_PER_SECOND`, `AVG_SPEED_METERS_PER_SECOND`, and `BALL_FRICTION_DECELERATION` constants
 
 ### Requirement: Per-Decision `context` JSON Schema and Semantics
 
@@ -62,11 +62,15 @@ Per-tick `context` SHALL be constructed in the caller's team orientation with `m
 
 ### Requirement: `LuaDecision` Return Schema and Validation
 
-Lua `make_decision()` SHALL return a table deserializable into `LuaDecision` (`action` in `"stop" | "run" | "kick"`) with optional top-level string `reason`, then parsed into domain `Decision` (still in team orientation). Invalid actions, missing targets, unknown `target_type` (including `"ball"`), non-finite coordinates, or malformed grid notations MUST return an error.
+Lua `make_decision()` SHALL return a table deserializable into `LuaDecision` (`action` in `"stop" | "run" | "kick"`) with optional top-level string `reason`, then parsed into domain `Decision` (still in team orientation). A `"kick"` decision MUST carry a finite positive `speed` (m/s). Invalid actions, missing targets, a missing/invalid kick `speed`, unknown `target_type` (including `"ball"`), non-finite coordinates, or malformed grid notations MUST return an error.
 
 #### Scenario: Valid Lua decision variants
 - **WHEN** `make_decision()` returns a decision table
-- **THEN** `{action="stop", reason?}` -> `Decision::Stop`; `{action="run", target_type="point", target={x, z, y?=0}, reason?}` -> `Run(Point)`; `{action="run", target_type="cell", target="M10", reason?}` -> `Run(GridCell)`; `{action="run", target_type="region", target={from="A1", to="C3"}, reason?}` -> `Run(Region)`; and `{action="kick", target={x, z, y?=0}, reason?}` -> `Decision::Kick`
+- **THEN** `{action="stop", reason?}` -> `Decision::Stop`; `{action="run", target_type="point", target={x, z, y?=0}, reason?}` -> `Run(Point)`; `{action="run", target_type="cell", target="M10", reason?}` -> `Run(GridCell)`; `{action="run", target_type="region", target={from="A1", to="C3"}, reason?}` -> `Run(Region)`; and `{action="kick", target={x, z, y?=0}, speed=<m/s>, reason?}` -> `Decision::Kick { target, speed }`
+
+#### Scenario: Missing or invalid kick `speed` rejected
+- **WHEN** `make_decision()` returns `{action="kick", target={x, z}}` without `speed`, or with a non-finite or non-positive `speed`
+- **THEN** decision parsing returns an error
 
 #### Scenario: Removed `"ball"` target_type rejected
 - **WHEN** `make_decision()` returns `{action="run", target_type="ball"}`
@@ -86,19 +90,19 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** `stdlib.lua` provides:
   - queries: `distance(p1, p2)` (2D XZ, ignoring `y`), `teammate_position(number)`, `opponent_position(number)`, `teammate_numbers()` (squad numbers of all teammates excluding me), `opponent_numbers()` (squad numbers of all opponents), `ball_owner_number()`, `count_teammates_around(pos, radius)`, `count_opponents_around(pos, radius)`
   - predicates: `is_in_region(from, to)`, `is_in_opponent_penalty_area()`, `is_teammate_free(number)`, `is_opponent_free(number)`, `is_teammate_ahead(number)`, `is_teammate_behind(number)`, `is_teammate_left(number)`, `is_teammate_right(number)`, `is_opponent_ahead(number)`, `is_opponent_behind(number)`, `is_opponent_left(number)`, `is_opponent_right(number)`, `is_ball_ahead()`, `is_ball_behind()`
-  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
+  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
 - **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, `kick_to_cell`, and `kick_to_region` do not exist
 - **AND** `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
 
 #### Scenario: Lead-targeted `chase_ball`
 - **WHEN** a script calls `chase_ball(reason?)` while the ball is moving
-- **THEN** `stdlib.lua` computes a linear lead point `ball_pos + ball_vel * t_est` using `t_est = min(distance(my_pos, ball_pos) / AVG_PLAYER_SPEED, 0.5 * ball_speed / BALL_FRICTION, MAX_LEAD_TIME)`, clamps the target point inside `[0, field.width] x [0, field.length]`, and returns `{action = "run", target_type = "point", target = {x, z, y = 0}, reason = compose_reason(reason, "chase_ball")}`
+- **THEN** `stdlib.lua` computes a linear lead point `ball_pos + ball_vel * t_est` using `t_est = min(distance(my_pos, ball_pos) / AVG_PLAYER_SPEED, 0.5 * ball_speed / BALL_FRICTION, MAX_LEAD_TIME)`, clamps the target point inside `[0, field.width] x [0, field.length]`, and returns `{action = "run", target_type = "point", target = {x, z, y = 0}, reason = compose_reason(reason, "chase_ball")}` where `AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed`
 - **AND** when the ball is stationary (`ball_speed == 0`), the target point equals `ball_position()`
 
 #### Scenario: Lead-targeted `pass_to`
 - **WHEN** a script calls `pass_to(number, reason?)`
-- **THEN** `stdlib.lua` computes a linear lead point `teammate_pos + teammate_vel * t_est` using `t_est = min(distance(my_pos, teammate_pos) / AVG_PASS_SPEED, MAX_LEAD_TIME)`, clamps the target point inside `[0, field.width] x [0, field.length]` (with field margin), and returns `kick_to_position(target, compose_reason(reason, "pass_to_#" .. number))`
+- **THEN** `stdlib.lua` computes a linear lead point `teammate_pos + teammate_vel * t_est` using `t_est = min(distance(my_pos, teammate_pos) / PASS_ESTIMATE_SPEED(distance), MAX_LEAD_TIME)`, where `PASS_ESTIMATE_SPEED(d) = (PASS_SPEED + sqrt(max(PASS_SPEED² − 2·BALL_FRICTION·d, 0))) / 2` is a rough friction-aware average ball speed over `d` meters, clamps the target point inside `[0, field.width] x [0, field.length]` (with field margin), and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_to_#" .. number)`
 - **AND** when `number` does not exist on the caller's team, `pass_to` raises a descriptive Lua `error(...)`
 
 #### Scenario: Counting players around a position
@@ -127,13 +131,25 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** it returns the squad number of the player of either team who possesses the ball, or `nil` when nobody possesses it (including during an in-flight pass, while `get_ball_owner_team()` still reports the passing team)
 
 #### Scenario: Kick to an opaque position
-- **WHEN** a script calls `kick_to_position(teammate_position(7), "pass_to_#7")`
-- **THEN** the decision is a kick targeting teammate 7's position with reason `"pass_to_#7"`; without `reason` the reason is `"kick_to_position(<x>,<z>)"`
+- **WHEN** a script calls `kick_to_position(pos, speed, reason)`
+- **THEN** the decision is a kick targeting `pos` with `speed` (m/s) and the given `reason`; without `reason` the reason is `"kick_to_position(<x>,<z>)"`
 
 #### Scenario: Unknown player number error handling
 - **WHEN** a script calls `teammate_position(number)`, `opponent_position(number)`, or any `is_teammate_*` / `is_opponent_*` predicate with a squad number that does not exist on that team
 - **THEN** `stdlib.lua` raises a descriptive Lua `error(...)` instead of returning `nil` or falling back to a default kick
 - **AND** squad numbers are a provisional player identifier, to be revisited together with the DSL "player" type
+
+### Requirement: Reference kick speed selection in `stdlib.lua`
+
+`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to` SHALL strike with a constant `PASS_SPEED = 17.0` m/s and lead its target using the friction-aware `PASS_ESTIMATE_SPEED(d)` average described above, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
+
+#### Scenario: Pass strikes at a constant reference speed
+- **WHEN** a script calls `pass_to(number)` regardless of the caller's `shot_power`
+- **THEN** the returned kick decision carries `speed = 17.0` m/s
+
+#### Scenario: Shot strikes at the engine maximum reference
+- **WHEN** a script calls `kick_to_opponent_goal()` for any player
+- **THEN** the returned kick decision targets the opponent goal center and carries `speed = GAME_DATA.physics.max_kick_speed`
 
 ### Requirement: Bounded Loop Iterators in `stdlib.lua`
 
