@@ -1,0 +1,23 @@
+number = 9
+
+[play_positions]
+attack  = "V26"
+defence = "V14"
+
+[set_piece_positions]
+"kick off own"                 = "V14"
+"kick off opp"                 = "V14"
+"goal kick own"                = "V14"
+"goal kick opp"                = "V14"
+"corner own left"              = "V14"
+"corner own right"             = "on_ball"
+"corner opp left"              = "V14"
+"corner opp right"             = "V14"
+"throw in own left own half"   = "V14"
+"throw in own left opp half"   = "V14"
+"throw in own right own half"  = "V14"
+"throw in own right opp half"  = "on_ball"
+"throw in opp left own half"   = "V14"
+"throw in opp left opp half"   = "V14"
+"throw in opp right own half"  = "V14"
+"throw in opp right opp half"  = "V14"
