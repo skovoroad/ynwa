@@ -7,6 +7,7 @@ use crate::game::{
     BallDef, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
     REGION_START_POSITION,
 };
+use crate::physics_util::player_speed;
 use crate::region::{GridCell, Region};
 use crate::team::Team;
 use crate::test_utils::deterministic_rng;
@@ -88,25 +89,41 @@ fn region_target_resolves_to_region_center() {
 }
 
 #[test]
+fn velocity_magnitude_matches_player_speed() {
+    let from = Point3D::from_meters(0.0, 0.0, 0.0);
+    let to = Point3D::from_meters(0.0, 0.0, 10.0);
+
+    for speed_rate in [10, 50, 100] {
+        let velocity = calculate_velocity(&from, &to, speed_rate);
+        let speed = velocity.z.get::<meter_per_second>();
+        assert!(
+            (speed - player_speed(speed_rate)).abs() < 1e-4,
+            "speed_rate={speed_rate}: expected {} m/s, got {speed}",
+            player_speed(speed_rate)
+        );
+    }
+}
+
+#[test]
 fn velocity_points_to_target_at_full_speed_for_rate_100() {
     let from = Point3D::from_meters(0.0, 0.0, 0.0);
     let to = Point3D::from_meters(10.0, 0.0, 0.0);
 
     let velocity = calculate_velocity(&from, &to, 100);
 
-    assert!((velocity.x.get::<meter_per_second>() - 10.0).abs() < 1e-4);
+    assert!((velocity.x.get::<meter_per_second>() - player_speed(100)).abs() < 1e-4);
     assert!(velocity.y.get::<meter_per_second>().abs() < 1e-6);
     assert!(velocity.z.get::<meter_per_second>().abs() < 1e-6);
 }
 
 #[test]
-fn velocity_scales_linearly_with_speed_rate() {
+fn velocity_uses_player_speed_for_mid_rating() {
     let from = Point3D::from_meters(0.0, 0.0, 0.0);
     let to = Point3D::from_meters(0.0, 0.0, 10.0);
 
     let velocity = calculate_velocity(&from, &to, 50);
 
-    assert!((velocity.z.get::<meter_per_second>() - 5.0).abs() < 1e-4);
+    assert!((velocity.z.get::<meter_per_second>() - 6.79).abs() < 1e-2);
 }
 
 #[test]

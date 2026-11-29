@@ -130,7 +130,7 @@ impl ReplayDriver {
                     calculate_velocity(&player_position, &target_point, speed_rate);
             }
             // A kick only releases the player; the ball velocity comes from `KickOutcome`.
-            Decision::Kick(_) => {}
+            Decision::Kick { .. } => {}
         }
 
         game.state.player_states[player_index].decision_processed = true;

@@ -266,11 +266,14 @@ impl DecisionMaker for ShootAtOpponentGoal {
     ) -> Result<(Decision, Option<String>), DecisionError> {
         let decision = if game.state.ball_state.possessed_by == Some(player_index) {
             let field = &game.config().field;
-            Decision::Kick(Point3D::from_meters(
-                field.width().get::<meter>() / 2.0,
-                0.0,
-                field.length().get::<meter>(),
-            ))
+            Decision::Kick {
+                target: Point3D::from_meters(
+                    field.width().get::<meter>() / 2.0,
+                    0.0,
+                    field.length().get::<meter>(),
+                ),
+                speed: 20.0,
+            }
         } else {
             Decision::Run(DecisionTarget::Point(game.state.ball_state.position))
         };

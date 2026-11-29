@@ -4,7 +4,7 @@
 team_play = {
     i_have_ball = function()
         -- Center of cell V40 on the 68 × 104.6 m football field.
-        return kick_to_position({x = 56.23, z = 103.31})
+        return kick_to_position({x = 56.23, z = 103.31}, GAME_DATA.physics.max_kick_speed)
     end,
     team_has_ball     = chase_ball,
     ball_is_free      = chase_ball,

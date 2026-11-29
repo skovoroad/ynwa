@@ -129,7 +129,8 @@ fn test_kick_to_opponent_goal() {
         player_state.last_error
     );
 
-    let Some(ynwa_core::game::Decision::Kick(target)) = &player_state.current_decision else {
+    let Some(ynwa_core::game::Decision::Kick { target, speed }) = &player_state.current_decision
+    else {
         panic!(
             "Expected Kick decision, got: {:?}",
             player_state.current_decision
@@ -167,6 +168,10 @@ fn test_kick_to_opponent_goal() {
     assert!(
         (target_z - expected_z).abs() < 0.1,
         "kick target z={target_z:.4} must equal goal center z={expected_z:.4}"
+    );
+    assert!(
+        (*speed - ynwa_core::physics_util::MAX_KICK_SPEED).abs() < 0.01,
+        "kick speed {speed} must equal the engine maximum reference speed"
     );
 }
 
@@ -238,7 +243,7 @@ function make_decision()
     if is_in_region("M20", "N25") then
         return {action = "stop"}
     else
-        return {action = "kick", target = {x = 0, z = 0}}
+        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
     end
 end
 "#;
@@ -267,7 +272,7 @@ function make_decision()
     if is_in_region("M20", "N25") then
         return {action = "stop"}
     else
-        return {action = "kick", target = {x = 0, z = 0}}
+        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
     end
 end
 "#;
@@ -281,7 +286,7 @@ end
     assert!(
         matches!(
             game.state().player_states[0].current_decision,
-            Some(Decision::Kick(_))
+            Some(Decision::Kick { .. })
         ),
         "Expected Kick (outside region), got: {:?}",
         game.state().player_states[0].current_decision
@@ -322,7 +327,7 @@ function make_decision()
     if is_in_region("M20", "N25") then
         return {action = "stop"}
     else
-        return {action = "kick", target = {x = 0, z = 0}}
+        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
     end
 end
 "#;
@@ -353,7 +358,7 @@ fn test_is_in_region_max_boundary_exclusive() {
     // One epsilon past max_x and max_z — must be outside regardless of float precision
     assert!(matches!(
         check_m20_n25(14.0 * cell_w + 0.001, 25.0 * cell_h + 0.001),
-        Some(Decision::Kick(_))
+        Some(Decision::Kick { .. })
     ));
 }
 
@@ -367,7 +372,7 @@ function make_decision()
     if is_in_region("A1", "A1") then
         return {action = "stop"}
     else
-        return {action = "kick", target = {x = 0, z = 0}}
+        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
     end
 end
 "#;
@@ -632,7 +637,7 @@ fn point_target(state: &ynwa_core::game::PlayerState) -> (f32, f32) {
 
 fn kick_target(state: &ynwa_core::game::PlayerState) -> (f32, f32) {
     use uom::si::length::meter;
-    let Some(Decision::Kick(target)) = &state.current_decision else {
+    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
         panic!("Expected Kick, got: {:?}", state.current_decision);
     };
     (target.x.get::<meter>(), target.z.get::<meter>())
@@ -968,7 +973,7 @@ end
 fn test_kick_to_position_default_reason() {
     let script = r#"
 function make_decision()
-    return kick_to_position({x = 12.5, z = 34.5})
+    return kick_to_position({x = 12.5, z = 34.5}, 17.0)
 end
 "#;
     let mut game = create_test_game_with_preambles(script);
@@ -978,12 +983,13 @@ end
     ds.update(&mut game, 1.0);
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick(target)) = &state.current_decision else {
+    let Some(Decision::Kick { target, speed }) = &state.current_decision else {
         panic!("Expected Kick, got: {:?}", state.current_decision);
     };
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 12.5).abs() < 0.01);
     assert!((target.z.get::<meter>() - 34.5).abs() < 0.01);
+    assert!((speed - 17.0).abs() < 0.01);
     assert_eq!(
         state.decision_reason.as_deref(),
         Some("kick_to_position(12.5,34.5)")
@@ -994,7 +1000,7 @@ end
 fn test_kick_to_position_explicit_reason() {
     let script = r#"
 function make_decision()
-    return kick_to_position({x = 1.0, z = 2.0}, "pass_to_#2")
+    return kick_to_position({x = 1.0, z = 2.0}, 17.0, "pass_to_#2")
 end
 "#;
     let mut game = create_test_game_with_preambles(script);
@@ -1004,7 +1010,10 @@ end
     ds.update(&mut game, 1.0);
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Kick(_))));
+    assert!(matches!(
+        state.current_decision,
+        Some(Decision::Kick { .. })
+    ));
     assert_eq!(state.decision_reason.as_deref(), Some("pass_to_#2"));
 }
 
@@ -1052,13 +1061,13 @@ fn test_chase_ball_stationary_targets_ball_position() {
 
 #[test]
 fn test_chase_ball_leads_moving_ball() {
-    // 20 m away at 10 m/s: 20 / 7 ≈ 2.86 s, capped by MAX_LEAD_TIME to 1.5 s → 15 m ahead.
+    // 20 m away at 10 m/s: the stopping-time cap 0.5·10/3.5 ≈ 1.43 s bounds the lead → 14.29 m ahead.
     let state = run_chase_ball((10.0, 40.0), (30.0, 40.0), (10.0, 0.0));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let (x, z) = point_target(&state);
     assert!(
-        (x - 45.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
-        "expected lead (45, 40), got ({x}, {z})"
+        (x - 44.286).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected lead (44.286, 40), got ({x}, {z})"
     );
 }
 
@@ -1066,10 +1075,10 @@ fn test_chase_ball_leads_moving_ball() {
 fn test_chase_ball_leads_diagonal_velocity() {
     // Ball velocity is oblique to the grid, so both components contribute to the lead.
     let cases = [
-        // Ball speed 10, stopping-time cap 2.5 s, player needs 28.28 / 7 ≈ 4.04 s → 1.5 s.
-        ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (39.0, 42.0)),
-        // Ball speed 4, stopping-time cap 1.0 s, player needs 5 / 7 ≈ 0.71 s → 0.71 s.
-        ((10.0, 10.0), (13.0, 14.0), (2.4, 3.2), (14.714, 16.286)),
+        // Ball speed 10, stopping-time cap 0.5·10/3.5 ≈ 1.43 s; player would need 28.28/6.79 ≈ 4.17 s.
+        ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (38.571, 41.429)),
+        // Ball speed 4, stopping-time cap 0.5·4/3.5 ≈ 0.57 s; player would need 5/6.79 ≈ 0.74 s.
+        ((10.0, 10.0), (13.0, 14.0), (2.4, 3.2), (14.371, 15.829)),
     ];
 
     for (caller, ball_pos, ball_vel, expected) in cases {
@@ -1085,13 +1094,13 @@ fn test_chase_ball_leads_diagonal_velocity() {
 
 #[test]
 fn test_chase_ball_respects_stopping_distance() {
-    // A far player: 39 m / 7 ≈ 5.58 s, capped by half the 1.25 s stopping time → 6.25 m ahead.
+    // A far player would need 39/6.79 ≈ 5.74 s, but the stopping-time cap 0.5·5/3.5 ≈ 0.71 s bounds the lead to the stopping point.
     let state = run_chase_ball((5.0, 10.0), (30.0, 40.0), (5.0, 0.0));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let (x, z) = point_target(&state);
     assert!(
-        (x - 36.25).abs() < 0.01 && (z - 40.0).abs() < 0.01,
-        "expected lead (36.25, 40), got ({x}, {z})"
+        (x - 33.571).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected lead (33.571, 40), got ({x}, {z})"
     );
 }
 
@@ -1121,18 +1130,19 @@ fn test_pass_to_stationary_teammate() {
         "function make_decision() return pass_to(2) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick(target)) = &state.current_decision else {
+    let Some(Decision::Kick { target, speed }) = &state.current_decision else {
         panic!("Expected Kick, got: {:?}", state.current_decision);
     };
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 30.0).abs() < 0.01);
     assert!((target.z.get::<meter>() - 10.0).abs() < 0.01);
+    assert!((speed - 17.0).abs() < 0.01, "pass speed must be 17 m/s");
     assert_eq!(state.decision_reason.as_deref(), Some("pass_to_#2"));
 }
 
 #[test]
 fn test_pass_to_leads_moving_teammate() {
-    // 20 m away at AVG_PASS_SPEED 12 m/s: 1.67 s, capped by MAX_LEAD_TIME to 1.5 s → 7.5 m ahead.
+    // 20 m away: friction-aware average speed ≈ 14.60 m/s → 20 / 14.60 ≈ 1.37 s → 6.85 m ahead.
     let state = run_pass_to(
         (10.0, 10.0),
         (30.0, 10.0),
@@ -1140,11 +1150,11 @@ fn test_pass_to_leads_moving_teammate() {
         "function make_decision() return pass_to(2) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick(target)) = &state.current_decision else {
+    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
         panic!("Expected Kick, got: {:?}", state.current_decision);
     };
     use uom::si::length::meter;
-    assert!((target.x.get::<meter>() - 37.5).abs() < 0.01);
+    assert!((target.x.get::<meter>() - 36.848).abs() < 0.01);
     assert!((target.z.get::<meter>() - 10.0).abs() < 0.01);
 }
 
@@ -1152,10 +1162,10 @@ fn test_pass_to_leads_moving_teammate() {
 fn test_pass_to_leads_diagonal_velocity() {
     // Teammate velocity is oblique to the grid, so both components contribute to the lead.
     let cases = [
-        // 28.28 m at AVG_PASS_SPEED 12 m/s: 2.36 s, capped by MAX_LEAD_TIME to 1.5 s.
+        // 28.28 m: friction-aware average speed ≈ 13.27 m/s → 2.13 s, capped by MAX_LEAD_TIME to 1.5 s.
         ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (39.0, 42.0)),
-        // 5 m at 12 m/s: 5 / 12 ≈ 0.42 s, below the MAX_LEAD_TIME cap.
-        ((10.0, 10.0), (13.0, 14.0), (3.0, 4.0), (14.25, 15.667)),
+        // 5 m: friction-aware average speed ≈ 16.47 m/s → 5 / 16.47 ≈ 0.30 s.
+        ((10.0, 10.0), (13.0, 14.0), (3.0, 4.0), (13.911, 15.214)),
     ];
 
     for (caller, teammate, teammate_vel, expected) in cases {
@@ -1183,7 +1193,7 @@ fn test_pass_to_clamps_to_field_with_margin() {
         "function make_decision() return pass_to(2) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick(target)) = &state.current_decision else {
+    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
         panic!("Expected Kick, got: {:?}", state.current_decision);
     };
     use uom::si::length::meter;
@@ -1313,7 +1323,7 @@ end
     place_player(&mut game, 3, 10.0, 20.0); // 10 m, too close
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick(target)) = &state.current_decision else {
+    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
         panic!("Expected Kick, got: {:?}", state.current_decision);
     };
     use uom::si::length::meter;
@@ -1335,7 +1345,10 @@ end
     place_player(&mut game, 1, 10.0, 20.0); // 10 m, below the 15 m threshold
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Kick(_))));
+    assert!(matches!(
+        state.current_decision,
+        Some(Decision::Kick { .. })
+    ));
     assert!(
         state
             .decision_reason
@@ -1368,7 +1381,10 @@ end
     place_player(&mut game, 3, 10.0, 20.0); // 10 m, too close
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Kick(_))));
+    assert!(matches!(
+        state.current_decision,
+        Some(Decision::Kick { .. })
+    ));
     assert_eq!(
         state.decision_reason.as_deref(),
         Some("build_up | pass_to_#3")
@@ -1384,7 +1400,7 @@ function make_decision()
     if is_in_opponent_penalty_area() then
         return {action = "stop"}
     else
-        return {action = "kick", target = {x = 0, z = 0}}
+        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
     end
 end
 "#;
@@ -1419,7 +1435,7 @@ fn test_is_in_opponent_penalty_area() {
     ));
     assert!(matches!(
         check_opponent_penalty_area(0.1, 0.1),
-        Some(Decision::Kick(_))
+        Some(Decision::Kick { .. })
     ));
 }
 

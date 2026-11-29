@@ -95,7 +95,10 @@ impl DecisionMaker for ChaseAndKick {
         player_index: usize,
     ) -> Result<(Decision, Option<String>), DecisionError> {
         let decision = if game.state.ball_state.possessed_by == Some(player_index) {
-            Decision::Kick(Point3D::from_meters(0.0, 0.0, 30.0))
+            Decision::Kick {
+                target: Point3D::from_meters(0.0, 0.0, 30.0),
+                speed: 20.0,
+            }
         } else {
             Decision::Run(DecisionTarget::Point(game.state.ball_state.position))
         };

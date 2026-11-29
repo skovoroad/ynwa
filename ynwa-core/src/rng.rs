@@ -41,6 +41,9 @@ pub trait RngManager: Send {
     /// `variation_pct = 0.25` means ±25% around `base`.
     fn randomize(&self, base: f32, variation_pct: f32) -> f32;
 
+    /// Downward-only variation: `base` reduced by up to `variation_pct`, never increased.
+    fn randomize_below(&self, base: f32, variation_pct: f32) -> f32;
+
     /// Symmetric deviation in `[-max, +max]`.
     fn randomize_range(&self, max: f32) -> f32;
 }
@@ -73,6 +76,13 @@ impl RngManager for DefaultRngManager {
             return base;
         }
         base * (1.0 + self.temperature * ((self.next() - 0.5) * 2.0 * variation_pct))
+    }
+
+    fn randomize_below(&self, base: f32, variation_pct: f32) -> f32 {
+        if self.temperature == 0.0 || variation_pct == 0.0 {
+            return base;
+        }
+        base * (1.0 - self.temperature * self.next() * variation_pct)
     }
 
     fn randomize_range(&self, max: f32) -> f32 {

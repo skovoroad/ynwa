@@ -15,7 +15,10 @@
 
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::game::{Decision, Game};
-use crate::physics_util::{kick_speed, BALL_FRICTION_DECELERATION, MAX_SPEED_METERS_PER_SECOND};
+use crate::physics_util::{
+    AVG_SPEED_METERS_PER_SECOND, BALL_FRICTION_DECELERATION, MAX_KICK_SPEED,
+    MAX_SPEED_METERS_PER_SECOND,
+};
 use crate::team::Team;
 use serde_json::json;
 use uom::si::length::meter;
@@ -81,8 +84,9 @@ impl ScriptedDecisionMaker {
                             "rows": config.field.grid_rows()
                         },
                         "physics": {
+                            "max_kick_speed": MAX_KICK_SPEED,
                             "max_player_speed": MAX_SPEED_METERS_PER_SECOND,
-                            "max_kick_speed": kick_speed(100),
+                            "avg_player_speed": AVG_SPEED_METERS_PER_SECOND,
                             "ball_friction": BALL_FRICTION_DECELERATION
                         }
                     }
@@ -488,7 +492,8 @@ mod tests {
             function make_decision()
                 return {
                     action = "kick",
-                    target = {x = 50.0, z = 30.0}
+                    target = {x = 50.0, z = 30.0},
+                    speed = 17.0
                 }
             end
             "#,
@@ -500,10 +505,11 @@ mod tests {
         assert!(decision.is_ok());
         let (decision_value, _) = decision.unwrap();
         match decision_value {
-            Decision::Kick(point) => {
+            Decision::Kick { target, speed } => {
                 use uom::si::length::meter;
-                assert!((point.x.get::<meter>() - 50.0).abs() < 0.01);
-                assert!((point.z.get::<meter>() - 30.0).abs() < 0.01);
+                assert!((target.x.get::<meter>() - 50.0).abs() < 0.01);
+                assert!((target.z.get::<meter>() - 30.0).abs() < 0.01);
+                assert!((speed - 17.0).abs() < 0.01);
             }
             _ => panic!("Expected Kick decision"),
         }
@@ -1215,19 +1221,59 @@ mod tests {
     fn test_game_data_physics_matches_engine_constants() {
         let game = create_velocity_test_game();
         let config_json = ScriptedDecisionMaker::build_config(&game);
-        let physics = &config_json["players"][0]["static_data"]["physics"];
+        let static_data = &config_json["players"][0]["static_data"];
+        let physics = &static_data["physics"];
 
+        assert_eq!(
+            physics["max_kick_speed"].as_f64(),
+            Some(MAX_KICK_SPEED as f64)
+        );
         assert_eq!(
             physics["max_player_speed"].as_f64(),
             Some(MAX_SPEED_METERS_PER_SECOND as f64)
         );
         assert_eq!(
-            physics["max_kick_speed"].as_f64(),
-            Some(kick_speed(100) as f64)
+            physics["avg_player_speed"].as_f64(),
+            Some(AVG_SPEED_METERS_PER_SECOND as f64)
         );
         assert_eq!(
             physics["ball_friction"].as_f64(),
             Some(BALL_FRICTION_DECELERATION as f64)
+        );
+    }
+
+    #[test]
+    fn test_game_data_exposes_no_player_stats() {
+        let game = create_velocity_test_game();
+        let config_json = ScriptedDecisionMaker::build_config(&game);
+        let static_data = config_json["players"][0]["static_data"]
+            .as_object()
+            .unwrap();
+
+        for stat in [
+            "speed_rate",
+            "shot_power",
+            "shot_accuracy",
+            "tackle_rate",
+            "reaction_rate",
+        ] {
+            assert!(
+                !static_data.contains_key(stat),
+                "{stat} must not be exposed"
+            );
+        }
+
+        let physics = static_data["physics"].as_object().unwrap();
+        let mut keys: Vec<&String> = physics.keys().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "avg_player_speed",
+                "ball_friction",
+                "max_kick_speed",
+                "max_player_speed"
+            ]
         );
     }
 }

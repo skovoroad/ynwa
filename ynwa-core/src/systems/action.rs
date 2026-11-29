@@ -1,7 +1,9 @@
 use crate::field::zones::Velocity3D;
 use crate::game::{Decision, Game};
 use crate::journal::JournalEvent;
-use crate::physics_util::{kick_speed, max_kick_deviation, rotate_kick_direction};
+use crate::physics_util::{
+    kick_speed, kick_speed_spread, max_kick_deviation, rotate_kick_direction,
+};
 use crate::system::System;
 use crate::systems::movement::{calculate_target_point, calculate_velocity};
 use uom::si::angle::degree;
@@ -51,7 +53,10 @@ impl System for ActionSystem {
 
                             game.state.player_states[player_index].velocity = velocity;
                         }
-                        Decision::Kick(target_point) => {
+                        Decision::Kick {
+                            target: target_point,
+                            speed,
+                        } => {
                             // Only process kick if player owns the ball
                             if game.state.ball_state.possessed_by == Some(player_index) {
                                 let shot_power = game.config().players[player_index].shot_power;
@@ -59,8 +64,10 @@ impl System for ActionSystem {
                                     game.config().players[player_index].shot_accuracy;
                                 let ball_position = game.state.ball_state.position;
 
-                                let speed =
-                                    game.rng_manager().randomize(kick_speed(shot_power), 0.25);
+                                let capped = speed.min(kick_speed(shot_power));
+                                let speed = game
+                                    .rng_manager()
+                                    .randomize_below(capped, kick_speed_spread(shot_accuracy));
 
                                 let max_deviation_degrees =
                                     max_kick_deviation(shot_accuracy).get::<degree>();

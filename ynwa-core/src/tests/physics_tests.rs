@@ -144,18 +144,15 @@ fn test_ball_rolls_freely_with_friction() {
     system.update(&mut game, 0.0);
     system.update(&mut game, 1.0); // delta_time = 1.0 second
 
-    // Ball should have moved (4.0 m/s initial velocity, friction 2.0 m/s²)
-    // After 1 second: velocity = 4.0 - 2.0 = 2.0 m/s
-    // Distance = average velocity × time = (4.0 + 2.0) / 2 × 1.0 = 3.0 m
-    // But our implementation uses instantaneous velocity, so it's different
-    // Let's check the actual position
+    // Ball should have moved (4.0 m/s initial velocity, friction 3.5 m/s²)
+    // After 1 second: velocity = 4.0 - 3.5 = 0.5 m/s
     let ball_x = game.state.ball_state.position.x.get::<meter>();
     assert!(ball_x > 0.0); // Ball moved forward
     assert!(ball_x < 4.0); // Ball moved less than without friction
 
     // Check velocity decreased
     let ball_vx = game.state.ball_state.velocity.x.get::<meter_per_second>();
-    assert!((ball_vx - 2.0).abs() < 0.001); // Should be 2.0 m/s after friction
+    assert!((ball_vx - 0.5).abs() < 0.001); // Should be 0.5 m/s after friction
 }
 
 #[test]
@@ -169,7 +166,7 @@ fn test_ball_stops_when_velocity_reaches_zero() {
     game.state.ball_state.possessed_by = None;
 
     system.update(&mut game, 0.0);
-    system.update(&mut game, 1.0); // delta_time = 1.0 second (friction = 2.0 m/s²)
+    system.update(&mut game, 1.0); // delta_time = 1.0 second (friction = 3.5 m/s²)
 
     // Ball should have stopped (velocity would go negative, but clamped to 0)
     let ball_vx = game.state.ball_state.velocity.x.get::<meter_per_second>();
@@ -214,16 +211,16 @@ fn test_ball_friction_affects_all_directions() {
     system.update(&mut game, 0.0);
     system.update(&mut game, 1.0); // delta_time = 1.0 second
 
-    // Speed should be reduced by friction (5.0 - 2.0 = 3.0 m/s)
+    // Speed should be reduced by friction (5.0 - 3.5 = 1.5 m/s)
     let vx = game.state.ball_state.velocity.x.get::<meter_per_second>();
     let vz = game.state.ball_state.velocity.z.get::<meter_per_second>();
     let final_speed = (vx * vx + vz * vz).sqrt();
 
-    assert!((final_speed - 3.0).abs() < 0.001);
+    assert!((final_speed - 1.5).abs() < 0.001);
 
     // Direction should be preserved (ratio 3:4)
-    let expected_vx = 3.0 * 3.0 / 5.0;
-    let expected_vz = 4.0 * 3.0 / 5.0;
+    let expected_vx = 3.0 * 1.5 / 5.0;
+    let expected_vz = 4.0 * 1.5 / 5.0;
     assert!((vx - expected_vx).abs() < 0.001);
     assert!((vz - expected_vz).abs() < 0.001);
 }

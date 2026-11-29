@@ -169,7 +169,7 @@ fn event_text(event: &JournalEvent) -> String {
                     DecisionTarget::Point(_) => "Run to point".to_string(),
                 },
                 Decision::Stop => "Stop".to_string(),
-                Decision::Kick(_) => "Kick".to_string(),
+                Decision::Kick { .. } => "Kick".to_string(),
             };
             match reason {
                 Some(reason) => format!("{} {} ({})", player, decision, reason),

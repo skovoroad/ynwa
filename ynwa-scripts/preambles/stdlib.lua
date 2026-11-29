@@ -14,11 +14,18 @@ do
     local DIRECTION_TOLERANCE = 0.5
 
     -- Lead-target heuristics derived from engine physics so tuning stays in sync.
-    local AVG_PLAYER_SPEED = GAME_DATA.physics.max_player_speed * 0.7
-    local AVG_PASS_SPEED = GAME_DATA.physics.max_kick_speed * 0.6
+    local AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed
+    local PASS_SPEED = 17.0 -- m/s; reference kick speed the kicker controls
     local BALL_FRICTION = GAME_DATA.physics.ball_friction
     local MAX_LEAD_TIME = 1.5 -- seconds; caps linear extrapolation
     local PASS_FIELD_MARGIN = 1.0 -- meters; keeps pass targets inside the touchline/goal line
+
+    -- Rough average ball speed over a pass distance, accounting for the friction the kicker
+    -- cannot control. Constant-deceleration midpoint: `(v0 + v_end) / 2`.
+    local function pass_estimate_speed(d)
+        local end_speed = math.sqrt(math.max(PASS_SPEED * PASS_SPEED - 2 * BALL_FRICTION * d, 0.0))
+        return (PASS_SPEED + end_speed) / 2.0
+    end
 
     -- Parse column label (e.g. "A"→1, "Z"→26, "AA"→27) — case-insensitive.
     local function parse_col(s)
@@ -346,12 +353,13 @@ do
         }
     end
 
-    -- Returns a Kick decision aimed at an opaque position.
-    function kick_to_position(pos, reason)
+    -- Returns a Kick decision aimed at an opaque position with a reference speed (m/s).
+    function kick_to_position(pos, speed, reason)
         local reason_text = reason or string.format("kick_to_position(%.1f,%.1f)", pos.x, pos.z)
         return {
             action = "kick",
             target = {x = pos.x, z = pos.z},
+            speed = speed,
             reason = reason_text
         }
     end
@@ -360,25 +368,25 @@ do
     function pass_to(number, reason)
         local tm_pos = teammate_position(number)
         local tm_vel = teammate_velocity(number)
-        local t_est = math.min(distance(my_position(), tm_pos) / AVG_PASS_SPEED, MAX_LEAD_TIME)
+        local d = distance(my_position(), tm_pos)
+        local t_est = math.min(d / pass_estimate_speed(d), MAX_LEAD_TIME)
         local target = clamp_to_field({
             x = tm_pos.x + tm_vel.x * t_est,
             z = tm_pos.z + tm_vel.z * t_est,
         }, PASS_FIELD_MARGIN)
-        return kick_to_position(target, compose_reason(reason, "pass_to_#" .. number))
+        return kick_to_position(target, PASS_SPEED, compose_reason(reason, "pass_to_#" .. number))
     end
 
     -- Returns a Kick decision aimed at the center of the opponent's goal.
     -- Works transparently for both teams: get_opponent_goal() handles coordinate perspective.
     function kick_to_opponent_goal(reason)
         local goal = get_opponent_goal()
-        local target_x = (goal.min_x + goal.max_x) / 2
-        local target_z = (goal.min_z + goal.max_z) / 2
-        return {
-            action = "kick",
-            target = {x = target_x, z = target_z},
-            reason = compose_reason(reason, string.format("kick_to_goal(%.1f,%.1f)", target_x, target_z))
+        local target = {
+            x = (goal.min_x + goal.max_x) / 2,
+            z = (goal.min_z + goal.max_z) / 2,
         }
+        local builtin = string.format("kick_to_goal(%.1f,%.1f)", target.x, target.z)
+        return kick_to_position(target, GAME_DATA.physics.max_kick_speed, compose_reason(reason, builtin))
     end
 
     -- -----------------------------------------------------------------------------

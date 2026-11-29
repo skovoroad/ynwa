@@ -2,7 +2,7 @@
 //!
 //! Key parameters:
 //! - `POSSESSION_RADIUS = 1.0m` - distance to contest the ball
-//! - `POSSESSION_COOLDOWN = 1.0s` - minimum interval between possession changes (prevents bounce)
+//! - `POSSESSION_COOLDOWN = 0.2s` - minimum interval between possession changes (prevents bounce)
 //! - `tackle_rate`: 10-100 - ability to win the ball
 //!
 //! Possession logic:
@@ -33,9 +33,10 @@ const POSSESSION_RADIUS: f32 = 1.0; // meters
 /// Minimum interval between possession changes.
 ///
 /// Scenario-facing consequence: a `Kick` releases the ball and resets the possession-change
-/// timestamp, so a pass receiver (or interceptor) cannot claim the ball until more than `1.0 s`
-/// after the kick. Integration scenarios asserting a pass reception must allow for this delay.
-const POSSESSION_COOLDOWN: f32 = 1.0; // seconds - minimum time between possession changes
+/// timestamp, so a pass receiver (or interceptor) cannot claim the ball until more than `0.2 s`
+/// after the kick. The cooldown only needs to let the ball clear the ~2 m contest zone; the
+/// shorter value lets short passes (>= ~3.4 m at `PASS_SPEED = 17 m/s`) be received.
+const POSSESSION_COOLDOWN: f32 = 0.2; // seconds - minimum time between possession changes
 
 /// Ball possession system
 pub struct BallPossessionSystem;

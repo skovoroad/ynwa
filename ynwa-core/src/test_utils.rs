@@ -53,6 +53,10 @@ impl RngManager for SequenceRngManager {
         base * (1.0 + (self.next_raw() - 0.5) * 2.0 * variation_pct)
     }
 
+    fn randomize_below(&self, base: f32, variation_pct: f32) -> f32 {
+        base * (1.0 - self.next_raw() * variation_pct)
+    }
+
     fn randomize_range(&self, max: f32) -> f32 {
         (self.next_raw() - 0.5) * 2.0 * max
     }

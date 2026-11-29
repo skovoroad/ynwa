@@ -2,7 +2,7 @@ stage = "Play"
 
 [ball]
 position = { x = 58, y = 0, z = 33 }
-velocity = { x = 0, y = 0, z = -15 }
+velocity = { x = 0, y = 0, z = -20 }
 possessed_by = "none"
 last_possessing_team = "B"
 

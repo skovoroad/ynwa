@@ -75,7 +75,14 @@ pub fn parse_decision(
             })?;
 
             let kick_target = parse_point(target)?;
-            Ok((Decision::Kick(kick_target), reason))
+            let speed = parse_kick_speed(value)?;
+            Ok((
+                Decision::Kick {
+                    target: kick_target,
+                    speed,
+                },
+                reason,
+            ))
         }
         _ => Err(DecisionError::RuntimeError(format!(
             "Unknown action: {}",
@@ -89,6 +96,21 @@ fn require_target(value: &serde_json::Value) -> Result<&serde_json::Value, Decis
     value
         .get("target")
         .ok_or_else(|| DecisionError::RuntimeError("Missing 'target' field".to_string()))
+}
+
+/// A kick carries a finite positive reference speed in m/s.
+fn parse_kick_speed(value: &serde_json::Value) -> Result<f32, DecisionError> {
+    let speed = value.get("speed").and_then(|s| s.as_f64()).ok_or_else(|| {
+        DecisionError::RuntimeError("Missing or non-numeric 'speed' field for kick".to_string())
+    })? as f32;
+
+    if !speed.is_finite() || speed <= 0.0 {
+        return Err(DecisionError::RuntimeError(format!(
+            "Invalid kick speed: {speed}"
+        )));
+    }
+
+    Ok(speed)
 }
 
 /// Parse cell target from JSON string
@@ -211,15 +233,37 @@ mod tests {
     fn test_parse_kick_decision() {
         let json = json!({
             "action": "kick",
-            "target": {"x": 50.0, "z": 30.0}
+            "target": {"x": 50.0, "z": 30.0},
+            "speed": 17.0
         });
         let (decision, _) = parse_decision(&json).unwrap();
         match decision {
-            Decision::Kick(point) => {
-                assert!((point.x.get::<meter>() - 50.0).abs() < 0.01);
-                assert!((point.z.get::<meter>() - 30.0).abs() < 0.01);
+            Decision::Kick { target, speed } => {
+                assert!((target.x.get::<meter>() - 50.0).abs() < 0.01);
+                assert!((target.z.get::<meter>() - 30.0).abs() < 0.01);
+                assert!((speed - 17.0).abs() < 0.01);
             }
             _ => panic!("Expected Kick"),
+        }
+    }
+
+    #[test]
+    fn test_parse_kick_without_speed_is_rejected() {
+        let json = json!({"action": "kick", "target": {"x": 50.0, "z": 30.0}});
+        assert!(parse_decision(&json).is_err());
+    }
+
+    #[test]
+    fn test_parse_kick_rejects_non_finite_speed() {
+        let json = json!({"action": "kick", "target": {"x": 50.0, "z": 30.0}, "speed": 1e39});
+        assert!(parse_decision(&json).is_err());
+    }
+
+    #[test]
+    fn test_parse_kick_rejects_non_positive_speed() {
+        for speed in [0.0, -1.0] {
+            let json = json!({"action": "kick", "target": {"x": 50.0, "z": 30.0}, "speed": speed});
+            assert!(parse_decision(&json).is_err(), "speed {speed}");
         }
     }
 

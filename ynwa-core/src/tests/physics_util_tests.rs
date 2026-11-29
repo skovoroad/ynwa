@@ -99,10 +99,43 @@ fn test_distance_2d_symmetric() {
 }
 
 #[test]
-fn test_kick_speed_from_power() {
-    assert_eq!(kick_speed(100), 20.0);
-    assert_eq!(kick_speed(50), 10.0);
-    assert_eq!(kick_speed(0), 0.0);
+fn test_player_speed_anchors() {
+    assert!((player_speed(10) - 3.333).abs() < 0.001);
+    assert!((player_speed(50) - 6.79).abs() < 0.01);
+    assert!((player_speed(100) - 11.111).abs() < 0.001);
+}
+
+#[test]
+fn test_player_speed_clamps_to_rating_scale() {
+    assert!((player_speed(0) - 3.333).abs() < 0.001);
+    assert!((player_speed(9) - 3.333).abs() < 0.001);
+    assert!((player_speed(100) - player_speed(200)).abs() < 0.001);
+}
+
+#[test]
+fn test_kick_speed_anchors() {
+    assert!((kick_speed(10) - 12.5).abs() < 0.001);
+    assert!((kick_speed(50) - 27.778).abs() < 0.001);
+    assert!((kick_speed(100) - 41.667).abs() < 0.001);
+}
+
+#[test]
+fn test_kick_speed_clamps_to_rating_scale() {
+    assert!((kick_speed(0) - 12.5).abs() < 0.001);
+    assert!((kick_speed(200) - 41.667).abs() < 0.001);
+}
+
+#[test]
+fn test_kick_speed_spread_anchors() {
+    assert!((kick_speed_spread(100) - 0.05).abs() < 0.001);
+    assert!((kick_speed_spread(55) - 0.15).abs() < 0.001);
+    assert!((kick_speed_spread(10) - 0.25).abs() < 0.001);
+}
+
+#[test]
+fn test_kick_speed_spread_clamps_to_rating_scale() {
+    assert!((kick_speed_spread(0) - 0.25).abs() < 0.001);
+    assert!((kick_speed_spread(200) - 0.05).abs() < 0.001);
 }
 
 #[test]

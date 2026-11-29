@@ -374,7 +374,7 @@ fn run_caller_decision(
 fn point_of(decision: &Decision) -> (f32, f32) {
     use uom::si::length::meter;
     match decision {
-        Decision::Run(DecisionTarget::Point(point)) | Decision::Kick(point) => {
+        Decision::Run(DecisionTarget::Point(point)) | Decision::Kick { target: point, .. } => {
             (point.x.get::<meter>(), point.z.get::<meter>())
         }
         other => panic!("expected a point target, got {other:?}"),
@@ -418,8 +418,8 @@ fn test_chase_ball_lead_is_symmetric_across_teams() {
     let target_a = point_of(&decision_a);
     let target_b = point_of(&decision_b);
     assert_same_point(target_a, target_b);
-    // Ball speed 7.21 m/s caps the lead at 1.5 s → 6 m / 9 m ahead of (40, 50).
-    assert!((target_a.0 - 46.0).abs() < 0.01 && (target_a.1 - 59.0).abs() < 0.01);
+    // Ball speed 7.21 m/s: stopping-time cap 0.5·7.21/3.5 ≈ 1.03 s → 4.12 m / 6.18 m ahead of (40, 50).
+    assert!((target_a.0 - 44.121).abs() < 0.01 && (target_a.1 - 56.181).abs() < 0.01);
 }
 
 #[test]

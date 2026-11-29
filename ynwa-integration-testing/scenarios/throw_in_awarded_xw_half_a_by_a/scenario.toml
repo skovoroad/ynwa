@@ -28,7 +28,7 @@ type = "decisions_reset"
 
 [[expect.journal]]
 type = "restart_set"
-position = { x = 68.156, y = 0, z = 20 }
+position = { x = 68.18875, y = 0, z = 20 }
 team = "B"
 
 [[expect.journal]]

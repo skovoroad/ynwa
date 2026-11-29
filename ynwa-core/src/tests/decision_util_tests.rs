@@ -77,7 +77,10 @@ fn test_resolve_target_point_stop_returns_none() {
 fn test_resolve_target_point_kick_returns_none() {
     let field = make_field();
     let target = crate::field::zones::Point3D::from_meters(50.0, 0.0, 30.0);
-    let decision = Decision::Kick(target);
+    let decision = Decision::Kick {
+        target,
+        speed: 17.0,
+    };
 
     let result = resolve_target_point(
         &decision,

@@ -99,7 +99,13 @@ impl DecisionMaker for GoalThenTouchline {
                 field.length().get::<meter>() / 2.0,
             )
         };
-        Ok((Decision::Kick(target), Some(format!("kick {}", self.kicks))))
+        Ok((
+            Decision::Kick {
+                target,
+                speed: 20.0,
+            },
+            Some(format!("kick {}", self.kicks)),
+        ))
     }
 }
 

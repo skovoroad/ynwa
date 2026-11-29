@@ -3,7 +3,7 @@
 
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::game::{DecisionTarget, Game};
-use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
+use crate::physics_util::player_speed;
 use crate::region::Region;
 use uom::si::length::meter;
 
@@ -41,7 +41,7 @@ pub(crate) fn calculate_velocity(
         return Velocity3D::default();
     }
 
-    let base_speed = (speed_rate as f32 / 100.0) * MAX_SPEED_METERS_PER_SECOND;
+    let base_speed = player_speed(speed_rate);
     let direction_x = dx / distance;
     let direction_y = dy / distance;
     let direction_z = dz / distance;

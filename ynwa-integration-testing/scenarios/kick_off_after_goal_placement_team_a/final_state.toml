@@ -1,7 +1,7 @@
 stage = "Play"
 
 [ball]
-position = { x = 33.6, y = 0, z = 52.30769 }
+position = { x = 33.5554, y = 0, z = 52.30769 }
 velocity = { x = 0, y = 0, z = 0 }
 possessed_by = { team = "A", number = 1 }
 last_possessing_team = "A"
@@ -13,7 +13,7 @@ restart_team = "A"
 [[players]]
 team = "A"
 number = 1
-position = { x = 33.6, y = 0, z = 52.30769 }
+position = { x = 33.5554, y = 0, z = 52.30769 }
 
 [[players]]
 team = "A"

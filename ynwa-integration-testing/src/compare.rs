@@ -535,9 +535,11 @@ fn decision_target_matches(
     };
     match expected {
         DecisionTargetDto::Point { point } => Ok(match actual {
-            Decision::Run(DecisionTarget::Point(actual_target)) | Decision::Kick(actual_target) => {
-                point_close(*point, *actual_target)
-            }
+            Decision::Run(DecisionTarget::Point(actual_target))
+            | Decision::Kick {
+                target: actual_target,
+                ..
+            } => point_close(*point, *actual_target),
             _ => false,
         }),
         DecisionTargetDto::Cell { cell } => {
@@ -665,7 +667,7 @@ fn decision_matches(expected: &str, actual: &Decision) -> bool {
     let actual = match actual {
         Decision::Run(_) => "Run",
         Decision::Stop => "Stop",
-        Decision::Kick(_) => "Kick",
+        Decision::Kick { .. } => "Kick",
     };
     expected == actual
 }

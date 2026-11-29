@@ -237,8 +237,8 @@ fn replay_reproduces_a_multi_player_ball_contest() {
         .collect();
     assert_eq!(
         changes.len(),
-        15,
-        "one possession change per second of play is expected: {changes:?}"
+        65,
+        "with a 0.2 s possession cooldown a stationary two-player contest flips ~5x/s: {changes:?}"
     );
 
     let mut owners = HashSet::new();

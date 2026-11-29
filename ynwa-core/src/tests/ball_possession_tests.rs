@@ -357,13 +357,13 @@ fn test_possession_cooldown_prevents_immediate_change() {
     assert!(first_owner.is_some());
     assert_eq!(game.state.ball_state.last_possession_change_time, 0.0);
 
-    // Second update at t=0.5 (within cooldown) - should NOT change
-    system.update(&mut game, 0.5);
+    // Second update at t=0.1 (within cooldown) - should NOT change
+    system.update(&mut game, 0.1);
     assert_eq!(game.state.ball_state.possessed_by, first_owner);
     assert_eq!(game.state.ball_state.last_possession_change_time, 0.0); // Unchanged
 
-    // Third update at t=0.9 (still within cooldown) - should NOT change
-    system.update(&mut game, 0.9);
+    // Third update at t=0.19 (still within cooldown) - should NOT change
+    system.update(&mut game, 0.19);
     assert_eq!(game.state.ball_state.possessed_by, first_owner);
     assert_eq!(game.state.ball_state.last_possession_change_time, 0.0); // Unchanged
 }
@@ -412,11 +412,53 @@ fn test_possession_cooldown_allows_change_after_timeout() {
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.last_possession_change_time, 0.0);
 
-    // Update at t=1.1 (after cooldown) - can change now
-    system.update(&mut game, 1.1);
+    // Update at t=0.21 (after cooldown) - can change now
+    system.update(&mut game, 0.21);
     // Should change to player 1 due to RNG
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 1.1);
+    assert_eq!(game.state.ball_state.last_possession_change_time, 0.21);
+}
+
+#[test]
+fn test_two_player_contest_does_not_bounce_after_change() {
+    let field = create_test_field();
+    let ball_pos = Point3D::from_meters(50.0, 30.0, 0.0);
+
+    let (player1_def, player1_state) =
+        create_test_player(Team::A, 1, 80, Point3D::from_meters(50.5, 30.0, 0.0));
+    let (player2_def, player2_state) =
+        create_test_player(Team::B, 7, 70, Point3D::from_meters(49.5, 30.0, 0.0));
+
+    let config = GameConfig {
+        field,
+        players: vec![player1_def, player2_def],
+        ball: BallDef::default(),
+        referees: vec![RefereeDef::default()],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: crate::game::ScriptingConfig::empty(),
+    };
+
+    let mut game = make_play_game(config);
+    game.state.ball_state.position = ball_pos;
+    game.state.player_states = vec![player1_state, player2_state];
+    game.state.ball_state.possessed_by = None;
+
+    let mut system = BallPossessionSystem::new();
+
+    system.update(&mut game, 0.0);
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+
+    // The cooldown elapsed, so the contest flips to the opponent once.
+    system.update(&mut game, 0.21);
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+
+    // Immediate next tick is within the cooldown: possession must not bounce back.
+    system.update(&mut game, 0.22);
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+    assert_eq!(game.state.ball_state.last_possession_change_time, 0.21);
 }
 
 #[test]

@@ -10,6 +10,7 @@ use crate::game::{
     ScriptingConfig, REGION_START_POSITION,
 };
 use crate::journal::{JournalEntry, JournalEvent};
+use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
 use crate::region::GridCell;
 use crate::system::System;
 use crate::systems::PhysicsSystem;
@@ -207,7 +208,7 @@ fn run_decision_assigns_velocity_and_flags() {
 
     let player = &game.state.player_states[0];
     assert!(player.velocity.x.get::<meter_per_second>() < 0.0);
-    assert!((speed(&player.velocity) - 10.0).abs() < 1e-3);
+    assert!((speed(&player.velocity) - MAX_SPEED_METERS_PER_SECOND).abs() < 1e-3);
     assert!(matches!(player.current_decision, Some(Decision::Run(_))));
     assert_eq!(player.decision_reason.as_deref(), Some("press"));
     assert!(player.decision_processed);
@@ -247,7 +248,10 @@ fn kick_decision_leaves_player_velocity_unchanged() {
             player_index: 0,
             team: Team::A,
             number: 1,
-            decision: Decision::Kick(Point3D::from_meters(0.0, 0.0, 0.0)),
+            decision: Decision::Kick {
+                target: Point3D::from_meters(0.0, 0.0, 0.0),
+                speed: 17.0,
+            },
             reason: None,
         },
     )]);
@@ -472,7 +476,7 @@ fn setup_burst_assigns_decisions_to_every_player() {
             "player {index}"
         );
         assert!(
-            (speed(&player.velocity) - 10.0).abs() < 1e-3,
+            (speed(&player.velocity) - MAX_SPEED_METERS_PER_SECOND).abs() < 1e-3,
             "player {index}"
         );
         assert!(player.decision_processed, "player {index}");
@@ -562,7 +566,10 @@ fn kick_tick_applies_decision_before_outcome() {
                 player_index: 0,
                 team: Team::A,
                 number: 1,
-                decision: Decision::Kick(Point3D::from_meters(0.0, 0.0, 30.0)),
+                decision: Decision::Kick {
+                    target: Point3D::from_meters(0.0, 0.0, 30.0),
+                    speed: 17.0,
+                },
                 reason: None,
             },
         ),
@@ -581,7 +588,7 @@ fn kick_tick_applies_decision_before_outcome() {
 
     assert!(matches!(
         game.state.player_states[0].current_decision,
-        Some(Decision::Kick(_))
+        Some(Decision::Kick { .. })
     ));
     assert_eq!(game.state.player_states[0].velocity, player_velocity);
     assert_eq!(game.state.ball_state.velocity, ball_velocity);
@@ -834,9 +841,9 @@ fn applied_event_affects_physics_of_the_same_tick() {
 
     world.step(0.1);
 
-    // Ball starts at x = 10; friction turns 1 m/s into 0.8 m/s over the tick, so it moves 0.08 m.
+    // Ball starts at x = 10; friction turns 1 m/s into 0.65 m/s over the tick, so it moves 0.065 m.
     let x = world.game().state.ball_state.position.x.get::<meter>();
-    assert!((x - 10.08).abs() < 1e-4, "ball x after one tick: {x}");
+    assert!((x - 10.065).abs() < 1e-4, "ball x after one tick: {x}");
     assert_eq!(
         world.game().state.ball_state.last_possession_change_time,
         0.1
@@ -865,7 +872,10 @@ fn sequence_journal() -> Vec<JournalEntry> {
                 player_index: 0,
                 team: Team::A,
                 number: 1,
-                decision: Decision::Kick(Point3D::from_meters(0.0, 0.0, 30.0)),
+                decision: Decision::Kick {
+                    target: Point3D::from_meters(0.0, 0.0, 30.0),
+                    speed: 17.0,
+                },
                 reason: None,
             },
         ),

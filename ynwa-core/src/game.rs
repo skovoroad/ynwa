@@ -44,7 +44,7 @@ pub enum DecisionTarget {
 pub enum Decision {
     Run(DecisionTarget),
     Stop,
-    Kick(Point3D), // Kick the ball towards target point
+    Kick { target: Point3D, speed: f32 }, // Reference kick speed in m/s
 }
 
 /// Region key required in `PlayerDef::regions` when starting in `GameStage::Play`.

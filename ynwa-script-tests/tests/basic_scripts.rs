@@ -142,14 +142,15 @@ fn test_kick_decision() {
         function make_decision()
             return {
                 action = "kick",
-                target = {x = 75.0, z = 30.0}
+                target = {x = 75.0, z = 30.0},
+                speed = 17.0
             }
         end
         "#,
         |d| {
-            if let Decision::Kick(point) = d {
-                let x = point.x.get::<meter>();
-                let z = point.z.get::<meter>();
+            if let Decision::Kick { target, .. } = d {
+                let x = target.x.get::<meter>();
+                let z = target.z.get::<meter>();
                 (x - 75.0).abs() < 0.01 && (z - 30.0).abs() < 0.01
             } else {
                 false
@@ -271,7 +272,7 @@ fn test_kick_if_ball_owner() {
             if ball_owner_number() == context.me.number then
                 local target_x = math.random() * GAME_DATA.field.width
                 local target_z = math.random() * GAME_DATA.field.length
-                return {action = "kick", target = {x = target_x, z = target_z}}
+                return {action = "kick", target = {x = target_x, z = target_z}, speed = 17.0}
             else
                 return {action = "stop"}
             end

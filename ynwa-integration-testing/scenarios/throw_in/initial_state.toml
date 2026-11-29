@@ -2,5 +2,5 @@ stage = "Play"
 
 [ball]
 position = { x = 10.0, y = 0.0, z = 52.3 }
-velocity = { x = 20.0, y = 0.0, z = 0.0 }
+velocity = { x = 26.5, y = 0.0, z = 0.0 }
 last_possessing_team = "A"

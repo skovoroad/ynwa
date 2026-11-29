@@ -23,7 +23,7 @@ type = "decision_assigned"
 player = { team = "B", number = 1 }
 decision = "Run"
 reason = "chase_ball"
-target = { kind = "point", point = { x = 31.6, y = 0, z = 61.41538 } }
+target = { kind = "point", point = { x = 32.62857, y = 0, z = 62.786808 } }
 
 [[expect.journal]]
 type = "possession_change"

@@ -41,11 +41,10 @@ fn convert_decision_to_display_orientation(
             Decision::Run(flipped_target)
         }
         Decision::Stop => Decision::Stop,
-        Decision::Kick(target_point) => Decision::Kick(flip_point_orientation(
-            target_point,
-            field_width,
-            field_height,
-        )),
+        Decision::Kick { target, speed } => Decision::Kick {
+            target: flip_point_orientation(target, field_width, field_height),
+            speed: *speed,
+        },
     }
 }
 
@@ -153,14 +152,18 @@ mod tests {
     #[test]
     fn test_convert_decision_team_b_kick_flipped() {
         let grid_dims = GridDimensions::new(26, 44);
-        let decision = Decision::Kick(Point3D::from_meters(20.0, 0.0, 15.0));
+        let decision = Decision::Kick {
+            target: Point3D::from_meters(20.0, 0.0, 15.0),
+            speed: 17.0,
+        };
         let converted =
             convert_decision_to_display_orientation(&decision, Team::B, 100.0, 60.0, grid_dims);
 
         match converted {
-            Decision::Kick(p) => {
-                assert_eq!(p.x.get::<meter>(), 80.0);
-                assert_eq!(p.z.get::<meter>(), 45.0);
+            Decision::Kick { target, speed } => {
+                assert_eq!(target.x.get::<meter>(), 80.0);
+                assert_eq!(target.z.get::<meter>(), 45.0);
+                assert_eq!(speed, 17.0);
             }
             _ => panic!("Expected Kick"),
         }

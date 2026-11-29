@@ -5,6 +5,7 @@ use crate::game::{
     BallDef, DecisionTarget, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION,
 };
 use crate::journal::JournalEvent;
+use crate::physics_util::player_speed;
 use crate::region::GridCell;
 use crate::systems::movement::calculate_velocity;
 use crate::team::Team;
@@ -275,102 +276,123 @@ fn test_calculate_velocity_normalized() {
     let vx = velocity.x.get::<meter_per_second>();
     let vy = velocity.y.get::<meter_per_second>();
     let speed = (vx * vx + vy * vy).sqrt();
-    assert!((speed - 5.0).abs() < 0.01);
+    assert!((speed - player_speed(50)).abs() < 0.01);
 }
 
 #[test]
 fn test_kick_with_perfect_accuracy_no_variation() {
     let mut game = create_test_game_with_player_stats(100, 50, 50, 100, 100);
 
-    // Set player as ball owner
     game.state.ball_state.possessed_by = Some(0);
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
-    // Kick straight along X axis
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target,
+        speed: kick_speed(100),
+    });
     game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 0.0);
 
-    // Check ball velocity
     let ball_vel = &game.state.ball_state.velocity;
     let vx = ball_vel.x.get::<meter_per_second>();
     let vz = ball_vel.z.get::<meter_per_second>();
 
-    // shot_power=100, rng=0.5 → base velocity (no variation)
-    // shot_accuracy=100, rng=0.5 → no deviation, straight along X
-    let expected_velocity = kick_speed(100);
-    assert!((vx - expected_velocity).abs() < 0.01);
+    // temperature=0 → no downward spread, accuracy=100 → no deviation
+    assert!((vx - kick_speed(100)).abs() < 0.01);
     assert!(vz.abs() < 0.01);
-
-    // Possession should be released
     assert_eq!(game.state.ball_state.possessed_by, None);
-
-    // Decision should be processed
     assert!(game.state.player_states[0].decision_processed);
 }
 
 #[test]
-fn test_kick_with_min_power_variation() {
-    // Raw RNG values: first call for power (0.0 = min), second for accuracy (0.5 = no deviation)
-    let mut game = create_test_game_with_rng(100, 100, vec![0.0, 0.5]);
+fn test_kick_caps_reference_speed_to_shot_power() {
+    let cases = [
+        (50, 100.0, kick_speed(50)),
+        (100, 17.0, 17.0),
+        (100, 100.0, kick_speed(100)),
+    ];
 
-    game.state.ball_state.possessed_by = Some(0);
-    game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
+    for (shot_power, reference_speed, expected) in cases {
+        let mut game = create_test_game_with_player_stats(100, 50, 50, shot_power, 100);
+        game.state.ball_state.possessed_by = Some(0);
+        game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
-    let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
-    game.state.player_states[0].decision_processed = false;
+        game.state.player_states[0].current_decision = Some(Decision::Kick {
+            target: Point3D::from_meters(60.0, 30.0, 0.0),
+            speed: reference_speed,
+        });
+        game.state.player_states[0].decision_processed = false;
 
-    let mut system = ActionSystem::new();
-    system.update(&mut game, 0.0);
+        ActionSystem::new().update(&mut game, 0.0);
 
-    let ball_vel = &game.state.ball_state.velocity;
-    let vx = ball_vel.x.get::<meter_per_second>();
-
-    // shot_power=100, variation_pct=0.25, rand=0.0 → -25%
-    let expected_velocity = kick_speed(100) * 0.75;
-    assert!((vx - expected_velocity).abs() < 0.01);
-    assert_eq!(game.state.ball_state.possessed_by, None);
+        let vx = game.state.ball_state.velocity.x.get::<meter_per_second>();
+        assert!(
+            (vx - expected).abs() < 0.01,
+            "shot_power={shot_power}, reference={reference_speed}: expected {expected} m/s, got {vx}"
+        );
+    }
 }
 
 #[test]
-fn test_kick_with_max_power_variation() {
-    // Raw RNG values: first call for power (1.0 = max), second for accuracy (0.5 = no deviation)
+fn test_kick_speed_spread_at_accuracy_100() {
+    // Raw RNG values: speed draw (1.0 = maximum downward spread), deviation (0.5 = none).
     let mut game = create_test_game_with_rng(100, 100, vec![1.0, 0.5]);
 
     game.state.ball_state.possessed_by = Some(0);
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
-    let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target: Point3D::from_meters(60.0, 30.0, 0.0),
+        speed: kick_speed(100),
+    });
     game.state.player_states[0].decision_processed = false;
 
-    let mut system = ActionSystem::new();
-    system.update(&mut game, 0.0);
+    ActionSystem::new().update(&mut game, 0.0);
 
-    let ball_vel = &game.state.ball_state.velocity;
-    let vx = ball_vel.x.get::<meter_per_second>();
+    let vx = game.state.ball_state.velocity.x.get::<meter_per_second>();
+    let capped = kick_speed(100);
+    assert!((vx - capped * 0.95).abs() < 0.01);
+    assert!(vx >= capped * 0.95 && vx <= capped);
+}
 
-    // shot_power=100, variation_pct=0.25, rand=1.0 → +25%
-    let expected_velocity = kick_speed(100) * 1.25;
-    assert!((vx - expected_velocity).abs() < 0.01);
-    assert_eq!(game.state.ball_state.possessed_by, None);
+#[test]
+fn test_kick_speed_spread_at_accuracy_10() {
+    // Raw RNG values: speed draw (1.0 = maximum downward spread), deviation (0.5 = none).
+    let mut game = create_test_game_with_rng(100, 10, vec![1.0, 0.5]);
+
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
+
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target: Point3D::from_meters(60.0, 30.0, 0.0),
+        speed: kick_speed(100),
+    });
+    game.state.player_states[0].decision_processed = false;
+
+    ActionSystem::new().update(&mut game, 0.0);
+
+    let vx = game.state.ball_state.velocity.x.get::<meter_per_second>();
+    let capped = kick_speed(100);
+    assert!((vx - capped * 0.75).abs() < 0.01);
+    assert!(vx >= capped * 0.75 && vx <= capped);
 }
 
 #[test]
 fn test_kick_with_poor_accuracy_max_deviation() {
-    // Raw RNG values: first call for power (0.5 = no variation),
-    // second for accuracy (1.0 = max positive deviation)
-    let mut game = create_test_game_with_rng(100, 10, vec![0.5, 1.0]);
+    // Raw RNG values: speed draw (0.0 = no reduction), deviation (1.0 = max positive deviation)
+    let mut game = create_test_game_with_rng(100, 10, vec![0.0, 1.0]);
 
     game.state.ball_state.possessed_by = Some(0);
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
     let target = Point3D::from_meters(60.0, 30.0, 0.0); // Kick along X
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target,
+        speed: kick_speed(100),
+    });
     game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
@@ -400,7 +422,10 @@ fn test_kick_without_possession_ignored() {
     game.state.ball_state.velocity = Velocity3D::from_meters_per_second(1.0, 0.0, 2.0);
 
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target,
+        speed: 100.0,
+    });
     game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
@@ -426,7 +451,10 @@ fn test_kick_by_different_player_ignored() {
 
     // Player 1 tries to kick
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[1].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[1].current_decision = Some(Decision::Kick {
+        target,
+        speed: 100.0,
+    });
     game.state.player_states[1].decision_processed = false;
 
     let mut system = ActionSystem::new();
@@ -458,7 +486,10 @@ fn test_kick_preserves_player_velocity() {
 
     // Player kicks while running
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target,
+        speed: 100.0,
+    });
     game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
@@ -510,7 +541,10 @@ fn test_kick_resets_possession_cooldown_timer() {
     game.state.ball_state.last_possession_change_time = 0.0;
 
     let target = Point3D::from_meters(50.0, 0.0, 60.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target,
+        speed: 100.0,
+    });
     game.state.player_states[0].decision_processed = false;
 
     let kick_timestamp = 5.0_f32;
@@ -537,7 +571,10 @@ fn test_kick_outcome_is_recorded() {
     game.state.ball_state.position = Point3D::from_meters(50.0, 0.0, 30.0);
 
     let target = Point3D::from_meters(50.0, 0.0, 60.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick(target));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target,
+        speed: 100.0,
+    });
     game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
@@ -563,8 +600,10 @@ fn test_ignored_kick_is_not_recorded() {
     let collection = attach_journal(&mut game);
 
     game.state.ball_state.possessed_by = None;
-    game.state.player_states[0].current_decision =
-        Some(Decision::Kick(Point3D::from_meters(60.0, 30.0, 0.0)));
+    game.state.player_states[0].current_decision = Some(Decision::Kick {
+        target: Point3D::from_meters(60.0, 30.0, 0.0),
+        speed: 100.0,
+    });
     game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();

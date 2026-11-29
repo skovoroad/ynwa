@@ -666,7 +666,13 @@ fn journal_matches_every_decision_kind() {
             Decision::Run(DecisionTarget::Point(Point3D::from_meters(1.0, 0.0, 1.0))),
         ),
         ("Stop", Decision::Stop),
-        ("Kick", Decision::Kick(Point3D::from_meters(2.0, 0.0, 2.0))),
+        (
+            "Kick",
+            Decision::Kick {
+                target: Point3D::from_meters(2.0, 0.0, 2.0),
+                speed: 17.0,
+            },
+        ),
     ];
 
     for (kind, decision) in cases {
@@ -1071,7 +1077,10 @@ fn decision_target_matches_every_variant() {
         (
             "point kick",
             DecisionTargetDto::Point { point },
-            Decision::Kick(point),
+            Decision::Kick {
+                target: point,
+                speed: 17.0,
+            },
             true,
         ),
         (
@@ -1107,7 +1116,10 @@ fn decision_target_matches_every_variant() {
             DecisionTargetDto::Cell {
                 cell: "C4".to_string(),
             },
-            Decision::Kick(point),
+            Decision::Kick {
+                target: point,
+                speed: 17.0,
+            },
             false,
         ),
     ];

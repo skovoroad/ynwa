@@ -1,7 +1,7 @@
 //! Physics utility functions and player speed model.
 //!
-//! Player speed: `actual_speed = (speed_rate / 100.0) * MAX_SPEED (10.0 m/s)`
-//! `speed_rate` range: 10-100, linear dependency.
+//! Run speed is a linear function of `speed_rate` clamped to `10..=100`:
+//! `3.333` m/s at `10` to `11.111` m/s at `100`.
 //!
 //! 3D types (`Point3D`, `Velocity3D`) are defined in `field::zones`, not here.
 
@@ -10,14 +10,23 @@ use uom::si::angle::{degree, radian};
 use uom::si::f32::{Angle, Length};
 use uom::si::length::meter;
 
-/// shot_power=100 → base kick speed = 100/KICK_POWER_DIVISOR m/s
-pub const KICK_POWER_DIVISOR: f32 = 5.0;
+/// Maximum player run speed at `speed_rate = 100` (40 km/h), in m/s.
+pub const MAX_SPEED_METERS_PER_SECOND: f32 = 11.111;
 
-/// Maximum player speed at `speed_rate = 100` (roughly 36 km/h).
-pub const MAX_SPEED_METERS_PER_SECOND: f32 = 10.0;
+/// Average player run speed at `speed_rate = 50`, in m/s.
+pub const AVG_SPEED_METERS_PER_SECOND: f32 = 6.79;
+
+/// Maximum kick speed at `shot_power = 100`, in m/s.
+pub const MAX_KICK_SPEED: f32 = 41.667;
+
+/// Run speed from `speed_rate`; linear from `3.333` m/s at `10` to `MAX_SPEED_METERS_PER_SECOND` at `100`.
+pub fn player_speed(speed_rate: u32) -> f32 {
+    let rate = speed_rate.clamp(10, 100) as f32;
+    3.333 + (rate - 10.0) * (MAX_SPEED_METERS_PER_SECOND - 3.333) / 90.0
+}
 
 /// Ball deceleration while rolling on the ground, in m/s².
-pub const BALL_FRICTION_DECELERATION: f32 = 2.0;
+pub const BALL_FRICTION_DECELERATION: f32 = 3.5;
 
 /// Calculate distance between two 3D points (returns raw f32 in meters)
 pub fn distance(a: &Point3D, b: &Point3D) -> f32 {
@@ -39,9 +48,21 @@ pub fn distance_length(a: &Point3D, b: &Point3D) -> Length {
     Length::new::<meter>(distance(a, b))
 }
 
-/// Base kick speed from `shot_power`; the `RngManager` applies the variation.
+/// Reference kick speed from `shot_power`; concave from `12.5` m/s at `10` to `MAX_KICK_SPEED` at `100`.
 pub fn kick_speed(shot_power: u32) -> f32 {
-    shot_power as f32 / KICK_POWER_DIVISOR
+    let power = shot_power.clamp(10, 100) as f32;
+    if power <= 50.0 {
+        12.5 + (power - 10.0) * 0.38194
+    } else {
+        27.778 + (power - 50.0) * 0.27778
+    }
+}
+
+/// Downward fractional kick-speed spread from `shot_accuracy`:
+/// `0.05` at `100`, `0.25` at `10`.
+pub fn kick_speed_spread(shot_accuracy: u32) -> f32 {
+    let accuracy = shot_accuracy.clamp(10, 100) as f32;
+    0.05 + (100.0 - accuracy) * 0.20 / 90.0
 }
 
 /// Maximum kick deviation: accuracy 100 → ±5°, accuracy 10 → ±45°.
