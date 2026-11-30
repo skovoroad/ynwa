@@ -74,6 +74,12 @@ do
         }
     end
 
+    -- Shift a 2D position in team orientation and clamp it to the field edges.
+    local function offset_position(pos, dx, dz)
+        local shifted = clamp_to_field({x = pos.x + dx, z = pos.z + dz}, 0.0)
+        return {x = shifted.x, y = 0, z = shifted.z}
+    end
+
     -- Returns the teammate object with the given number, or nil if not found.
     local function get_teammate_by_number(n)
         for _, tm in ipairs(get_teammates()) do
@@ -197,6 +203,26 @@ do
             end
         end
         return count
+    end
+
+    -- Position shifted `dist` meters toward the opponent goal line.
+    function position_ahead(pos, dist)
+        return offset_position(pos, 0.0, dist)
+    end
+
+    -- Position shifted `dist` meters toward the own goal line.
+    function position_behind(pos, dist)
+        return offset_position(pos, 0.0, -dist)
+    end
+
+    -- Position shifted `dist` meters toward the left touchline.
+    function position_left(pos, dist)
+        return offset_position(pos, -dist, 0.0)
+    end
+
+    -- Position shifted `dist` meters toward the right touchline.
+    function position_right(pos, dist)
+        return offset_position(pos, dist, 0.0)
     end
 
     -- -----------------------------------------------------------------------------
@@ -340,6 +366,17 @@ do
             target_type = "point",
             target = {x = target.x, z = target.z, y = 0},
             reason = compose_reason(reason, "chase_ball"),
+        }
+    end
+
+    -- Returns a Run decision targeting an opaque position clamped to the field.
+    function run_to_position(pos, reason)
+        local clamped = clamp_to_field(pos, 0.0)
+        return {
+            action = "run",
+            target_type = "point",
+            target = {x = clamped.x, z = clamped.z, y = 0},
+            reason = compose_reason(reason, string.format("run_to_position(%.1f,%.1f)", clamped.x, clamped.z)),
         }
     end
 

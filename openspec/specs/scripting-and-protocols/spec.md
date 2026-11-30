@@ -88,9 +88,9 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 #### Scenario: Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch
 - **WHEN** Layer 3–4 scripts call `stdlib.lua` public functions
 - **THEN** `stdlib.lua` provides:
-  - queries: `distance(p1, p2)` (2D XZ, ignoring `y`), `teammate_position(number)`, `opponent_position(number)`, `teammate_numbers()` (squad numbers of all teammates excluding me), `opponent_numbers()` (squad numbers of all opponents), `ball_owner_number()`, `count_teammates_around(pos, radius)`, `count_opponents_around(pos, radius)`
+  - queries: `distance(p1, p2)` (2D XZ, ignoring `y`), `teammate_position(number)`, `opponent_position(number)`, `teammate_numbers()` (squad numbers of all teammates excluding me), `opponent_numbers()` (squad numbers of all opponents), `ball_owner_number()`, `count_teammates_around(pos, radius)`, `count_opponents_around(pos, radius)`, `position_ahead(pos, distance)`, `position_behind(pos, distance)`, `position_left(pos, distance)`, `position_right(pos, distance)`
   - predicates: `is_in_region(from, to)`, `is_in_opponent_penalty_area()`, `is_teammate_free(number)`, `is_opponent_free(number)`, `is_teammate_ahead(number)`, `is_teammate_behind(number)`, `is_teammate_left(number)`, `is_teammate_right(number)`, `is_opponent_ahead(number)`, `is_opponent_behind(number)`, `is_opponent_left(number)`, `is_opponent_right(number)`, `is_ball_ahead()`, `is_ball_behind()`
-  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
+  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
 - **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, `kick_to_cell`, and `kick_to_region` do not exist
 - **AND** `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
@@ -138,6 +138,18 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **WHEN** a script calls `teammate_position(number)`, `opponent_position(number)`, or any `is_teammate_*` / `is_opponent_*` predicate with a squad number that does not exist on that team
 - **THEN** `stdlib.lua` raises a descriptive Lua `error(...)` instead of returning `nil` or falling back to a default kick
 - **AND** squad numbers are a provisional player identifier, to be revisited together with the DSL "player" type
+
+#### Scenario: Run to an opaque position with field clamping and reason composition
+- **WHEN** a script calls `run_to_position(pos, reason?)`
+- **THEN** `stdlib.lua` clamps `pos` to `[0, field.width] x [0, field.length]` (margin `0.0`) and returns `{action = "run", target_type = "point", target = {x = clamped.x, z = clamped.z, y = 0}, reason = compose_reason(reason, string.format("run_to_position(%.1f,%.1f)", clamped.x, clamped.z))}`
+
+#### Scenario: Directional position offsets in team orientation with field clamping
+- **WHEN** a script calls `position_ahead(pos, dist)`, `position_behind(pos, dist)`, `position_left(pos, dist)`, or `position_right(pos, dist)`
+- **THEN** `stdlib.lua` computes the shifted position in Team Orientation (`ahead`: `z + dist`, `behind`: `z - dist`, `left`: `x - dist`, `right`: `x + dist`), clamps it to `[0, field.width] x [0, field.length]` (margin `0.0`), and returns an opaque position `{x, y = 0, z}` composable with `run_to_position`, `kick_to_position`, and `distance`
+
+#### Scenario: Team B symmetry for directional position offsets and `run_to_position`
+- **WHEN** an identical script runs `run_to_position(position_ahead(ball_position(), 5))` (or `behind` / `left` / `right`) for a `Team::A` player and a `Team::B` player
+- **THEN** in Display Orientation `Team::A`'s target is offset by `(+Z, -Z, -X, +X)` respectively from the ball, while `Team::B`'s target is offset by the exact 180-degree opposite `(-Z, +Z, +X, -X)` respectively
 
 ### Requirement: Reference kick speed selection in `stdlib.lua`
 

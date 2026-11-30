@@ -455,3 +455,44 @@ fn test_pass_to_lead_is_symmetric_across_teams() {
     // Distance 28.28 m at 12 m/s caps the lead at 1.5 s → 6 m / 9 m ahead of (40, 50).
     assert!((target_a.0 - 46.0).abs() < 0.01 && (target_a.1 - 59.0).abs() < 0.01);
 }
+
+#[test]
+fn test_directional_position_helpers_symmetric_across_teams() {
+    let caller = (20.0, 30.0);
+    let ball = (40.0, 50.0, 0.0, 0.0);
+    // Team A keeps display coordinates; Team B's target is the 180-degree opposite offset.
+    let cases = [
+        ("ahead", (40.0, 55.0), (40.0, 45.0)),
+        ("behind", (40.0, 45.0), (40.0, 55.0)),
+        ("left", (35.0, 50.0), (45.0, 50.0)),
+        ("right", (45.0, 50.0), (35.0, 50.0)),
+    ];
+
+    for (direction, expected_a, expected_b) in cases {
+        let script = format!(
+            "function make_decision() return run_to_position(position_{direction}(ball_position(), 5.0)) end"
+        );
+        let decision_a =
+            run_caller_decision(Team::A, &script, caller, (0.0, 0.0), (0.0, 0.0), ball);
+        let decision_b =
+            run_caller_decision(Team::B, &script, caller, (0.0, 0.0), (0.0, 0.0), ball);
+
+        let target_a = point_of(&decision_a);
+        let target_b = point_of(&decision_b);
+        assert!(
+            (target_a.0 - expected_a.0).abs() < 0.01 && (target_a.1 - expected_a.1).abs() < 0.01,
+            "Team A {direction}: expected {expected_a:?}, got {target_a:?}"
+        );
+        assert!(
+            (target_b.0 - expected_b.0).abs() < 0.01 && (target_b.1 - expected_b.1).abs() < 0.01,
+            "Team B {direction}: expected {expected_b:?}, got {target_b:?}"
+        );
+
+        let offset_a = (target_a.0 - ball.0, target_a.1 - ball.1);
+        let offset_b = (target_b.0 - ball.0, target_b.1 - ball.1);
+        assert!(
+            (offset_a.0 + offset_b.0).abs() < 0.01 && (offset_a.1 + offset_b.1).abs() < 0.01,
+            "{direction}: offsets {offset_a:?} and {offset_b:?} should be opposite"
+        );
+    }
+}

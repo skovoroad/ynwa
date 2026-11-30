@@ -615,6 +615,14 @@ fn run_caller(mut game: ynwa_core::game::Game) -> ynwa_core::game::PlayerState {
     game.state().player_states[0].clone()
 }
 
+/// Runs `run_to_position(<query>)` for a team A player at `caller` and returns its state.
+fn run_position_query(caller: (f32, f32), query: &str) -> ynwa_core::game::PlayerState {
+    let script = format!("function make_decision() return run_to_position({query}) end");
+    let mut game = create_test_game_with_preambles(&script);
+    place_player(&mut game, 0, caller.0, caller.1);
+    run_caller(game)
+}
+
 fn set_player_velocity(game: &mut ynwa_core::game::Game, index: usize, x: f32, z: f32) {
     game.state.player_states[index].velocity =
         ynwa_core::field::zones::Velocity3D::from_meters_per_second(x, 0.0, z);
@@ -1015,6 +1023,156 @@ end
         Some(Decision::Kick { .. })
     ));
     assert_eq!(state.decision_reason.as_deref(), Some("pass_to_#2"));
+}
+
+// --- run_to_position ---
+
+#[test]
+fn test_run_to_position_interior_target() {
+    let state = run_position_query((10.0, 10.0), "{x = 12.5, z = 34.5}");
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 12.5).abs() < 0.01 && (z - 34.5).abs() < 0.01,
+        "expected the interior target (12.5, 34.5), got ({x}, {z})"
+    );
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("run_to_position(12.5,34.5)")
+    );
+}
+
+#[test]
+fn test_run_to_position_custom_reason() {
+    let state = run_position_query((10.0, 10.0), "{x = 1.0, z = 2.0}, \"cover\"");
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 1.0).abs() < 0.01 && (z - 2.0).abs() < 0.01,
+        "expected the target (1, 2), got ({x}, {z})"
+    );
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("cover | run_to_position(1.0,2.0)")
+    );
+}
+
+#[test]
+fn test_run_to_position_clamps_to_field() {
+    // The preamble test harness uses a 100 x 60 m field.
+    let cases = [
+        ("{x = -5.0, z = 70.0}", (0.0, 60.0)),
+        ("{x = 110.0, z = -3.0}", (100.0, 0.0)),
+        ("{x = 100.0, z = 60.0}", (100.0, 60.0)),
+    ];
+
+    for (query, expected) in cases {
+        let state = run_position_query((10.0, 10.0), query);
+        assert!(
+            state.last_error.is_none(),
+            "query {query}: {:?}",
+            state.last_error
+        );
+        let (x, z) = point_target(&state);
+        assert!(
+            (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+            "query {query}: expected clamped target {expected:?}, got ({x}, {z})"
+        );
+        let expected_reason = format!("run_to_position({:.1},{:.1})", expected.0, expected.1);
+        assert_eq!(
+            state.decision_reason.as_deref(),
+            Some(expected_reason.as_str()),
+            "query {query}"
+        );
+    }
+}
+
+// --- directional position offsets ---
+
+#[test]
+fn test_directional_position_offsets() {
+    let cases = [
+        ("position_ahead(my_position(), 5.0)", (10.0, 15.0)),
+        ("position_behind(my_position(), 5.0)", (10.0, 5.0)),
+        ("position_left(my_position(), 5.0)", (5.0, 10.0)),
+        ("position_right(my_position(), 5.0)", (15.0, 10.0)),
+    ];
+
+    for (query, expected) in cases {
+        let state = run_position_query((10.0, 10.0), query);
+        assert!(
+            state.last_error.is_none(),
+            "query {query}: {:?}",
+            state.last_error
+        );
+        let (x, z) = point_target(&state);
+        assert!(
+            (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+            "query {query}: expected {expected:?}, got ({x}, {z})"
+        );
+    }
+}
+
+#[test]
+fn test_directional_positions_compose_with_distance() {
+    let script = r#"
+function make_decision()
+    local base = my_position()
+    local target = position_right(position_ahead(base, 4.0), 3.0)
+    assert(math.abs(distance(target, base) - 5.0) < 1e-6, "expected a 3-4-5 offset")
+    return run_to_position(target)
+end
+"#;
+    let mut game = create_test_game_with_preambles(script);
+    place_player(&mut game, 0, 10.0, 10.0);
+    let state = run_caller(game);
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 13.0).abs() < 0.01 && (z - 14.0).abs() < 0.01,
+        "expected the composed target (13, 14), got ({x}, {z})"
+    );
+}
+
+#[test]
+fn test_directional_positions_clamp_to_field_edges() {
+    // The preamble test harness uses a 100 x 60 m field.
+    let cases = [
+        (
+            "position_ahead(my_position(), 5.0)",
+            (10.0, 58.0),
+            (10.0, 60.0),
+        ),
+        (
+            "position_behind(my_position(), 5.0)",
+            (10.0, 3.0),
+            (10.0, 0.0),
+        ),
+        (
+            "position_left(my_position(), 5.0)",
+            (3.0, 10.0),
+            (0.0, 10.0),
+        ),
+        (
+            "position_right(my_position(), 5.0)",
+            (98.0, 10.0),
+            (100.0, 10.0),
+        ),
+    ];
+
+    for (query, caller, expected) in cases {
+        let state = run_position_query(caller, query);
+        assert!(
+            state.last_error.is_none(),
+            "query {query}: {:?}",
+            state.last_error
+        );
+        let (x, z) = point_target(&state);
+        assert!(
+            (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+            "query {query}: expected clamped {expected:?}, got ({x}, {z})"
+        );
+    }
 }
 
 // --- chase_ball ---
