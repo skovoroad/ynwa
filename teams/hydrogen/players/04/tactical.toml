@@ -1,0 +1,23 @@
+number = 4
+
+[play_positions]
+attack  = "Q18"
+defence = "Q7"
+
+[set_piece_positions]
+"kick off own"                 = "Q12"
+"kick off opp"                 = "Q7"
+"goal kick own"                = "R7"
+"goal kick opp"                = "Q12"
+"corner own left"              = "O35"
+"corner own right"             = "O35"
+"corner opp left"              = "O4"
+"corner opp right"             = "O4"
+"throw in own left own half"   = "O8"
+"throw in own left opp half"   = "Q18"
+"throw in own right own half"  = "T8"
+"throw in own right opp half"  = "Q18"
+"throw in opp left own half"   = "O7"
+"throw in opp left opp half"   = "O14"
+"throw in opp right own half"  = "R8"
+"throw in opp right opp half"  = "Q14"

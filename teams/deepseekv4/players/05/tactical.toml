@@ -1,0 +1,23 @@
+number = 5
+
+[play_positions]
+attack  = "V18"
+defence = "V8"
+
+[set_piece_positions]
+"kick off own"                 = "V12"
+"kick off opp"                 = "V8"
+"goal kick own"                = "V10"
+"goal kick opp"                = "V12"
+"corner own left"              = "U28"
+"corner own right"             = "U28"
+"corner opp left"              = "U2"
+"corner opp right"             = "U2"
+"throw in own left own half"   = "V10"
+"throw in own left opp half"   = "U22"
+"throw in own right own half"  = "on_ball"
+"throw in own right opp half"  = "U22"
+"throw in opp left own half"   = "V6"
+"throw in opp left opp half"   = "U20"
+"throw in opp right own half"  = "V6"
+"throw in opp right opp half"  = "U20"

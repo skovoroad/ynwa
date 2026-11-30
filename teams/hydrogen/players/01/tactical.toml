@@ -1,0 +1,23 @@
+number = 1
+
+[play_positions]
+attack  = "M5:N5"
+defence = "M1:N1"
+
+[set_piece_positions]
+"kick off own"                 = "M1:N1"
+"kick off opp"                 = "M1:N1"
+"goal kick own"                = "on_ball"
+"goal kick opp"                = "M3:N3"
+"corner own left"              = "M4:N4"
+"corner own right"             = "M4:N4"
+"corner opp left"              = "M1:N1"
+"corner opp right"             = "M1:N1"
+"throw in own left own half"   = "M1:N1"
+"throw in own left opp half"   = "M3:N3"
+"throw in own right own half"  = "M1:N1"
+"throw in own right opp half"  = "M3:N3"
+"throw in opp left own half"   = "M1:N1"
+"throw in opp left opp half"   = "M2:N2"
+"throw in opp right own half"  = "M1:N1"
+"throw in opp right opp half"  = "M2:N2"

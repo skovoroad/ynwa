@@ -1,0 +1,23 @@
+number = 10
+
+[play_positions]
+attack  = "K32"
+defence = "K19"
+
+[set_piece_positions]
+"kick off own"                 = "on_ball"
+"kick off opp"                 = "K19"
+"goal kick own"                = "K24"
+"goal kick opp"                = "K24"
+"corner own left"              = "K35"
+"corner own right"             = "K35"
+"corner opp left"              = "K7"
+"corner opp right"             = "K7"
+"throw in own left own half"   = "K20"
+"throw in own left opp half"   = "K34"
+"throw in own right own half"  = "K20"
+"throw in own right opp half"  = "K34"
+"throw in opp left own half"   = "K18"
+"throw in opp left opp half"   = "K30"
+"throw in opp right own half"  = "K18"
+"throw in opp right opp half"  = "K30"

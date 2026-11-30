@@ -1,0 +1,23 @@
+number = 11
+
+[play_positions]
+attack  = "P32"
+defence = "P19"
+
+[set_piece_positions]
+"kick off own"                 = "M23"
+"kick off opp"                 = "P19"
+"goal kick own"                = "P24"
+"goal kick opp"                = "P24"
+"corner own left"              = "P35"
+"corner own right"             = "P35"
+"corner opp left"              = "P7"
+"corner opp right"             = "P7"
+"throw in own left own half"   = "P20"
+"throw in own left opp half"   = "P34"
+"throw in own right own half"  = "P20"
+"throw in own right opp half"  = "P34"
+"throw in opp left own half"   = "P18"
+"throw in opp left opp half"   = "P30"
+"throw in opp right own half"  = "P18"
+"throw in opp right opp half"  = "P30"

@@ -1,0 +1,23 @@
+number = 7
+
+[play_positions]
+attack  = "J24"
+defence = "J13"
+
+[set_piece_positions]
+"kick off own"                 = "J18"
+"kick off opp"                 = "J13"
+"goal kick own"                = "J16"
+"goal kick opp"                = "J18"
+"corner own left"              = "J34"
+"corner own right"             = "L34"
+"corner opp left"              = "J5"
+"corner opp right"             = "J5"
+"throw in own left own half"   = "J12"
+"throw in own left opp half"   = "J28"
+"throw in own right own half"  = "J12"
+"throw in own right opp half"  = "J28"
+"throw in opp left own half"   = "J12"
+"throw in opp left opp half"   = "J24"
+"throw in opp right own half"  = "J12"
+"throw in opp right opp half"  = "J24"

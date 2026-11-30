@@ -1,0 +1,23 @@
+number = 6
+
+[play_positions]
+attack  = "E26"
+defence = "E14"
+
+[set_piece_positions]
+"kick off own"                 = "E20"
+"kick off opp"                 = "E14"
+"goal kick own"                = "E18"
+"goal kick opp"                = "E20"
+"corner own left"              = "on_ball"
+"corner own right"             = "J34"
+"corner opp left"              = "E7"
+"corner opp right"             = "E7"
+"throw in own left own half"   = "E12"
+"throw in own left opp half"   = "on_ball"
+"throw in own right own half"  = "E14"
+"throw in own right opp half"  = "E30"
+"throw in opp left own half"   = "E12"
+"throw in opp left opp half"   = "E26"
+"throw in opp right own half"  = "E12"
+"throw in opp right opp half"  = "E26"

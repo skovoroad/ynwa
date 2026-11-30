@@ -1,0 +1,23 @@
+number = 9
+
+[play_positions]
+attack  = "V32"
+defence = "V15"
+
+[set_piece_positions]
+"kick off own"                 = "V20"
+"kick off opp"                 = "V15"
+"goal kick own"                = "V18"
+"goal kick opp"                = "V22"
+"corner own left"              = "R34"
+"corner own right"             = "on_ball"
+"corner opp left"              = "Q8"
+"corner opp right"             = "V7"
+"throw in own left own half"   = "Q16"
+"throw in own left opp half"   = "Q26"
+"throw in own right own half"  = "V14"
+"throw in own right opp half"  = "on_ball"
+"throw in opp left own half"   = "Q14"
+"throw in opp left opp half"   = "Q20"
+"throw in opp right own half"  = "V14"
+"throw in opp right opp half"  = "V22"
