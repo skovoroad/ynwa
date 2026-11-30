@@ -96,9 +96,9 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **AND** `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
 
 #### Scenario: Lead-targeted `chase_ball`
-- **WHEN** a script calls `chase_ball(reason?)` while the ball is moving
-- **THEN** `stdlib.lua` computes a linear lead point `ball_pos + ball_vel * t_est` using `t_est = min(distance(my_pos, ball_pos) / AVG_PLAYER_SPEED, 0.5 * ball_speed / BALL_FRICTION, MAX_LEAD_TIME)`, clamps the target point inside `[0, field.width] x [0, field.length]`, and returns `{action = "run", target_type = "point", target = {x, z, y = 0}, reason = compose_reason(reason, "chase_ball")}` where `AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed`
-- **AND** when the ball is stationary (`ball_speed == 0`), the target point equals `ball_position()`
+- **WHEN** a script calls `chase_ball(reason?)` while the ball is moving (`ball_speed > 0`)
+- **THEN** `stdlib.lua` computes a linear lead point `ball_pos + ball_vel * t_est` using `t_est = min(distance(my_pos, ball_pos) / AVG_PLAYER_SPEED, 0.5 * ball_speed / BALL_FRICTION, MAX_LEAD_TIME)` when the ball is free (`ball_owner() == nil`), or `t_est = min(distance(my_pos, ball_pos) / AVG_PLAYER_SPEED, MAX_LEAD_TIME)` when the ball is possessed (`ball_owner() ~= nil`, omitting the friction stopping-time cap because a ball carrier runs at constant speed), clamps the target point inside `[0, field.width] x [0, field.length]`, and returns `{action = "run", target_type = "point", target = {x, z, y = 0}, reason = compose_reason(reason, "chase_ball")}` where `AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed`
+- **AND** when the ball is stationary (`ball_speed == 0`, whether free or possessed by a stationary player), the target point equals `ball_position()`
 
 #### Scenario: Lead-targeted `pass_to`
 - **WHEN** a script calls `pass_to(number, reason?)`
