@@ -134,6 +134,42 @@ fn test_single_player_nearby() {
 }
 
 #[test]
+fn test_possession_change_syncs_ball_velocity_to_winner() {
+    let field = create_test_field();
+
+    let ball_pos = Point3D::from_meters(50.0, 30.0, 0.0);
+
+    let (player_def, mut player_state) =
+        create_test_player(Team::A, 1, 50, Point3D::from_meters(50.5, 30.0, 0.0));
+    player_state.velocity = Velocity3D::from_meters_per_second(3.0, 0.0, 4.0);
+    let winner_velocity = player_state.velocity;
+
+    let config = GameConfig {
+        field,
+        players: vec![player_def],
+        ball: BallDef::default(),
+        referees: vec![RefereeDef::default()],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: crate::game::ScriptingConfig::empty(),
+    };
+
+    let mut game = make_play_game(config);
+    game.state.ball_state.position = ball_pos;
+    game.state.ball_state.velocity = Velocity3D::from_meters_per_second(20.0, 0.0, 0.0);
+    game.state.ball_state.possessed_by = None;
+    game.state.player_states = vec![player_state];
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 0.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.velocity, winner_velocity);
+}
+
+#[test]
 fn test_two_players_deterministic_selection() {
     let field = create_test_field();
 

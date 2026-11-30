@@ -60,7 +60,7 @@ impl System for PhysicsSystem {
             // Ball moves with player
             if player_index < game.state.player_states.len() {
                 ball_state.position = game.state.player_states[player_index].position;
-                ball_state.velocity = crate::field::zones::Velocity3D::default();
+                ball_state.velocity = game.state.player_states[player_index].velocity;
             }
         } else {
             // Ball rolls freely with friction

@@ -35,6 +35,7 @@ None.
 - `ynwa-core/src/systems/physics.rs` and `ynwa-core/src/tests/physics_tests.rs`.
 - `ynwa-core/src/systems/ball_possession.rs` and `ynwa-core/src/tests/ball_possession_tests.rs`.
 - `ynwa-scripts/preambles/stdlib.lua` and `ynwa-script-tests/tests/stdlib_functions.rs`.
+- `ynwa-scripts/preambles/core.lua` (`ball_owner()` normalizes the serialized null sentinel to `nil`).
 - `ynwa-integration-testing/scenarios/chase_ball_carrier_team_a/` and `ynwa-integration-testing/scenarios/chase_ball_carrier_team_b/` (new end-to-end scenarios).
 - No wire-protocol, replay-journal format, or `ynwa-football` rule changes (`ReplayDriver` runs `PhysicsSystem` at the end of every tick, preserving live/replay velocity lockstep).
 

@@ -352,9 +352,12 @@ do
 
         local target = ball_pos
         if ball_speed > 0 then
-            -- Half the stopping time is the midpoint of the constant-deceleration path.
-            local t_stop_half = 0.5 * ball_speed / BALL_FRICTION
-            local t_est = math.min(distance(my_position(), ball_pos) / AVG_PLAYER_SPEED, t_stop_half, MAX_LEAD_TIME)
+            local t_est = math.min(distance(my_position(), ball_pos) / AVG_PLAYER_SPEED, MAX_LEAD_TIME)
+            if ball_owner() == nil then
+                -- Half the stopping time is the midpoint of the constant-deceleration path.
+                local t_stop_half = 0.5 * ball_speed / BALL_FRICTION
+                t_est = math.min(t_est, t_stop_half)
+            end
             target = clamp_to_field({
                 x = ball_pos.x + ball_vel.x * t_est,
                 z = ball_pos.z + ball_vel.z * t_est,

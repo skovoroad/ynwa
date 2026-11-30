@@ -135,8 +135,9 @@ impl System for BallPossessionSystem {
             game.state.ball_state.possessed_by = new_possession;
             game.state.ball_state.last_possession_change_time = timestamp;
 
-            // Update last possessing team
+            // Sync ball velocity with the winner and record the possessing team
             if let Some(player_idx) = new_possession {
+                game.state.ball_state.velocity = game.state.player_states[player_idx].velocity;
                 let team = game.config().players[player_idx].team;
                 game.state.ball_state.last_possessing_team = Some(team);
             }

@@ -657,13 +657,24 @@ fn run_chase_ball(
     ball_pos: (f32, f32),
     ball_vel: (f32, f32),
 ) -> ynwa_core::game::PlayerState {
+    run_chase_ball_with_owner(caller, ball_pos, ball_vel, None)
+}
+
+/// Runs `chase_ball()` against a ball possessed by the opponent when `owner` is `Some`.
+fn run_chase_ball_with_owner(
+    caller: (f32, f32),
+    ball_pos: (f32, f32),
+    ball_vel: (f32, f32),
+    owner: Option<usize>,
+) -> ynwa_core::game::PlayerState {
     use ynwa_core::team::Team;
     let script = "function make_decision() return chase_ball() end";
     let players = vec![make_player(Team::A, 1, script), make_player(Team::B, 1, "")];
     let mut game = create_test_game_with_all_preambles(players);
     place_player(&mut game, 0, caller.0, caller.1);
-    place_player(&mut game, 1, 0.0, 0.0);
+    place_player(&mut game, 1, ball_pos.0, ball_pos.1);
     set_ball(&mut game, ball_pos, ball_vel);
+    game.state.ball_state.possessed_by = owner;
     run_caller(game)
 }
 
@@ -1209,6 +1220,30 @@ end
 #[test]
 fn test_chase_ball_stationary_targets_ball_position() {
     let state = run_chase_ball((10.0, 10.0), (30.0, 40.0), (0.0, 0.0));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 30.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected the ball position (30, 40), got ({x}, {z})"
+    );
+}
+
+#[test]
+fn test_chase_ball_leads_possessed_moving_ball_without_friction_cap() {
+    // Ball speed 2: the free-ball stopping-time cap 0.5·2/3.5 ≈ 0.29 s would truncate the lead to
+    // 0.57 m, but a possessed ball runs at constant speed, so t_est = MAX_LEAD_TIME = 1.5 s.
+    let state = run_chase_ball_with_owner((10.0, 40.0), (30.0, 40.0), (2.0, 0.0), Some(1));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 33.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected lead (33, 40), got ({x}, {z})"
+    );
+}
+
+#[test]
+fn test_chase_ball_targets_stationary_ball_carrier() {
+    let state = run_chase_ball_with_owner((10.0, 10.0), (30.0, 40.0), (0.0, 0.0), Some(1));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let (x, z) = point_target(&state);
     assert!(

@@ -15,7 +15,11 @@
 
 -- INTERNAL: global index of the ball owner, or nil if the ball is free
 function ball_owner()
-    return context.ball.owner_index
+    local owner = context.ball.owner_index
+    if type(owner) ~= "number" then
+        return nil
+    end
+    return owner
 end
 
 -- Returns my position as a table {x, y, z}

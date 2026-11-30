@@ -126,9 +126,9 @@ fn test_ball_moves_with_player_when_possessed() {
     assert!((game.state.ball_state.position.x.get::<meter>() - 12.0).abs() < 0.001);
     assert!((game.state.ball_state.position.z.get::<meter>() - 6.0).abs() < 0.001);
 
-    // Ball velocity should be reset to zero
-    assert!((game.state.ball_state.velocity.x.get::<meter_per_second>() - 0.0).abs() < 0.001);
-    assert!((game.state.ball_state.velocity.z.get::<meter_per_second>() - 0.0).abs() < 0.001);
+    // Ball velocity should match the moving owner
+    assert!((game.state.ball_state.velocity.x.get::<meter_per_second>() - 2.0).abs() < 0.001);
+    assert!((game.state.ball_state.velocity.z.get::<meter_per_second>() - 1.0).abs() < 0.001);
 }
 
 #[test]

@@ -1,0 +1,32 @@
+[run]
+timestep = 0.02
+
+[[run.stop]]
+when = "journal"
+type = "possession_change"
+possessed_by = { team = "A", number = 1 }
+
+# The carrier crosses the lead point around 2.0 s; interception must happen while it is still running.
+[[run.stop]]
+when = "time"
+time = 3.0
+
+[expect]
+journal_match = "subsequence"
+
+[expect.stop]
+when = "journal"
+type = "possession_change"
+possessed_by = { team = "A", number = 1 }
+
+[[expect.journal]]
+type = "decision_assigned"
+player = { team = "A", number = 1 }
+decision = "Run"
+reason = "chase_ball"
+target = { kind = "point", point = { x = 34, y = 0, z = 56.42022 } }
+
+[[expect.journal]]
+type = "possession_change"
+possessed_by = { team = "A", number = 1 }
+last_possessing_team = "A"

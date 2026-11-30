@@ -65,6 +65,10 @@ end
 
 Rationale: a free ball decelerates under `BALL_FRICTION`, whereas a ball carrier runs at constant speed. Gating only the friction term avoids any owner-lookup helper in `stdlib.lua` and keeps stationary-ball behavior (`ball_speed == 0` -> `ball_position()`) unchanged.
 
+### 4. Normalize the Lua `null` sentinel in `ball_owner()`
+
+`ScriptedDecisionMaker` serializes `ball_state.possessed_by` with mlua's default options, so `Option::None` becomes a null light-userdata rather than Lua `nil`. Consequently `ball_owner() == nil` was never true for a free ball (existing callers masked it: `ball_owner_number()` returns `nil` after failing to find the sentinel among players, and `am_i_ball_owner()` simply compares unequal). `core.lua` now returns `nil` unless the index is a number, restoring the documented Layer 1 contract and making the free-ball gate in `chase_ball` behave as specified.
+
 ## Risks / Trade-offs
 
 - [Manual test state setup] A unit test that sets `ball_state.possessed_by = Some(i)` and `player_states[i].velocity` without running `PhysicsSystem`/`BallPossessionSystem` must also set `ball_state.velocity` if it invokes `ScriptedDecisionMaker` directly. → Acceptable; tests in `ynwa-script-tests` already construct `ball_state` explicitly via `set_ball`, and core invariants are tested in `ynwa-core`.
