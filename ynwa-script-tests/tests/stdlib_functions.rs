@@ -873,6 +873,35 @@ end
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
+#[test]
+fn test_ball_owner_reports_nil_for_free_ball_and_index_when_possessed() {
+    use ynwa_core::team::Team;
+
+    let cases = [(None, "nil"), (Some(1), "1")];
+    for (owner, expected) in cases {
+        let script = format!(
+            r#"
+function make_decision()
+    assert(ball_owner() == {expected}, "ball_owner() must equal {expected}, got " .. tostring(ball_owner()))
+    return {{action = "stop"}}
+end
+"#
+        );
+        let players = vec![
+            make_player(Team::A, 1, &script),
+            make_player(Team::B, 1, ""),
+        ];
+        let mut game = create_test_game_with_all_preambles(players);
+        game.state.ball_state.possessed_by = owner;
+        let state = run_caller(game);
+        assert!(
+            state.last_error.is_none(),
+            "owner={owner:?}: {:?}",
+            state.last_error
+        );
+    }
+}
+
 // --- free player predicates ---
 
 #[test]
