@@ -6,7 +6,7 @@ Currently `DecisionSystem` and `ScriptedDecisionMaker` refuse to invoke Lua scri
 
 ## What Changes
 
-- Allow `DecisionSystem` (`ynwa-core`) to invoke `DecisionMaker` during `GameStage::Setup(_)` whenever `needs_decision == true` (when a sport manager leaves `current_decision = None`), clearing `needs_decision` afterward so scripts run at most once per `Setup` pass.
+- Ensure `DecisionSystem` (`ynwa-core`) invokes `DecisionMaker` during `GameStage::Setup(_)` whenever a player is in `DecisionState::Requested` (transitioning `Requested -> Pending(display_decision)` so scripts run at most once per explicit request).
 - Allow `ScriptedDecisionMaker` (`ynwa-core`) to execute during `GameStage::Setup(_)` and extend `context.game` JSON with `stage` (`"play"` | `"setup"`) and `restart_team` (`"A"` | `"B"` | `null`).
 - Expose internal `is_setup_stage()` and `restart_team()` in `ynwa-scripts/preambles/core.lua`.
 - Update `make_decision()` in `ynwa-scripts/preambles/stdlib.lua` so that when `is_setup_stage()` is `true`, it dispatches `"team_has_set_piece"` (`restart_team() == my_team_name()`) or `"opponent_has_set_piece"` in priority order `player_play[state]` -> `team_play[state]` -> built-in default (`run_to_attack_position` / `run_to_defence_position`).

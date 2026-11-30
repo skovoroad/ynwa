@@ -20,19 +20,19 @@
 
 ### Requirement: FootballGameManager Setup Orchestration and Readiness Transition
 
-On every `Setup(reason)` tick, `FootballGameManager` SHALL pin the ball to `restart_position.unwrap_or(ball.initial_position)`, assign `Run` targets for fixed set pieces (or enforce floating set-piece rules), and mark `Stop` players `is_ready = true`. Once all players are ready with a taker on the ball, it SHALL grant possession to the taker, set `needs_decision = true` only on the taker, and enter `Restart(reason)`. In `Restart(_)`, once `possessed_by` becomes `None`, it SHALL wake all players and enter `Play`.
+On every `Setup(reason)` tick, `FootballGameManager` SHALL pin the ball to `restart_position.unwrap_or(ball.initial_position)`, transition `Idle` players to `Pending(Run)` (fixed) or `Requested` (floating), and mark `Stop` players `is_ready = true`. When ready with a taker on the ball, it SHALL grant possession, set `Requested` only on the taker, and enter `Restart(reason)`. Once `possessed_by` is `None`, it SHALL set all players `Requested` and enter `Play`.
 
 #### Scenario: Perspective-aware set-piece key resolution and Play transition
 - **WHEN** `FootballGameManager` assigns `Setup(reason)` targets on pitch `(W, L)`
 - **THEN** key resolution computes `ownership = "own"` iff `restart_team == Some(player_team)` else `"opp"` and `side = "left"` iff `(A: x < W/2, B: x >= W/2)` else `"right"`, forming `"{reason} {ownership}"` or `"corner {ownership} {side}"`
-- **AND** valid targets assign `current_decision` (`decision_processed = false`) and emit `DecisionAssigned { reason: None }`, and once every player reaches `Stop` (`is_ready == true`) with a taker on the ball, `FootballGameManager` transitions to `GameStage::Restart(reason)`
+- **AND** valid targets transition `Idle -> DecisionState::Pending(decision)` and emit `DecisionAssigned { reason: None }`, and once every player reaches `Stop` (`is_ready == true`) with a taker on the ball, `FootballGameManager` transitions to `GameStage::Restart(reason)`
 
 #### Scenario: Setup transitions through Restart stage before Play
 - **WHEN** all players are `is_ready == true` in `Setup(reason)` with `restart_team = Some(team)` and a player of `team` is within `1.0` m of the ball
-- **THEN** `FootballGameManager` sets `ball_state.possessed_by = Some(taker)`, `ball_state.last_possessing_team = Some(team)`, sets `needs_decision = true` ONLY on `taker` (`false` on all other players), and emits `StageChange { stage: Restart(reason) }`
-- **AND** on the tick after `ActionSystem` executes the taker's `Kick` (`ball_state.possessed_by == None`), `FootballGameManager` sets `needs_decision = true` on all players and emits `StageChange { stage: Play }`
+- **THEN** `FootballGameManager` sets `ball_state.possessed_by = Some(taker)`, `ball_state.last_possessing_team = Some(team)`, sets `DecisionState::Requested` ONLY on `taker` (leaving all other players non-`Requested`), and emits `StageChange { stage: Restart(reason) }`
+- **AND** on the tick after `ActionSystem` executes the taker's `Kick` (`ball_state.possessed_by == None`), `FootballGameManager` transitions all players to `DecisionState::Requested` and emits `StageChange { stage: Play }`
 
 #### Scenario: Unknown setup reason or missing tactical region error handling
 - **WHEN** `Setup(reason)` key resolution fails for an unknown `reason` or a non-taker lacks a region for the resolved key
-- **THEN** `player_states[i].last_error` is populated, `current_decision` remains `None` so the player stays stationary, and `is_ready` remains `false`
+- **THEN** `player_states[i].last_error` is populated, `player_states[i].decision` remains `DecisionState::Idle` so the player stays stationary, and `is_ready` remains `false`
 

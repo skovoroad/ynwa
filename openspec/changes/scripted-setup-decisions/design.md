@@ -2,7 +2,7 @@
 
 ## Context
 
-In the 6-system live pipeline (`FootballGameManager -> PlayerReactionSystem -> BallPossessionSystem -> DecisionSystem -> ActionSystem -> PhysicsSystem`), `PlayerReactionSystem` already sets `needs_decision = current_decision.is_none()` in `GameStage::Setup(_)`. However, `DecisionSystem` short-circuits in `Setup(_)` before consulting `DecisionMaker`, and `ScriptedDecisionMaker` returns `Err(RuntimeError)` in `Setup(_)`. See `proposal.md` for motivation.
+After `decision-state-enum`, `PlayerState::decision` uses the explicit `DecisionState` enum (`Idle`, `Requested`, `Pending(Decision)`, `Active(Decision)`), `PlayerReactionSystem` is a no-op in `Setup(_)`, and `DecisionSystem` dispatches on `DecisionState::Requested`. However, `ScriptedDecisionMaker` still returns `Err(RuntimeError)` in `Setup(_)`, and `context.game` / `core.lua` / `stdlib.lua` do not yet expose setup stage or set-piece dispatch. See `proposal.md` for motivation.
 
 ## Goals / Non-Goals
 
@@ -18,11 +18,11 @@ In the 6-system live pipeline (`FootballGameManager -> PlayerReactionSystem -> B
 
 ## Decisions
 
-### 1. Reuse `Setup(_)` and `needs_decision` without new stage variants or flags
+### 1. Reuse `Setup(_)` and `DecisionState::Requested` without new stage variants or flags
 
-Remove the early `if is_setup { needs_decision = false; continue; }` guard in `DecisionSystem::update` (`ynwa-core/src/systems/decision/decision_system.rs`) so that when `needs_decision == true`, `DecisionSystem` calls `DecisionMaker` identically in `Play` and `Setup(_)`.
+`DecisionSystem::update` handles `DecisionState::Requested` identically in `Play` and `Setup(_)` (transitioning `Requested -> Pending(display_decision)`).
 
-Rationale: when `FootballGameManager` assigns fixed set-piece decisions, `current_decision` is `Some(...)`, so `PlayerReactionSystem` sets `needs_decision = false` and `DecisionMaker` is never called. When a manager leaves `current_decision = None`, `PlayerReactionSystem` sets `needs_decision = true`, `DecisionSystem` invokes `DecisionMaker` once, stores `Some(...)`, and clears `needs_decision = false`.
+Rationale: `FootballGameManager` assigns `Pending(d)` for fixed set pieces and leaves `Idle` on transition/error ticks, so `DecisionMaker` runs in `Setup(_)` only when the manager explicitly sets `DecisionState::Requested` (introduced for `"throw in"` in `floating-throw-in-handlers`).
 
 ### 2. Extend `context.game` with `stage` and `restart_team`
 

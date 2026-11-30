@@ -22,7 +22,7 @@
 
 ### Requirement: FootballGameManager Event Transitions and Restart Assignment
 
-When `check_events` yields an event in `Play`, `FootballGameManager` SHALL first emit `JournalEvent::External { kind: "football_event", data }` (`{"event": "goal"|"touchline"|"goal_line", "team": "A"|"B"}`) and then apply stage/restart transitions: `Goal`, `Touchline`, and `GoalLine` reset all players (`is_ready=false, current_decision=None, needs_decision=true`, emitting `DecisionsReset`), emit `RestartSet` and `StageChange`, and enter `Setup(reason)`.
+When `check_events` yields an event in `Play`, `FootballGameManager` SHALL first emit `JournalEvent::External { kind: "football_event", data }` (`{"event": "goal"|"touchline"|"goal_line", "team": "A"|"B"}`) and then apply stage/restart transitions: `Goal`, `Touchline`, and `GoalLine` reset all players (`is_ready = false`, `decision = DecisionState::Idle`, emitting `DecisionsReset`), emit `RestartSet` and `StageChange`, and enter `Setup(reason)`.
 
 #### Scenario: Restart parameters for Goal, Touchline, Goal Kick, and Corner
 - **WHEN** `FootballGameManager` handles a boundary or scoring event on pitch `(W, L)`
@@ -33,19 +33,19 @@ When `check_events` yields an event in `Play`, `FootballGameManager` SHALL first
 
 ### Requirement: FootballGameManager Setup Orchestration and Readiness Transition
 
-On every `Setup(reason)` tick, `FootballGameManager` SHALL pin the ball to `restart_position.unwrap_or(ball.initial_position)` (`velocity = 0`, free ownership, `last_possessing_team = None`). Fixed set pieces (`"kick off"`, `"goal kick"`, `"corner"`) assign `Run` from `tactical.toml`/`"on_ball"`. Floating set pieces (`"throw in"`) leave initial decisions to `DecisionSystem` and transition to `Play` once all players reach `is_ready == true`.
+On every `Setup(reason)` tick, `FootballGameManager` SHALL pin the ball to `restart_position.unwrap_or(ball.initial_position)` (`velocity = 0`, free ownership, `last_possessing_team = None`). Fixed set pieces (`"kick off"`, `"goal kick"`, `"corner"`) transition `Idle -> Pending(Run)` from `tactical.toml`/`"on_ball"`. Floating set pieces (`"throw in"`) transition `Idle -> DecisionState::Requested` so `DecisionSystem` invokes scripts, then enter `Play` once all players are `is_ready`.
 
 #### Scenario: Perspective-aware set-piece key resolution and Play transition
 - **WHEN** `FootballGameManager` assigns `Setup(reason)` targets for fixed set pieces (`"kick off"`, `"goal kick"`, or `"corner"`) on pitch `(W, L)`
 - **THEN** key resolution computes `ownership = "own"` iff `restart_team == Some(player_team)` else `"opp"` (at initial kickoff `restart_team == None`, so both teams resolve `"kick off opp"`) and `side = "left"` iff `(A: x < W/2, B: x >= W/2)` else `"right"`, forming `"{reason} {ownership}"` or `"corner {ownership} {side}"`
-- **AND** valid targets assign `current_decision` (`decision_processed = false`) and emit `DecisionAssigned { reason: None }`, and once every player reaches `Stop` (`is_ready == true`), `StageChange { stage: Play }` is emitted
+- **AND** valid targets transition `Idle -> DecisionState::Pending(decision)` and emit `DecisionAssigned { reason: None }`, and once every player reaches `Stop` (`is_ready == true`), all players transition to `DecisionState::Requested` and `StageChange { stage: Play }` is emitted
 
 #### Scenario: Floating set piece delegates initial positioning to DecisionSystem
-- **WHEN** `FootballGameManager` runs `Setup("throw in")`
-- **THEN** it pins the ball to `restart_position` and leaves `current_decision = None` so `PlayerReactionSystem` and `DecisionSystem` invoke each player's Lua set-piece handler once
-- **AND** once every player reaches `Stop` (`is_ready == true`), `FootballGameManager` emits `StageChange { stage: Play }`
+- **WHEN** `FootballGameManager` runs `Setup("throw in")` on players in `DecisionState::Idle`
+- **THEN** it pins the ball to `restart_position` and transitions `Idle -> DecisionState::Requested` so `DecisionSystem` invokes each player's Lua set-piece handler once
+- **AND** once every player reaches `Stop` (`is_ready == true`), all players transition to `DecisionState::Requested` and `FootballGameManager` emits `StageChange { stage: Play }`
 
 #### Scenario: Unknown setup reason or missing tactical region error handling
 - **WHEN** `Setup(reason)` key resolution fails for an unknown `reason` or a non-taker lacks a region for a resolved fixed set-piece key
-- **THEN** `player_states[i].last_error` is populated, `current_decision` remains `None` so the player stays stationary, and `is_ready` remains `false`
+- **THEN** `player_states[i].last_error` is populated, `player_states[i].decision` remains `DecisionState::Idle` so the player stays stationary without invoking scripts, and `is_ready` remains `false`
 

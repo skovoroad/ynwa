@@ -24,9 +24,9 @@ In `FootballGameManager::handle_event` for `FootballEvent::Touchline(pos, last)`
 
 Rationale: `check_touchline` triggers only when `x + 0.11 < 0.0` or `x - 0.11 > W`, so a ball placed on `x = 0.0` or `x = W` is legally in play upon `Setup -> Play`, and a taker calling `run_to_position(ball_position())` (which clamps to `[0, W] x [0, L]`) arrives within `0.5` m of the ball.
 
-### 2. Skip `assign_setup_decisions` for `"throw in"` in `FootballGameManager`
+### 2. Request scripted decisions for `"throw in"` in `FootballGameManager`
 
-In `FootballGameManager`, treat `"throw in"` as a floating set piece: do not resolve a `tactical.toml` key or assign `current_decision`; leave `current_decision = None` so `PlayerReactionSystem` sets `needs_decision = true` and `DecisionSystem` invokes the Lua script once.
+In `FootballGameManager`, treat `"throw in"` as a floating set piece: instead of resolving a `tactical.toml` key, transition every player currently in `DecisionState::Idle` to `DecisionState::Requested` so `DecisionSystem` invokes their Lua script once (transitioning `Requested -> Pending(d)`).
 
 ### 3. Guarantee a taker in existing team preambles and `throw_in_*` scenarios
 

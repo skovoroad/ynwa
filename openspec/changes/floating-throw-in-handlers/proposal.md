@@ -9,7 +9,7 @@ Fixed grid cells in `tactical.toml` work well for fixed-point restarts (`kick of
 - **BREAKING**: Remove the 8 `"throw in ..."` keys from mandatory `SET_PIECE_KEYS` and `ON_BALL_REQUIRED_KEYS` in `ynwa-football`, leaving the 8 fixed set-piece keys (`kick off`, `goal kick`, `corner`) in `tactical.toml`.
 - Update `FootballGameManager` (`ynwa-football`):
   - Clamp `Touchline` `restart_position` onto the pitch boundary (`[0, W] x [0, L]`).
-  - Leave initial `current_decision = None` during `Setup("throw in")` so `DecisionSystem` invokes player scripts.
+  - Transition `DecisionState::Idle -> DecisionState::Requested` during `Setup("throw in")` so `DecisionSystem` invokes player scripts once.
 - Remove `"throw in ..."` entries from all `tactical.toml` files under `teams/`, `context/user-docs/template/`, `ynwa-script-tests/scenarios/`, and `ynwa-integration-testing/scenarios/`.
 - Add explicit `team_has_set_piece` (sending the closest teammate to `ball_position()`, others to attack/defence) and `opponent_has_set_piece` handlers to `team_play` and `goalkeeper_play` in `teams/`, `context/user-docs/template/preamble.lua`, and `ynwa-integration-testing/scenarios/throw_in_*` so every existing team and scenario always sends a taker to the ball without relying on an engine fallback pass.
 

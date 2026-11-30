@@ -7,8 +7,8 @@
 
 ## 2. Delegate `"throw in"` Setup Positioning to `DecisionSystem` (`ynwa-football`)
 
-- [ ] 2.1 Red: add tests in `ynwa-football/src/tests/game_manager_tests.rs` verifying that `Setup("throw in")` pins the ball to `restart_position`, leaves initial `current_decision == None` (delegating to `DecisionSystem`), and transitions to `Play` once all players are ready; run `cargo test -p ynwa-football` and confirm they fail.
-- [ ] 2.2 Green: update `FootballGameManager` in `ynwa-football/src/game_manager.rs` to remove `"throw in"` tactical key resolution and leave initial `current_decision == None` for floating set pieces; run `cargo test -p ynwa-football` and confirm they pass.
+- [ ] 2.1 Red: add tests in `ynwa-football/src/tests/game_manager_tests.rs` verifying that `Setup("throw in")` pins the ball to `restart_position`, transitions `Idle -> DecisionState::Requested` (delegating to `DecisionSystem`), and transitions to `Play` once all players are ready; run `cargo test -p ynwa-football` and confirm they fail.
+- [ ] 2.2 Green: update `FootballGameManager` in `ynwa-football/src/game_manager.rs` to remove `"throw in"` tactical key resolution and transition `Idle -> DecisionState::Requested` for floating set pieces; run `cargo test -p ynwa-football` and confirm they pass.
 
 ## 3. Update Teams, Template, and Scenario Configs
 

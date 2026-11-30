@@ -2,8 +2,8 @@
 
 ## 1. Core `Setup` Script Invocation and `context.game` Extension (`ynwa-core`)
 
-- [ ] 1.1 Red: add/update unit tests in `ynwa-core` verifying that `DecisionSystem` invokes `DecisionMaker` during `GameStage::Setup(_)` when `needs_decision == true`, flips `Team::B` output, clears `needs_decision`, and does not re-invoke on subsequent `Setup` ticks while `current_decision` is `Some(...)`; run `cargo test -p ynwa-core` and confirm they fail.
-- [ ] 1.2 Green: remove the early `Setup(_)` bypass in `DecisionSystem::update` (`ynwa-core/src/systems/decision/decision_system.rs`); run `cargo test -p ynwa-core` and confirm they pass.
+- [ ] 1.1 Red: add unit tests in `ynwa-core` verifying that `DecisionSystem` invokes `DecisionMaker` during `GameStage::Setup(_)` when `player.decision == DecisionState::Requested`, flips `Team::B` output, transitions to `DecisionState::Pending(display_decision)`, and does not re-invoke on subsequent `Setup` ticks while `Pending(_)`/`Active(_)`; run `cargo test -p ynwa-core` and confirm status.
+- [ ] 1.2 Green: verify/ensure `DecisionSystem::update` (`ynwa-core/src/systems/decision/decision_system.rs`) handles `DecisionState::Requested` uniformly in `Play` and `Setup(_)`; run `cargo test -p ynwa-core` and confirm all tests pass.
 - [ ] 1.3 Red: add/update unit tests in `ynwa-core` verifying that `ScriptedDecisionMaker` executes in `Setup(_)` and serializes `context.game.stage` (`"play"` | `"setup"`) and `context.game.restart_team` (`"A"` | `"B"` | `null`); run `cargo test -p ynwa-core` and confirm they fail.
 - [ ] 1.4 Green: update `ScriptedDecisionMaker` (`ynwa-core/src/systems/decision/scripted_decision_maker.rs`) to allow `Setup(_)` execution and include `stage` and `restart_team` in `context.game`; run `cargo test -p ynwa-core` and confirm they pass.
 
@@ -18,6 +18,7 @@
 
 ## Workflow follow-up
 
+- Apply and archive only after `decision-state-enum` is archived.
 - Archive the change after the project's review requirements are satisfied.
 - This change is the prerequisite for `floating-throw-in-handlers` and `reject-setup-kick-decisions`.
 
