@@ -11,6 +11,5 @@
 
 ## Workflow follow-up
 
-- Apply and archive only after `floating-throw-in-handlers` is archived.
-- Re-sync `specs/football-rules/spec.md` against the updated main spec if `floating-set-piece-taker-fallback` is archived before this change.
+- Re-sync `specs/football-rules/spec.md` against the updated main spec if `set-piece-restart-stage` is archived before this change.
 - Archive the change after the project's review requirements are satisfied.

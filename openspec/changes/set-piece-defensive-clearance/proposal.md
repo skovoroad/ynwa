@@ -7,7 +7,7 @@ During `Setup(reason)` restarts — both scripted floating set pieces (`"throw i
 ## What Changes
 
 - Update `FootballGameManager` (`ynwa-football`) to enforce defensive clearance on every `Setup(reason)` tick whenever `restart_team == Some(team)` using a per-reason clearance radius table (`"throw in"` -> `2.0` m; `"corner"`, `"kick off"`, `"goal kick"` -> `9.15` m; extensible to future `"free kick"` -> `9.15` m) around `restart_position.unwrap_or(ball.initial_position)`:
-  - For every defending player (`player_team != team`), if `current_decision` is `Run(target)` resolving to `< R_min` from the restart spot, or `Stop` with `player_pos` `< R_min` from the restart spot, rewrite `current_decision` to `Run(Point(pushed))` at distance `R_min` from the restart spot (clamped to `[0, W] x [0, L]`, with fallbacks for coincident points and corner clamping), reset `is_ready = false`, `decision_processed = false`, `needs_decision = false`, and emit `DecisionAssigned { reason: None }`.
+  - For every defending player (`player_team != team`), if `current_decision()` is `Run(target)` resolving to `< R_min` from the restart spot, or `Stop` with `player_pos` `< R_min` from the restart spot, set `decision = DecisionState::Pending(Run(Point(pushed)))` at distance `R_min` from the restart spot (clamped to `[0, W] x [0, L]`, with fallbacks for coincident points and corner clamping), reset `is_ready = false`, and emit `DecisionAssigned { reason: None }`.
 - Update `football-rules` (`FootballGameManager Setup Orchestration and Readiness Transition` — adds `Defensive clearance push-out during set pieces` scenario covering all set-piece reasons).
 
 ## Capabilities
@@ -26,4 +26,4 @@ None.
 - `ynwa-football/src/game_manager.rs` and `ynwa-football/src/tests/game_manager_tests.rs`.
 - Existing `teams/*/tactical.toml` and `ynwa-integration-testing/scenarios/{kick_off,corner,goal_kick}_*` may need minor position adjustments if any defending fixture currently stands within `9.15` m of the restart spot.
 - No `ynwa-core` or `ynwa-scripts` changes.
-- Depends on `floating-throw-in-handlers` (independent of `floating-set-piece-taker-fallback`).
+- Builds on the already-landed `floating-throw-in-handlers`, `floating-set-piece-taker-fallback`, and `decision-state-enum` changes.

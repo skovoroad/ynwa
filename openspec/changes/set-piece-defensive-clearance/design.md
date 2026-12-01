@@ -12,7 +12,7 @@ In `Setup(reason)`, defending players are positioned either by Lua scripts (`"th
 - Keep all geometry and football clearance constants strictly inside `ynwa-football`.
 
 **Non-Goals:**
-- Extra taker pass when no attacker is near the ball (handled by `floating-set-piece-taker-fallback`).
+- Extra taker pass when no attacker is near the ball (already implemented via `assign_floating_extra_taker`).
 - Rectangular penalty-area exclusion for `"goal kick"` (uniform radial `9.15` m clearance is used here; a box exclusion can replace it later if needed).
 - Enforcing clearance when `restart_team == None` (neutral initial kickoff before `set-piece-restart-stage` has no defending team).
 
@@ -25,14 +25,14 @@ Define a small lookup helper in `ynwa-football/src/game_manager.rs`:
 - `"corner"` | `"kick off"` | `"goal kick"` -> `Some(9.15)`
 - unknown reason -> `None`
 
-On every `Setup(reason)` tick where `restart_team == Some(team)` and `clearance_radius(reason) == Some(r_min)`, let `origin = restart_position.unwrap_or(ball.initial_position)` and inspect each defending player (`player_team != team`):
-- Resolve the violating point: for `Decision::Run(target)`, the resolved 2D target point; for `Decision::Stop`, `player_state.position`.
+In `FootballGameManager::update` during `Setup(reason)`, run the clearance pass immediately after `assign_setup_decisions` and before `check_player_readiness` (so fixed set-piece targets are pushed out on the same tick and any violating `Stop` defender is reset before readiness/transition checks). Whenever `restart_team == Some(team)` and `clearance_radius(reason) == Some(r_min)`, let `origin = restart_position.unwrap_or(ball.initial_position)` and inspect each defending player (`player_team != team`):
+- Resolve the violating point from `player_state.current_decision()`: for `Decision::Run(target)`, the resolved 2D target point; for `Decision::Stop`, `player_state.position`.
 - If `distance_2d(point, origin) < r_min`:
   - Compute unit direction `dir` along `(point - origin)`.
   - If `distance_2d(point, origin) < 1e-4` (coincident), fall back to unit direction toward the defender's own goal center.
   - Compute `pushed = clamp(origin + dir * r_min, [0, W] x [0, L])`.
   - If clamping near a corner leaves `distance_2d(pushed, origin) < r_min`, fall back to `origin + unit(pitch_center - origin) * r_min`.
-  - Replace `current_decision` with `Some(Decision::Run(DecisionTarget::Point(pushed)))`, reset `is_ready = false`, `decision_processed = false`, `needs_decision = false`, and emit `JournalEvent::DecisionAssigned { reason: None }`.
+  - Set `player_state.decision = DecisionState::Pending(Decision::Run(DecisionTarget::Point(pushed)))`, reset `is_ready = false`, and emit `JournalEvent::DecisionAssigned { reason: None }`.
 
 Rationale: one uniform geometric pass enforces fair restarts for both scripted floating set pieces and static `tactical.toml` set pieces, prevents exploits across the board, and makes adding future set pieces (such as `"free kick"` -> `9.15` m) a single match arm.
 
@@ -40,7 +40,7 @@ Rationale: one uniform geometric pass enforces fair restarts for both scripted f
 
 - [One-tick delay before push-out on scripted set pieces] Because `FootballGameManager` runs before `DecisionSystem`, a violating script decision runs for 1 tick (`dt ≈ 0.02` s, `< 0.25` m) before `FootballGameManager` redirects it on the next tick. → Negligible, corrected long before arrival.
 - [Existing fixtures with defenders closer than `9.15` m on `corner`/`kick off`/`goal kick`] Any existing `teams/*/tactical.toml` or `ynwa-integration-testing` scenario placing a defender within `9.15` m of a corner, kickoff center, or goal-kick spot will now have that defender pushed out. → Audit and adjust any violating test fixtures in `tasks.md`.
-- [Spec overlap with `floating-throw-in-handlers` and `floating-set-piece-taker-fallback`] All three modify `FootballGameManager Setup Orchestration and Readiness Transition` in `football-rules/spec.md`. → Apply/archive after `floating-throw-in-handlers`, and re-sync against the main spec if `floating-set-piece-taker-fallback` archives first.
+- [Spec overlap with `set-piece-restart-stage`] Both changes modify `FootballGameManager Setup Orchestration and Readiness Transition` in `football-rules/spec.md`. → Re-sync `specs/football-rules/spec.md` against the main spec if `set-piece-restart-stage` archives first.
 
 ## Migration Plan
 
