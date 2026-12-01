@@ -8,6 +8,8 @@ use crate::region::GridCell;
 use crate::team::Team;
 use crate::test_utils::{attach_journal, deterministic_rng, SequenceRngManager};
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use uom::si::length::meter;
 
 fn create_test_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
@@ -425,6 +427,10 @@ fn test_error_cleared_on_successful_decision() {
 // ── Setup stage: arrival check ───────────────────────────────────────────────
 
 fn make_setup_game_with_player_at(x: f32, z: f32) -> Game {
+    make_setup_game_with_team_and_player_at(Team::A, x, z)
+}
+
+fn make_setup_game_with_team_and_player_at(team: Team, x: f32, z: f32) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
     let grid_dims = field.grid_dimensions();
     let start_region = grid_dims
@@ -434,7 +440,7 @@ fn make_setup_game_with_player_at(x: f32, z: f32) -> Game {
     let config = GameConfig {
         field,
         players: vec![PlayerDef::new(
-            Team::A,
+            team,
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
@@ -755,4 +761,107 @@ fn test_non_arrived_assigned_decisions_are_untouched() {
             );
         }
     }
+}
+
+// ── Setup stage: script invocation on Requested ─────────────────────────────
+
+struct CountingDecisionMaker {
+    calls: Arc<Mutex<usize>>,
+    decision: Decision,
+}
+
+impl DecisionMaker for CountingDecisionMaker {
+    fn make_decision(
+        &mut self,
+        _game: &Game,
+        _player_index: usize,
+    ) -> Result<(Decision, Option<String>), DecisionError> {
+        *self.calls.lock().unwrap() += 1;
+        Ok((self.decision.clone(), Some("setup-decision".to_string())))
+    }
+}
+
+#[test]
+fn test_setup_requested_player_invokes_decision_maker_and_transitions_to_pending() {
+    let calls = Arc::new(Mutex::new(0));
+    let decision = Decision::Run(DecisionTarget::Point(
+        crate::field::zones::Point3D::from_meters(10.0, 0.0, 20.0),
+    ));
+    let mut game = make_setup_game_with_player_at(50.0, 30.0);
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision: decision.clone(),
+    }));
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+
+    system.update(&mut game, 1.0);
+
+    assert_eq!(
+        *calls.lock().unwrap(),
+        1,
+        "DecisionMaker must be invoked once"
+    );
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(decision),
+        "Team A output must pass through to Pending unchanged"
+    );
+    assert_eq!(
+        game.state.player_states[0].decision_reason.as_deref(),
+        Some("setup-decision")
+    );
+    assert_eq!(game.state.player_states[0].last_decision_time, 1.0);
+    assert!(game.state.player_states[0].last_error.is_none());
+}
+
+#[test]
+fn test_setup_team_b_output_flipped_to_display_orientation() {
+    let calls = Arc::new(Mutex::new(0));
+    let decision = Decision::Run(DecisionTarget::Point(
+        crate::field::zones::Point3D::from_meters(10.0, 0.0, 20.0),
+    ));
+    let mut game = make_setup_game_with_team_and_player_at(Team::B, 50.0, 30.0);
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision,
+    }));
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+
+    system.update(&mut game, 1.0);
+
+    assert_eq!(*calls.lock().unwrap(), 1);
+    match &game.state.player_states[0].decision {
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(p))) => {
+            assert!((p.x.get::<meter>() - 90.0).abs() < 0.01);
+            assert!((p.z.get::<meter>() - 40.0).abs() < 0.01);
+        }
+        other => panic!("expected flipped Pending(Run(Point)), got {other:?}"),
+    }
+}
+
+#[test]
+fn test_setup_does_not_reinvoke_decision_maker_while_pending_or_active() {
+    let calls = Arc::new(Mutex::new(0));
+    let mut game = make_setup_game_with_player_at(50.0, 30.0);
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision: Decision::Stop,
+    }));
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+    system.update(&mut game, 1.0);
+    assert_eq!(*calls.lock().unwrap(), 1);
+
+    system.update(&mut game, 2.0);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        1,
+        "Pending(Stop) must not re-invoke"
+    );
+
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
+    system.update(&mut game, 3.0);
+    assert_eq!(*calls.lock().unwrap(), 1, "Active(Stop) must not re-invoke");
 }

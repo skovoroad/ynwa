@@ -14,7 +14,7 @@
 //! - optional `reason` field (string, logged on error/debug)
 
 use crate::field::zones::{Point3D, Velocity3D};
-use crate::game::{Decision, Game};
+use crate::game::{Decision, Game, GameStage};
 use crate::physics_util::{
     AVG_SPEED_METERS_PER_SECOND, BALL_FRICTION_DECELERATION, MAX_KICK_SPEED,
     MAX_SPEED_METERS_PER_SECOND,
@@ -329,7 +329,12 @@ impl ScriptedDecisionMaker {
                 }
             },
             "game": {
-                "elapsed_time": state.elapsed_time
+                "elapsed_time": state.elapsed_time,
+                "stage": match &state.stage {
+                    GameStage::Play => "play",
+                    GameStage::Setup(_) => "setup",
+                },
+                "restart_team": state.restart_team.map(|team| format!("{:?}", team)),
             }
         });
 
@@ -405,22 +410,10 @@ impl DecisionMaker for ScriptedDecisionMaker {
     ) -> Result<(Decision, Option<String>), DecisionError> {
         let context = Self::build_context(game, player_index)?;
 
-        let decision_json = match &game.state().stage {
-            crate::game::GameStage::Play => self
-                .engine
-                .make_decision(player_index, &context)
-                .map_err(|e| DecisionError::RuntimeError(format!("Engine error: {}", e)))?,
-            crate::game::GameStage::Setup(_) => {
-                // DecisionSystem calls scripts only for `DecisionState::Requested`, and no
-                // system sets `Requested` during Setup (the manager owns Setup transitions).
-                // Reaching this branch means a caller bug: fail loudly instead of hiding it.
-                return Err(DecisionError::RuntimeError(
-                    "ScriptedDecisionMaker::make_decision called during Setup stage; \
-                     Setup decisions must be assigned by FootballGameManager, not by scripts"
-                        .to_string(),
-                ));
-            }
-        };
+        let decision_json = self
+            .engine
+            .make_decision(player_index, &context)
+            .map_err(|e| DecisionError::RuntimeError(format!("Engine error: {}", e)))?;
 
         decision_parser::parse_decision(&decision_json)
     }
@@ -436,6 +429,10 @@ mod tests {
     use std::collections::HashMap;
 
     fn create_test_game_with_script(script: &str) -> Game {
+        create_test_game_with_script_and_stage(script, crate::game::GameStage::Play)
+    }
+
+    fn create_test_game_with_script_and_stage(script: &str, stage: crate::game::GameStage) -> Game {
         let field = Field::from_meters(100.0, 60.0, 26, 44);
         let grid_dims = field.grid_dimensions();
 
@@ -464,7 +461,69 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng())
+        Game::with_stage(config, stage, deterministic_rng())
+    }
+
+    #[test]
+    fn test_scripted_decision_maker_executes_in_setup() {
+        let game = create_test_game_with_script_and_stage(
+            r#"
+            function make_decision()
+                return {action = "stop"}
+            end
+            "#,
+            crate::game::GameStage::Setup("throw in".to_string()),
+        );
+
+        let mut maker = ScriptedDecisionMaker::new(&game).unwrap();
+        let decision = maker.make_decision(&game, 0);
+
+        assert!(
+            decision.is_ok(),
+            "Setup must execute scripts: {:?}",
+            decision.err()
+        );
+        let (decision_value, _) = decision.unwrap();
+        assert!(matches!(decision_value, Decision::Stop));
+    }
+
+    #[test]
+    fn test_context_game_stage_and_restart_team() {
+        // Play: stage "play", restart_team null
+        let game = create_test_game_with_script_and_stage(
+            "function make_decision() return {action='stop'} end",
+            crate::game::GameStage::Play,
+        );
+        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
+        let game_obj = context.get("game").unwrap();
+        assert_eq!(game_obj.get("stage").and_then(|v| v.as_str()), Some("play"));
+        assert!(game_obj.get("restart_team").unwrap().is_null());
+
+        // Setup: stage "setup", restart_team "A"
+        let mut game = create_test_game_with_script_and_stage(
+            "function make_decision() return {action='stop'} end",
+            crate::game::GameStage::Setup("throw in".to_string()),
+        );
+        game.state.restart_team = Some(Team::A);
+        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
+        let game_obj = context.get("game").unwrap();
+        assert_eq!(
+            game_obj.get("stage").and_then(|v| v.as_str()),
+            Some("setup")
+        );
+        assert_eq!(
+            game_obj.get("restart_team").and_then(|v| v.as_str()),
+            Some("A")
+        );
+
+        // Setup: restart_team "B"
+        game.state.restart_team = Some(Team::B);
+        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
+        let game_obj = context.get("game").unwrap();
+        assert_eq!(
+            game_obj.get("restart_team").and_then(|v| v.as_str()),
+            Some("B")
+        );
     }
 
     #[test]

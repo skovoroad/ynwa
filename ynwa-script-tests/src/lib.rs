@@ -186,6 +186,74 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
     Game::with_stage(config, stage, deterministic_rng())
 }
 
+/// Create a Setup-stage test game for set-piece dispatch: a single player of `team` with
+/// "start", "attack", and "defence" regions, and core + stdlib + both team preambles loaded.
+pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game {
+    let field = Field::from_meters(100.0, 60.0, 26, 44);
+    let grid_dims = field.grid_dimensions();
+
+    let start_region = grid_dims
+        .create_region(
+            GridCell::new(10, 10).unwrap(),
+            GridCell::new(11, 11).unwrap(),
+        )
+        .unwrap();
+    let attack_region = grid_dims
+        .create_region(
+            GridCell::new(20, 30).unwrap(),
+            GridCell::new(21, 31).unwrap(),
+        )
+        .unwrap();
+    let defence_region = grid_dims
+        .create_region(GridCell::new(2, 10).unwrap(), GridCell::new(3, 11).unwrap())
+        .unwrap();
+
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
+    let workspace_root = std::path::Path::new(&manifest_dir)
+        .parent()
+        .expect("Failed to get workspace root");
+
+    let load = |rel: &str| -> String {
+        std::fs::read_to_string(workspace_root.join(rel))
+            .unwrap_or_else(|e| panic!("Failed to load {}: {}", rel, e))
+    };
+
+    let regions = HashMap::from([
+        (REGION_START_POSITION.to_string(), start_region),
+        ("attack".to_string(), attack_region),
+        ("defence".to_string(), defence_region),
+    ]);
+
+    let config = GameConfig {
+        field,
+        players: vec![PlayerDef::new(
+            team,
+            1,
+            "Test Player".to_string(),
+            script.to_string(),
+            regions,
+        )],
+        ball: BallDef::default(),
+        referees: vec![RefereeDef::default()],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: ynwa_core::game::ScriptingConfig {
+            core_preamble: load("ynwa-scripts/preambles/core.lua"),
+            stdlib_preamble: load("ynwa-scripts/preambles/stdlib.lua"),
+            team_a_preamble: load("ynwa-script-tests/fixtures/team_a.lua"),
+            team_b_preamble: load("ynwa-script-tests/fixtures/team_b.lua"),
+        },
+    };
+
+    Game::with_stage(
+        config,
+        GameStage::Setup("throw in".to_string()),
+        deterministic_rng(),
+    )
+}
+
 /// Create a test game using a full football field (with all zones including goals)
 /// and core + stdlib preambles. Required for tests that access GAME_DATA.zones.goal_*.
 pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {

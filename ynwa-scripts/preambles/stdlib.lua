@@ -495,15 +495,22 @@ do
     end
 
     -- -----------------------------------------------------------------------------
-    -- Play stage
+    -- Decision dispatch
     -- -----------------------------------------------------------------------------
 
-    -- Dispatcher for Play stage.
-    -- Priority: player_play[state] -> team_play[state] -> error()
-    -- Valid states: "i_have_ball", "ball_is_free", "team_has_ball", "opponent_has_ball"
+    -- Dispatcher for the current stage.
+    -- Priority: player_play[state] -> team_play[state] -> fallback.
+    -- Setup states: "team_has_set_piece", "opponent_has_set_piece" -> run_to_*_position().
+    -- Play states: "i_have_ball", "ball_is_free", "team_has_ball", "opponent_has_ball" -> error().
     function make_decision()
         local state
-        if am_i_ball_owner() then
+        if is_setup_stage() then
+            if restart_team() == my_team_name() then
+                state = "team_has_set_piece"
+            else
+                state = "opponent_has_set_piece"
+            end
+        elseif am_i_ball_owner() then
             state = "i_have_ball"
         elseif get_ball_owner_team() == "None" then
             state = "ball_is_free"
@@ -520,6 +527,15 @@ do
         if team_play and team_play[state] then
             return team_play[state]()
         end
+
+        -- Built-in defaults for Setup so teams without set-piece handlers never error.
+        if state == "team_has_set_piece" then
+            return run_to_attack_position()
+        end
+        if state == "opponent_has_set_piece" then
+            return run_to_defence_position()
+        end
+
         error("make_decision: no handler for state '" .. state .. "'")
     end
 end

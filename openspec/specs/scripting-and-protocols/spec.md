@@ -26,7 +26,7 @@ User-authored Lua (`preamble.lua`, `script.lua`) is an intermediate representati
 
 ### Requirement: Lua VM Lifecycle and Stage Gating
 
-At `DecisionEngine::new`, each VM SHALL bind `static_data` **once** to global `GAME_DATA` **before** executing `"{core_preamble}\n{stdlib_preamble}\n{team_preamble}"` **once**, so top-level preamble code can read `GAME_DATA` at load time. On each `DecisionEngine::make_decision(idx, context)` call, the VM MUST overwrite global `context`, re-execute `script.lua`, and invoke `make_decision()`. `ScriptedDecisionMaker` MUST delegate in `Play` and return `Err(RuntimeError)` in `Setup(_)`.
+At `DecisionEngine::new`, each VM SHALL bind `static_data` **once** to global `GAME_DATA` **before** executing `"{core_preamble}\n{stdlib_preamble}\n{team_preamble}"` **once**, so top-level preamble code can read `GAME_DATA` at load time. On each `DecisionEngine::make_decision(idx, context)` call, the VM MUST overwrite global `context`, re-execute `script.lua`, and invoke `make_decision()`. `ScriptedDecisionMaker` SHALL delegate in both `Play` and `Setup(_)`.
 
 #### Scenario: Preamble persistence vs player script re-execution
 - **WHEN** `DecisionEngine::make_decision` runs across consecutive ticks for the same player
@@ -50,11 +50,11 @@ Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "play
 
 ### Requirement: Per-Decision `context` JSON Schema and Semantics
 
-Per-tick `context` SHALL be constructed in the caller's team orientation with `me`, `teammates`, `opponents`, `ball`, and `game`. `context.teammates` MUST include **all** players on `me.team` in ascending global `index` order **including the caller itself** (`index == me.index`). `context.ball.owner_index` MUST serialize `possessed_by` (`usize | null`), whereas `context.ball.owner_team` MUST serialize `last_possessing_team` (`"A" | "B" | "None"`). `context.me`, `context.teammates[*]`, `context.opponents[*]`, and `context.ball` MUST each include a `velocity: {x, z}` vector transformed into the caller's team orientation (`x` and `z` negated for `Team::B`).
+Per-tick `context` SHALL be constructed in the caller's team orientation with `me`, `teammates` (all `me.team` players in ascending `index` order, including `me`), `opponents`, `ball` (`owner_index = possessed_by`, `owner_team = last_possessing_team`), and `game` (`elapsed_time`, `stage` in `"play" | "setup"`, `restart_team` in `"A" | "B" | null`). Positions and `velocity: {x, z}` vectors on `me`, `teammates[*]`, `opponents[*]`, and `ball` MUST be transformed into the caller's team orientation.
 
 #### Scenario: Exact `context` fields, `display_notation`, and kick ownership retention
 - **WHEN** a player kicks the ball so physical `possessed_by` becomes `None` while `last_possessing_team` remains with that player's team
-- **THEN** `context` provides `me: {team, number, index, position: {x, y, z}, velocity: {x, z}, regions: {<key>: {min_x, max_x, min_z, max_z, display_notation}}}` (where `display_notation` is `"<display>"` for `Team::A` and `"<display> (<team_b>)"` for `Team::B`), `teammates: [{index, number, position, velocity}, ...]` (including `me.index`), `opponents: [{index, number, position, velocity}, ...]`, `ball: {position: {x, y, z}, velocity: {x, z}, owner_index: null, owner_team: "<me.team>"}`, and `game: {elapsed_time}`
+- **THEN** `context` provides `me: {team, number, index, position: {x, y, z}, velocity: {x, z}, regions: {<key>: {min_x, max_x, min_z, max_z, display_notation}}}` (where `display_notation` is `"<display>"` for `Team::A` and `"<display> (<team_b>)"` for `Team::B`), `teammates: [{index, number, position, velocity}, ...]` (including `me.index`), `opponents: [{index, number, position, velocity}, ...]`, `ball: {position: {x, y, z}, velocity: {x, z}, owner_index: null, owner_team: "<me.team>"}`, and `game: {elapsed_time, stage: "play", restart_team}`
 
 #### Scenario: Team B velocity orientation flip
 - **WHEN** `context` is constructed for a `Team::B` player while a player or the ball has display-orientation velocity `(vx, vz)`
@@ -82,8 +82,8 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 #### Scenario: Layer 1 `core.lua` function catalog
 - **WHEN** Layer 2–4 scripts query game state via `core.lua`
-- **THEN** `core.lua` provides `ball_owner()`, `my_position()`, `my_velocity()`, `my_regions()`, `ball_position()`, `ball_velocity()`, `get_teammates()` (includes me), `get_opponents()`, `my_index()`, `my_team_name()`, `get_ball_owner_team()`, `get_opponent_goal()` (`goal_b` for `"A"`, `goal_a` for `"B"`), `get_own_goal()` (`goal_a` for `"A"`, `goal_b` for `"B"`), and `get_opponent_penalty_area()` (`penalty_area_b` for `"A"`, `penalty_area_a` for `"B"`)
-- **AND** only `my_position()`, `ball_position()`, `my_team_name()`, and `get_ball_owner_team()` belong to the user-facing API; the other Layer 1 functions (including `my_velocity()` and `ball_velocity()`) are marked internal by comment
+- **THEN** `core.lua` provides `ball_owner()`, `my_position()`, `my_velocity()`, `my_regions()`, `ball_position()`, `ball_velocity()`, `get_teammates()` (includes me), `get_opponents()`, `my_index()`, `my_team_name()`, `get_ball_owner_team()`, `is_setup_stage()`, `restart_team()`, `get_opponent_goal()` (`goal_b` for `"A"`, `goal_a` for `"B"`), `get_own_goal()` (`goal_a` for `"A"`, `goal_b` for `"B"`), and `get_opponent_penalty_area()` (`penalty_area_b` for `"A"`, `penalty_area_a` for `"B"`)
+- **AND** only `my_position()`, `ball_position()`, `my_team_name()`, and `get_ball_owner_team()` belong to the user-facing API; the other Layer 1 functions (including `my_velocity()`, `ball_velocity()`, `is_setup_stage()`, and `restart_team()`) are marked internal by comment
 
 #### Scenario: Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch
 - **WHEN** Layer 3–4 scripts call `stdlib.lua` public functions
@@ -93,7 +93,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
   - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
 - **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, `kick_to_cell`, and `kick_to_region` do not exist
-- **AND** `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
+- **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
 
 #### Scenario: Lead-targeted `chase_ball`
 - **WHEN** a script calls `chase_ball(reason?)` while the ball is moving (`ball_speed > 0`)
@@ -150,6 +150,11 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 #### Scenario: Team B symmetry for directional position offsets and `run_to_position`
 - **WHEN** an identical script runs `run_to_position(position_ahead(ball_position(), 5))` (or `behind` / `left` / `right`) for a `Team::A` player and a `Team::B` player
 - **THEN** in Display Orientation `Team::A`'s target is offset by `(+Z, -Z, -X, +X)` respectively from the ball, while `Team::B`'s target is offset by the exact 180-degree opposite `(-Z, +Z, +X, -X)` respectively
+
+#### Scenario: Setup stage dispatch and built-in set-piece defaults
+- **WHEN** `make_decision()` runs while `is_setup_stage()` is `true`
+- **THEN** it classifies state as `"team_has_set_piece"` when `restart_team() == my_team_name()` and `"opponent_has_set_piece"` otherwise
+- **AND** it resolves the handler in priority order `player_play[state]` -> `team_play[state]` -> built-in default (`run_to_attack_position` for `"team_has_set_piece"`, `run_to_defence_position` for `"opponent_has_set_piece"`) without raising an error when neither table defines the handler
 
 ### Requirement: Reference kick speed selection in `stdlib.lua`
 

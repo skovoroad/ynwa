@@ -72,6 +72,16 @@ function get_ball_owner_team()
     return context.ball.owner_team
 end
 
+-- INTERNAL: true when the game is in a Setup stage (not live play)
+function is_setup_stage()
+    return context.game.stage == "setup"
+end
+
+-- INTERNAL: team that initiates play at the current restart ("A", "B", or nil)
+function restart_team()
+    return context.game.restart_team
+end
+
 -- INTERNAL: opponent goal always has larger Z in the current player's coordinate system.
 function get_opponent_goal()
     if my_team_name() == "A" then
