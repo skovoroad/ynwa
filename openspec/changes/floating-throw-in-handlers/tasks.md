@@ -3,7 +3,7 @@
 ## 1. Fixed 8 Set-Piece Keys and Touchline Clamping (`ynwa-football`)
 
 - [ ] 1.1 Red: update startup validation tests in `ynwa-football` to assert the 8 mandatory fixed `SET_PIECE_KEYS` (4 `own` with `on_ball`, 4 `opp` without `on_ball`) and removal of `"throw in ..."` keys, and add a test asserting `Touchline` clamps `restart_position` to `[0, W] x [0, L]`; run `cargo test -p ynwa-football` and confirm they fail.
-- [ ] 1.2 Green: trim `SET_PIECE_KEYS` and `ON_BALL_REQUIRED_KEYS` in `ynwa-football/src/lib.rs` to the 8 fixed keys, clamp `Touchline` `restart_position` in `ynwa-football/src/game_manager.rs`, and update `ynwa-football/src/test_utils.rs`; run `cargo test -p ynwa-football` and confirm they pass.
+- [ ] 1.2 Green: trim `SET_PIECE_KEYS` and `ON_BALL_REQUIRED_KEYS` in `ynwa-football/src/lib.rs` to the 8 fixed keys, clamp `Touchline` `restart_position` in `ynwa-football/src/game_manager.rs`, and update `ynwa-football/src/test_utils.rs` and `ynwa-football/src/tests/journal_integration_tests.rs` (assert the clamped `restart_position` in `touchline_records_reset_restart_and_stage`); run `cargo test -p ynwa-football` and confirm they pass.
 
 ## 2. Delegate `"throw in"` Setup Positioning to `DecisionSystem` (`ynwa-football`)
 
@@ -20,6 +20,6 @@
 
 ## Workflow follow-up
 
-- Apply and archive only after `scripted-setup-decisions` is implemented.
+- `scripted-setup-decisions` (prerequisite) is already archived, so this change can be applied.
 - Archive the change after the project's review requirements are satisfied.
 

@@ -30,7 +30,7 @@ In `FootballGameManager`, treat `"throw in"` as a floating set piece: instead of
 
 ### 3. Guarantee a taker in existing team preambles and `throw_in_*` scenarios
 
-In `teams/*/preamble.lua`, `context/user-docs/template/preamble.lua`, and `ynwa-integration-testing/scenarios/throw_in_*/teams/*/preamble.lua`, define `team_has_set_piece` so the closest teammate (`count_teammates_around(ball_position(), distance(my_position(), ball_position())) == 0`) runs to `run_to_position(ball_position())` while others move to attack/defence positions (and `goalkeeper_play` stays at `run_to_defence_position` / `default_goalkeeper_cover_position`).
+In `teams/*/preamble.lua`, `context/user-docs/template/preamble.lua`, and `ynwa-integration-testing/scenarios/throw_in_*/teams/*/preamble.lua`, define `team_has_set_piece` so the closest teammate (`count_teammates_around(ball_position(), distance(my_position(), ball_position())) == 0`) runs to `run_to_position(ball_position())` while others move to attack/defence positions; define `opponent_has_set_piece` to move outfield players to defence positions (`run_to_defence_position`). `goalkeeper_play` keeps the keeper off the ball (`team_has_set_piece` -> `run_to_defence_position`, `opponent_has_set_piece` -> `default_goalkeeper_cover_position`).
 
 Rationale: ensures every existing team and all 25 `throw_in*` integration scenarios place a taker on the ball cleanly without needing the engine fallback pass yet.
 
@@ -48,6 +48,7 @@ Update all `tactical.toml` and `preamble.lua` files across `teams/`, `context/us
 |---|---|---|
 | `ynwa-football` startup validation tests (`lib.rs`) | accepts 8 fixed `SET_PIECE_KEYS` (4 `own` with `on_ball`, 4 `opp` without `on_ball`), does not require `"throw in ..."` keys | `football-rules` / `Exact catalog of 8 mandatory fixed set-piece keys` |
 | `ynwa-football` (`game_manager_tests.rs`) | `Touchline` event clamps `restart_position` to `[0, W] x [0, L]` (both `x < 0` and `x > W` boundaries) | `football-rules` / `Restart parameters for Goal, Touchline, Goal Kick, and Corner` |
+| `ynwa-football` (`journal_integration_tests.rs`) | `RestartSet` records the clamped `restart_position` (out-of-bounds `x < 0` clamps to `0.0`) in `touchline_records_reset_restart_and_stage` | `football-rules` / `Restart parameters for Goal, Touchline, Goal Kick, and Corner` |
 | `ynwa-football` (`game_manager_tests.rs`) | `Setup("throw in")` leaves initial `current_decision == None` so `DecisionSystem` runs scripts, and transitions to `Play` once all players reach `is_ready == true` | `football-rules` / `Floating set piece delegates initial positioning to DecisionSystem` |
 | `ynwa-integration-testing` (`throw_in_*` scenarios) | all 25 `throw_in*` scenarios (awarded, placement, kick) pass end-to-end with scripted `team_has_set_piece` / `opponent_has_set_piece` and no `"throw in ..."` keys in `tactical.toml` | `football-rules` / `Floating set piece delegates initial positioning to DecisionSystem` |
 
