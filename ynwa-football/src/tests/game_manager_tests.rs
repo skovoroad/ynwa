@@ -863,6 +863,7 @@ fn setup_throw_in_transitions_to_play_once_all_players_are_ready() {
     game.state.stage = GameStage::Setup("throw in".to_string());
     game.state.restart_position = Some(Point3D::from_meters(0.0, 0.0, 30.0));
     game.state.restart_team = Some(Team::B);
+    game.state.player_states[1].position = Point3D::from_meters(0.0, 0.0, 30.0);
     for player_state in &mut game.state.player_states {
         player_state.decision = DecisionState::Idle;
     }
@@ -885,6 +886,87 @@ fn setup_throw_in_transitions_to_play_once_all_players_are_ready() {
         assert!(player_state.is_ready);
         assert_eq!(player_state.decision, DecisionState::Requested);
     }
+}
+
+#[test]
+fn setup_throw_in_extra_pass_sends_closest_attacker_and_holds_setup() {
+    let mut game = create_standard_game();
+    let restart = Point3D::from_meters(20.0, 0.0, 30.0);
+    game.state.stage = GameStage::Setup("throw in".to_string());
+    game.state.restart_position = Some(restart);
+    game.state.restart_team = Some(Team::B);
+    game.state.player_states[0].position = Point3D::from_meters(0.0, 0.0, 30.0);
+    game.state.player_states[1].position = Point3D::from_meters(15.0, 0.0, 30.0);
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Active(Decision::Stop);
+    }
+    let collection = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+
+    assert_eq!(game.state.stage, GameStage::Setup("throw in".to_string()));
+    assert!(
+        game.state.player_states[0].is_ready,
+        "non-taker stays ready"
+    );
+    assert!(!game.state.player_states[1].is_ready, "taker must run");
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(restart)))
+    );
+
+    let entries = collection.borrow().to_vec();
+    assert_eq!(
+        entries.last().map(|entry| &entry.event),
+        Some(&JournalEvent::DecisionAssigned {
+            player_index: 1,
+            team: Team::B,
+            number: 1,
+            decision: Decision::Run(DecisionTarget::Point(restart)),
+            reason: None,
+        })
+    );
+
+    manager.update(&mut game, 0.1);
+    assert_eq!(
+        game.state.stage,
+        GameStage::Setup("throw in".to_string()),
+        "Setup must wait until the assigned taker arrives"
+    );
+
+    game.state.player_states[1].position = restart;
+    game.state.player_states[1].decision = DecisionState::Active(Decision::Stop);
+    manager.update(&mut game, 0.2);
+
+    assert_eq!(game.state.stage, GameStage::Play);
+    assert!(game.state.player_states.iter().all(|p| p.is_ready));
+}
+
+#[test]
+fn setup_throw_in_extra_pass_breaks_distance_ties_by_player_index() {
+    let mut game = create_test_game_setup();
+    let restart = Point3D::from_meters(0.0, 0.0, 30.0);
+    game.state.stage = GameStage::Setup("throw in".to_string());
+    game.state.restart_position = Some(restart);
+    game.state.restart_team = Some(Team::A);
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Active(Decision::Stop);
+    }
+
+    FootballGameManager::new().update(&mut game, 0.0);
+
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(restart)))
+    );
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Active(Decision::Stop)
+    );
+    assert!(!game.state.player_states[0].is_ready);
+    assert!(game.state.player_states[1].is_ready);
+    assert_eq!(game.state.stage, GameStage::Setup("throw in".to_string()));
 }
 
 #[test]

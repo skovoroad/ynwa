@@ -8,7 +8,7 @@ When floating set pieces (`"throw in"`, and future free kicks) are delegated to 
 
 - Update `FootballGameManager` (`ynwa-football`) so that during a floating set piece (`"throw in"`) when `all(|p| p.is_ready)` and no player of `restart_team` is within `1.0` m (2D) of `restart_position`, it runs an extra setup pass:
   - Select the player of `restart_team` with the smallest 2D distance to `restart_position` (lowest `player_index` breaks ties, no goalkeeper exclusion).
-  - Reset `is_ready = false`, assign `current_decision = Some(Run(Point(restart_position)))`, `decision_processed = false`, `needs_decision = false`, emit `DecisionAssigned { reason: None }`, and keep `Setup` active until that player arrives.
+  - Reset `is_ready = false`, set `decision = DecisionState::Pending(Run(Point(restart_position)))`, emit `DecisionAssigned { reason: None }`, and keep `Setup` active until that player arrives.
 - Update `football-rules` (`FootballGameManager Setup Orchestration and Readiness Transition` — adds `Floating set-piece extra pass assigns closest attacking player when none is on the ball` scenario).
 
 ## Capabilities

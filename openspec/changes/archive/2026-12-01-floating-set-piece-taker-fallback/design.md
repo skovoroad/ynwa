@@ -21,7 +21,7 @@ After `floating-throw-in-handlers`, `Setup("throw in")` delegates initial player
 When `all(|p| p.is_ready)` in a floating set piece (`restart_team == Some(team)` and `restart_position == Some(pos)`):
 - Check `any(|(i, p)| team_of(i) == team && distance_2d(&p.position, &pos) <= 1.0)`.
 - If true, transition to `Play` as usual.
-- If false, pick the player of `team` with minimum `distance_2d(&p.position, &pos)` (lowest `player_index` breaks ties), set `is_ready = false`, `current_decision = Some(Decision::Run(DecisionTarget::Point(pos)))`, `decision_processed = false`, `needs_decision = false`, emit `JournalEvent::DecisionAssigned { reason: None }`, and stay in `Setup`.
+- If false, pick the player of `team` with minimum `distance_2d(&p.position, &pos)` (lowest `player_index` breaks ties), set `is_ready = false` and `decision = DecisionState::Pending(Decision::Run(DecisionTarget::Point(pos)))`, emit `JournalEvent::DecisionAssigned { reason: None }`, and stay in `Setup`.
 
 Rationale: the other 21 players remain `Stop` + `is_ready = true`, so `Setup` waits only for the single taker and converges on the tick after arrival (`< 0.5` m <= `1.0` m).
 

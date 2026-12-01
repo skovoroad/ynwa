@@ -105,6 +105,10 @@ impl FootballGameManager {
             return;
         }
 
+        if self.assign_floating_extra_taker(game, timestamp) {
+            return;
+        }
+
         for player_state in &mut game.state.player_states {
             player_state.decision = DecisionState::Requested;
         }
@@ -115,6 +119,66 @@ impl FootballGameManager {
                 stage: GameStage::Play,
             },
         );
+    }
+
+    /// Sends the closest player of the restart team to the ball when a floating
+    /// set piece ends with nobody within `TAKER_RADIUS_METERS` of it.
+    ///
+    /// Returns `true` when a taker was assigned and `Setup` must stay active.
+    fn assign_floating_extra_taker(&self, game: &mut Game, timestamp: f32) -> bool {
+        let GameStage::Setup(reason) = &game.state.stage else {
+            return false;
+        };
+        if reason != "throw in" {
+            return false;
+        }
+        let (Some(restart_team), Some(restart_position)) =
+            (game.state.restart_team, game.state.restart_position)
+        else {
+            return false;
+        };
+
+        // Lowest index wins ties because later equal distances do not replace it.
+        let mut closest: Option<(usize, f32)> = None;
+        for (index, player_def) in game.config().players.iter().enumerate() {
+            if player_def.team != restart_team {
+                continue;
+            }
+            let position = game.state.player_states[index].position;
+            let dx = position.x.get::<meter>() - restart_position.x.get::<meter>();
+            let dz = position.z.get::<meter>() - restart_position.z.get::<meter>();
+            let distance_squared = dx * dx + dz * dz;
+            if closest.is_none_or(|(_, best)| distance_squared < best) {
+                closest = Some((index, distance_squared));
+            }
+        }
+
+        let Some((index, distance_squared)) = closest else {
+            return false;
+        };
+        if distance_squared <= TAKER_RADIUS_METERS * TAKER_RADIUS_METERS {
+            return false;
+        }
+
+        let player_team = game.config().players[index].team;
+        let number = game.config().players[index].number;
+        let decision = Decision::Run(DecisionTarget::Point(restart_position));
+
+        let player_state = &mut game.state.player_states[index];
+        player_state.is_ready = false;
+        player_state.decision = DecisionState::Pending(decision.clone());
+
+        game.record(
+            timestamp,
+            JournalEvent::DecisionAssigned {
+                player_index: index,
+                team: player_team,
+                number,
+                decision,
+                reason: None,
+            },
+        );
+        true
     }
 
     fn assign_setup_decisions(&self, game: &mut Game, timestamp: f32) {
@@ -324,6 +388,9 @@ impl FootballGameManager {
 
 // Standard goal kick distance from the goal line (FIFA: 5.5m = 6 yards)
 const GOAL_KICK_OFFSET: f32 = 5.5;
+
+/// Distance from the ball within which a floating set piece already has a taker.
+const TAKER_RADIUS_METERS: f32 = 1.0;
 
 /// Maps a setup reason + runtime state to the SET_PIECE_KEY for a specific player.
 ///
