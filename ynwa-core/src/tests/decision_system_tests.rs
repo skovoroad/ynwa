@@ -865,3 +865,103 @@ fn test_setup_does_not_reinvoke_decision_maker_while_pending_or_active() {
     system.update(&mut game, 3.0);
     assert_eq!(*calls.lock().unwrap(), 1, "Active(Stop) must not re-invoke");
 }
+
+// ── Setup stage: allowlist enforcement ──────────────────────────────────────
+
+#[test]
+fn test_setup_rejects_non_positioning_decision_with_stop_fallback() {
+    let calls = Arc::new(Mutex::new(0));
+    let kick = Decision::Kick {
+        target: crate::field::zones::Point3D::from_meters(10.0, 0.0, 20.0),
+        speed: 15.0,
+    };
+    let mut game = Game::with_stage(
+        create_test_config(),
+        GameStage::Setup("throw in".to_string()),
+        deterministic_rng(),
+    );
+    let journal = attach_journal(&mut game);
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision: kick,
+    }));
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+    system.update(&mut game, 2.5);
+
+    assert_eq!(*calls.lock().unwrap(), 1);
+    let state = &game.state.player_states[0];
+    assert!(
+        state.last_error.is_some(),
+        "disallowed decision in Setup must record last_error"
+    );
+    assert_eq!(state.decision, DecisionState::Pending(Decision::Stop));
+    assert_eq!(state.decision_reason, None);
+    assert_eq!(state.last_decision_time, 2.5);
+
+    let events = journal.borrow();
+    assert!(
+        events.iter().any(|entry| matches!(
+            &entry.event,
+            JournalEvent::DecisionAssigned {
+                player_index: 0,
+                decision: Decision::Stop,
+                reason: None,
+                ..
+            }
+        )),
+        "expected DecisionAssigned(Stop, reason: None), got {events:?}"
+    );
+}
+
+#[test]
+fn test_setup_allows_run_and_stop_without_error() {
+    let allowed = [
+        Decision::Run(DecisionTarget::Point(
+            crate::field::zones::Point3D::from_meters(10.0, 0.0, 20.0),
+        )),
+        Decision::Stop,
+    ];
+
+    for decision in allowed {
+        let calls = Arc::new(Mutex::new(0));
+        let mut game = make_setup_game_with_player_at(50.0, 30.0);
+        let mut system =
+            DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+                calls: Arc::clone(&calls),
+                decision: decision.clone(),
+            }));
+
+        game.state.player_states[0].decision = DecisionState::Requested;
+        system.update(&mut game, 1.0);
+
+        let state = &game.state.player_states[0];
+        assert!(
+            state.last_error.is_none(),
+            "allowed decision {decision:?} in Setup must not set last_error"
+        );
+        assert_eq!(state.decision, DecisionState::Pending(decision));
+        assert_eq!(state.decision_reason.as_deref(), Some("setup-decision"));
+    }
+}
+
+#[test]
+fn test_play_accepts_kick_decision_without_error() {
+    let calls = Arc::new(Mutex::new(0));
+    let kick = Decision::Kick {
+        target: crate::field::zones::Point3D::from_meters(10.0, 0.0, 20.0),
+        speed: 15.0,
+    };
+    let mut game = create_test_game();
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision: kick.clone(),
+    }));
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+    system.update(&mut game, 1.0);
+
+    let state = &game.state.player_states[0];
+    assert!(state.last_error.is_none());
+    assert_eq!(state.decision, DecisionState::Pending(kick));
+}

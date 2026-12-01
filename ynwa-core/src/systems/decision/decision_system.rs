@@ -1,4 +1,4 @@
-use crate::game::{Decision, DecisionState, DecisionTarget, Game};
+use crate::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use crate::journal::JournalEvent;
 use crate::physics_util::distance_2d;
 use crate::region::GridCell;
@@ -141,6 +141,8 @@ impl System for DecisionSystem {
             }
 
             let decision_result = self.decision_maker.make_decision(game, player_index);
+            let (decision_result, stage_error) =
+                enforce_stage_allowlist(decision_result, &game.state.stage);
 
             match decision_result {
                 Ok((decision, reason)) => {
@@ -163,7 +165,7 @@ impl System for DecisionSystem {
                         player_state.decision = DecisionState::Pending(display_decision.clone());
                         player_state.decision_reason = reason.clone();
                         player_state.last_decision_time = timestamp;
-                        player_state.last_error = None;
+                        player_state.last_error = stage_error;
                     }
                     game.record(
                         timestamp,
@@ -181,6 +183,26 @@ impl System for DecisionSystem {
                 }
             }
         }
+    }
+}
+
+type DecisionOutcome = Result<(Decision, Option<String>), DecisionError>;
+
+/// Rejects non-positioning decisions during `GameStage::Setup(_)`, falling back
+/// to `Decision::Stop` with an error message while leaving `Play` and `Err` untouched.
+fn enforce_stage_allowlist(
+    decision_result: DecisionOutcome,
+    stage: &GameStage,
+) -> (DecisionOutcome, Option<String>) {
+    match decision_result {
+        Ok((decision, _))
+            if matches!(stage, GameStage::Setup(_))
+                && !matches!(decision, Decision::Run(_) | Decision::Stop) =>
+        {
+            let err = format!("Non-positioning decision {decision:?} is not allowed during Setup");
+            (Ok((Decision::Stop, None)), Some(err))
+        }
+        other => (other, None),
     }
 }
 
