@@ -7,7 +7,7 @@ After `decision-state-enum`, `PlayerState::decision` uses the explicit `Decision
 ## Goals / Non-Goals
 
 **Goals:**
-- Enable single-shot scripted decision execution in `GameStage::Setup(_)` whenever a sport manager leaves `current_decision == None`.
+- Enable single-shot scripted decision execution in `GameStage::Setup(_)` whenever a sport manager sets `DecisionState::Requested`.
 - Expose `stage` and `restart_team` in `context.game` and dispatch `team_has_set_piece` / `opponent_has_set_piece` in `stdlib.lua` with safe built-in defaults.
 - Stay completely non-breaking for existing teams, `tactical.toml` files, and `ynwa-football` set pieces.
 
@@ -38,7 +38,7 @@ Rationale: existing and minimal teams never error during `Setup(_)` even if they
 
 ## Risks / Trade-offs
 
-- [Existing unit test asserting `DecisionSystem` skips `DecisionMaker` in `Setup`] Any `decision_system` or `scripted_decision_maker` unit test that asserts `Setup(_)` returns an error or skips `DecisionMaker` when `needs_decision == true` must be updated to match the new contract. → Covered in `tasks.md`.
+- [Existing unit test asserting `DecisionSystem` skips `DecisionMaker` in `Setup`] Any `decision_system` or `scripted_decision_maker` unit test that asserts `Setup(_)` returns an error or skips `DecisionMaker` when the player is in `DecisionState::Requested` must be updated to match the new contract. → Covered in `tasks.md`.
 
 ## Migration Plan
 
@@ -48,7 +48,7 @@ None (strictly additive until `floating-throw-in-handlers` delegates `"throw in"
 
 | Test | Boundary / edge case | Traces to |
 |---|---|---|
-| `ynwa-core` (`decision_system` tests) | `Setup(_)` with `current_decision == None` and `needs_decision == true` invokes `DecisionMaker`, flips `Team::B`, clears `needs_decision`, and does not re-invoke on subsequent ticks while `current_decision == Some(...)` | `core-simulation` / `Scripted setup decision invocation when manager leaves decision unset` |
+| `ynwa-core` (`decision_system` tests) | `Setup(_)` with the player in `DecisionState::Requested` invokes `DecisionMaker`, flips `Team::B` output to Display Orientation, transitions to `DecisionState::Pending(display_decision)`, and does not re-invoke on subsequent ticks while `Pending(_)`/`Active(_)` | `core-simulation` / `Scripted setup decision invocation when manager requests a decision` |
 | `ynwa-core` (`scripted_decision_maker` tests) | `ScriptedDecisionMaker` succeeds in `Setup(_)` and serializes `context.game.stage` (`"play"` / `"setup"`) and `context.game.restart_team` (`"A"` / `"B"` / `null`) | `scripting-and-protocols` / `Lua VM Lifecycle and Stage Gating`, `Per-Decision context JSON Schema and Semantics` |
 | `ynwa-script-tests/tests/dispatch_tests.rs` | `make_decision()` in `Setup` dispatches `team_has_set_piece` vs `opponent_has_set_piece` with priority `player_play -> team_play -> built-in default` for both `Team::A` and `Team::B` | `scripting-and-protocols` / `Setup stage dispatch and built-in set-piece defaults` |
 

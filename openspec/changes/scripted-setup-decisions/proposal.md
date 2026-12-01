@@ -20,7 +20,7 @@ None.
 ### Modified Capabilities
 
 - `core-simulation`:
-  - `Decision System Arrival Check and Setup Guard`: `DecisionSystem` now invokes `DecisionMaker` in `Setup(_)` when `needs_decision == true` (adds `Scripted setup decision invocation when manager leaves decision unset` scenario).
+  - `Decision System Arrival Check and Setup Guard`: `DecisionSystem` now invokes `DecisionMaker` in `Setup(_)` when a player is in `DecisionState::Requested` (adds `Scripted setup decision invocation when manager requests a decision` scenario).
 - `scripting-and-protocols`:
   - `Lua VM Lifecycle and Stage Gating`: `ScriptedDecisionMaker` now delegates in both `Play` and `Setup(_)`.
   - `Per-Decision context JSON Schema and Semantics`: `context.game` now includes `stage` and `restart_team` (modifies `Exact context fields, display_notation, and kick ownership retention` scenario).
