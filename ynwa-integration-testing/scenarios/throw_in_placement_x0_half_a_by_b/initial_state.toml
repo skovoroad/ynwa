@@ -4,3 +4,23 @@ setup_reason = "throw in"
 [setup]
 restart_position = { x = 0, y = 0, z = 20 }
 restart_team = "A"
+
+[[players]]
+team = "A"
+number = 1
+position = { x = 4, y = 0, z = 20 }
+
+[[players]]
+team = "A"
+number = 2
+position = { x = 4, y = 0, z = 60 }
+
+[[players]]
+team = "B"
+number = 1
+position = { x = 30, y = 0, z = 20 }
+
+[[players]]
+team = "B"
+number = 2
+position = { x = 30, y = 0, z = 60 }

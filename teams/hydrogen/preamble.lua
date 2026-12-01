@@ -4,6 +4,8 @@ goalkeeper_play = {
     ball_is_free      = default_goalkeeper_cover_position,
     team_has_ball     = run_to_defence_position,
     opponent_has_ball = default_goalkeeper_cover_position,
+    team_has_set_piece = run_to_defence_position,
+    opponent_has_set_piece = default_goalkeeper_cover_position,
 }
 
 -- Count how many outfield teammates are strictly closer to target_pos than I am.
@@ -253,10 +255,21 @@ forward_play = {
     opponent_has_ball = handle_opponent_has_ball,
 }
 
+-- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
+local function take_or_hold_attack()
+    local ball = ball_position()
+    if count_teammates_around(ball, distance(my_position(), ball)) == 0 then
+        return run_to_position(ball, "take set piece")
+    end
+    return run_to_attack_position("set-piece shape")
+end
+
 -- Team-level default behavior for all four possession states.
 team_play = {
     i_have_ball       = midfielder_with_ball,
     ball_is_free      = handle_ball_is_free,
     team_has_ball     = team_has_ball_support,
     opponent_has_ball = handle_opponent_has_ball,
+    team_has_set_piece = take_or_hold_attack,
+    opponent_has_set_piece = run_to_defence_position,
 }

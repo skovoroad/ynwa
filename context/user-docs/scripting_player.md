@@ -36,24 +36,24 @@ Briefly:
 |---|---|
 | `number` | tactical number (1…N) |
 | `[play_positions]` | `attack`, `defence` — regular positions (cell/region notation) |
-| `[set_piece_positions]` | 16 set-piece keys (see below) |
+| `[set_piece_positions]` | 8 fixed set-piece keys (see below) |
 
-**Set-piece positions** — the 16 mandatory `[set_piece_positions]` keys:
+**Set-piece positions** — the 8 mandatory `[set_piece_positions]` keys:
 
 ```
 "kick off own", "kick off opp",
 "goal kick own", "goal kick opp",
 "corner own left", "corner own right",
-"corner opp left", "corner opp right",
-"throw in own left own half", "throw in own left opp half",
-"throw in own right own half", "throw in own right opp half",
-"throw in opp left own half", "throw in opp left opp half",
-"throw in opp right own half", "throw in opp right opp half"
+"corner opp left", "corner opp right"
 ```
 
 A key's value is a cell/region notation or the `"on_ball"` marker (this player is the set-piece
-taker; allowed only in `own` keys and exactly once per key). The
+taker; allowed only in the four fixed `own` keys and exactly once per key). The
 `"kick off opp"` key is additionally registered as the `start` region.
+
+Floating set pieces such as throw-ins are not configured here: during `Setup` the engine asks
+each player's script, which dispatches to `team_has_set_piece` / `opponent_has_set_piece`
+(see section 4).
 
 ## 3. Available Functions
 
@@ -128,7 +128,7 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 [`preamble.lua`](../../teams/team_a/preamble.lua) — team tactics. Defines the `team_play` table
 (default behavior for all players) and common tables (e.g., `goalkeeper_play`).
 
-`team_play` is a table whose keys are ball-possession states:
+`team_play` is a table keyed by decision state. Live-play states:
 
 | State | Meaning |
 |---|---|
@@ -136,6 +136,13 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `"ball_is_free"` | the ball is neutral (`owner_team == "None"`) |
 | `"team_has_ball"` | my team has the ball (not me) |
 | `"opponent_has_ball"` | the opponent has the ball |
+
+Setup states (floating set pieces such as throw-ins):
+
+| State | Meaning |
+|---|---|
+| `"team_has_set_piece"` | the game is in `Setup` and my team restarts play |
+| `"opponent_has_set_piece"` | the game is in `Setup` and the opponent restarts play |
 
 Brief example:
 
@@ -148,7 +155,8 @@ team_play = {
 ```
 
 The `make_decision()` dispatcher is defined in stdlib and calls the handler in the order
-`player_play[state] → team_play[state] → error()`.
+`player_play[state] → team_play[state] → built-in default` for setup states, and
+`player_play[state] → team_play[state] → error()` for live-play states.
 
 ## 5. Player Script and `player_play`
 

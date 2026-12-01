@@ -5,16 +5,16 @@ possessed_by = { team = "A", number = 1 }
 last_possessing_team = "A"
 
 [[players]]
-team = "A"
-number = 2
-region = "M20"
-
-[[players]]
 team = "B"
 number = 1
-region = "M19"
+region = "M26"
 
 [[players]]
 team = "B"
 number = 2
-region = "N31"
+region = "N26"
+
+[[players]]
+team = "A"
+number = 2
+region = "M30"

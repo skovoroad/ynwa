@@ -116,15 +116,15 @@ A team tactic is stored as a directory with the following layout:
   - Contains `display_name = "<Team Name>"`. If omitted, the directory name is used.
 - **`preamble.lua`** (required):
   - Loaded once per player at match start.
-  - Defines shared role tables (such as `goalkeeper_play`), reusable handler functions, and the `team_play` table (default handlers for all four possession states).
+  - Defines shared role tables (such as `goalkeeper_play`), reusable handler functions, and the `team_play` table (default handlers for possession and setup states).
 - **`players/<NN>/`** (11 subdirectories `01`–`11`, loaded in lexicographical order):
   - **`static.toml`** (required, **do not edit**): player `name` and fixed skill ratings (`10`–`100`).
   - **`tactical.toml`** (required):
     - `number`: contiguous squad number `1`–`11` matching the player directory.
     - `[play_positions]`: `attack` and `defence` positions in grid notation (single cell like `"G15"` or inclusive rectangular region like `"F14:H16"`).
-    - `[set_piece_positions]`: must declare **all 16 mandatory keys** listed in Section 2 of [`scripting_player.md`](./scripting_player.md).
+    - `[set_piece_positions]`: must declare **all 8 mandatory fixed keys** listed in Section 2 of [`scripting_player.md`](./scripting_player.md).
     - **Grid bounds**: every cell/region must stay within `A1`–`Z40` with top-left `<=` bottom-right (e.g., `"A1:C3"` is valid; `"C3:A1"` or `"AA1"` is invalid).
-    - **`"on_ball"` constraint**: each of the **8 `own` set-piece keys** must be set to `"on_ball"` for **exactly one** player on the team. None of the **8 `opp` set-piece keys** may use `"on_ball"`.
+    - **`"on_ball"` constraint**: each of the **4 `own` fixed set-piece keys** must be set to `"on_ball"` for **exactly one** player on the team. None of the **4 `opp` set-piece keys** may use `"on_ball"`.
   - **`script.lua`** (optional):
     - Defines `player_play` as a partial or full override of `team_play`.
     - If empty or omitted, the player inherits all handlers from `team_play`.
@@ -136,7 +136,7 @@ A team tactic is stored as a directory with the following layout:
 The [`template/`](./template/) directory provides a valid starting point:
 
 - **Formation**: standard 4-4-2 baseline (`01` GK; `02`–`05` defenders; `06`–`09` midfielders; `10`–`11` forwards).
-- **Set pieces**: all 16 mandatory keys are present for every player using their base 4-4-2 position with no special set-piece shifts, and exactly one `"on_ball"` marker is assigned per `own` set-piece key.
+- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position with no special set-piece shifts, and exactly one `"on_ball"` marker is assigned per `own` set-piece key. Floating set pieces (throw-ins) are handled by the `team_has_set_piece` / `opponent_has_set_piece` handlers in `preamble.lua`.
 - **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate` which is `90` for the goalkeeper (`01`) and assigned values in `50`–`60` for outfield players (`02`–`11`).
 - **Scripts**:
   - `preamble.lua` defines the pre-configured `goalkeeper_play` table and `team_play` with placeholder handlers returning `stop("not implemented")`.

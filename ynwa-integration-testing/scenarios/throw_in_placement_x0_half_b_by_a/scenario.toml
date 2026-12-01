@@ -20,47 +20,47 @@ stage = "Play"
 type = "decision_assigned"
 player = { team = "A", number = 1 }
 decision = "Run"
-reason = "none"
+reason = "run_to_defence_position"
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "A", number = 2 }
 decision = "Run"
-reason = "none"
+reason = "run_to_defence_position"
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "B", number = 1 }
 decision = "Run"
-reason = "none"
+reason = "run_to_position(68.0,24.6)"
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "B", number = 2 }
 decision = "Run"
+reason = "run_to_attack_position"
+
+[[expect.journal]]
+type = "decision_assigned"
+player = { team = "A", number = 2 }
+decision = "Stop"
 reason = "none"
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "B", number = 1 }
+decision = "Stop"
+reason = "none"
+
+[[expect.journal]]
+type = "decision_assigned"
+player = { team = "B", number = 2 }
 decision = "Stop"
 reason = "none"
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "A", number = 1 }
-decision = "Stop"
-reason = "none"
-
-[[expect.journal]]
-type = "decision_assigned"
-player = { team = "B", number = 2 }
-decision = "Stop"
-reason = "none"
-
-[[expect.journal]]
-type = "decision_assigned"
-player = { team = "A", number = 2 }
 decision = "Stop"
 reason = "none"
 

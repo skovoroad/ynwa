@@ -47,8 +47,19 @@ function forward_with_ball()
     return run_to_opponent_penalty_area()
 end
 
+-- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
+local function take_or_hold_attack()
+    local ball = ball_position()
+    if count_teammates_around(ball, distance(my_position(), ball)) == 0 then
+        return run_to_position(ball, "take set piece")
+    end
+    return run_to_attack_position("set-piece shape")
+end
+
 team_play = {
     ball_is_free      = press_or_defend,
     team_has_ball     = press_or_attack,
     opponent_has_ball = press_or_defend,
+    team_has_set_piece = take_or_hold_attack,
+    opponent_has_set_piece = run_to_defence_position,
 }

@@ -4,6 +4,8 @@ goalkeeper_play = {
     ball_is_free      = default_goalkeeper_cover_position,
     team_has_ball     = run_to_defence_position,
     opponent_has_ball = default_goalkeeper_cover_position,
+    team_has_set_piece = run_to_defence_position,
+    opponent_has_set_piece = default_goalkeeper_cover_position,
 }
 
 -- True when I am (one of) the teammate(s) closest to the ball.
@@ -76,10 +78,21 @@ function win_or_support()
     return run_to_attack_position("support attack")
 end
 
+-- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
+function take_or_hold_attack()
+    local ball = ball_position()
+    if count_teammates_around(ball, distance(my_position(), ball)) == 0 then
+        return run_to_position(ball, "take set piece")
+    end
+    return run_to_attack_position("set-piece shape")
+end
+
 -- Default handlers shared by every outfield player.
 team_play = {
     i_have_ball       = outfield_with_ball,
     ball_is_free      = win_or_support,
     team_has_ball     = run_to_attack_position,
     opponent_has_ball = press_or_cover,
+    team_has_set_piece = take_or_hold_attack,
+    opponent_has_set_piece = run_to_defence_position,
 }

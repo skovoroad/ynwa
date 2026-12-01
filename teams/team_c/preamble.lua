@@ -12,10 +12,21 @@ local function press_ball_or_defend()
     return run_to_defence_position()
 end
 
+-- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
+local function take_or_hold_attack()
+    local ball = ball_position()
+    if count_teammates_around(ball, distance(my_position(), ball)) == 0 then
+        return run_to_position(ball, "take set piece")
+    end
+    return run_to_attack_position("set-piece shape")
+end
+
 team_play = {
     ball_is_free      = press_ball_or_defend,
     team_has_ball     = run_to_attack_position,
     opponent_has_ball = press_ball_or_defend,
+    team_has_set_piece = take_or_hold_attack,
+    opponent_has_set_piece = run_to_defence_position,
 }
 
 goalkeeper_play = {
@@ -23,6 +34,8 @@ goalkeeper_play = {
     team_has_ball     = default_goalkeeper_cover_position,
     opponent_has_ball = default_goalkeeper_cover_position,
     ball_is_free      = default_goalkeeper_cover_position,
+    team_has_set_piece = run_to_defence_position,
+    opponent_has_set_piece = default_goalkeeper_cover_position,
 }
 
 local function pass_to_free_or_nearest(numbers)

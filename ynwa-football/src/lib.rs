@@ -137,14 +137,6 @@ pub const SET_PIECE_KEYS: &[&str] = &[
     "corner own right",
     "corner opp left",
     "corner opp right",
-    "throw in own left own half",
-    "throw in own left opp half",
-    "throw in own right own half",
-    "throw in own right opp half",
-    "throw in opp left own half",
-    "throw in opp left opp half",
-    "throw in opp right own half",
-    "throw in opp right opp half",
 ];
 
 fn validate_set_piece_keys(team_record: &TeamRecord, team_label: &str) -> Result<(), String> {
@@ -161,18 +153,14 @@ fn validate_set_piece_keys(team_record: &TeamRecord, team_label: &str) -> Result
     Ok(())
 }
 
-/// Keys for which exactly one player must have `"on_ball"` — the 8 set-piece situations
-/// where *our* team takes the ball.  All `opp` keys are purely positional (the ball
-/// belongs to the opponent), so `"on_ball"` is forbidden there.
+/// Keys for which exactly one player must have `"on_ball"` — the 4 fixed set-piece
+/// situations where *our* team takes the ball.  All `opp` keys are purely positional
+/// (the ball belongs to the opponent), so `"on_ball"` is forbidden there.
 const ON_BALL_REQUIRED_KEYS: &[&str] = &[
     "kick off own",
     "goal kick own",
     "corner own left",
     "corner own right",
-    "throw in own left own half",
-    "throw in own left opp half",
-    "throw in own right own half",
-    "throw in own right opp half",
 ];
 
 /// Validates on_ball assignments:
@@ -844,5 +832,60 @@ mod tests {
             "error should mention the team: {}",
             err
         );
+    }
+
+    #[test]
+    fn set_piece_keys_are_the_eight_fixed_keys() {
+        assert_eq!(
+            SET_PIECE_KEYS,
+            &[
+                "kick off own",
+                "kick off opp",
+                "goal kick own",
+                "goal kick opp",
+                "corner own left",
+                "corner own right",
+                "corner opp left",
+                "corner opp right",
+            ],
+            "only the 8 fixed set-piece keys remain mandatory"
+        );
+        assert!(
+            SET_PIECE_KEYS
+                .iter()
+                .all(|key| !key.starts_with("throw in")),
+            "floating throw-in positions must be delegated to scripts, not tactical keys"
+        );
+    }
+
+    #[test]
+    fn on_ball_required_keys_are_the_four_own_fixed_keys() {
+        assert_eq!(
+            ON_BALL_REQUIRED_KEYS,
+            &[
+                "kick off own",
+                "goal kick own",
+                "corner own left",
+                "corner own right",
+            ],
+            "exactly the 4 own fixed keys require an on_ball player"
+        );
+        assert!(
+            ON_BALL_REQUIRED_KEYS
+                .iter()
+                .all(|key| !key.starts_with("throw in")),
+            "throw-in keys must not require an on_ball role"
+        );
+        for opp_key in [
+            "kick off opp",
+            "goal kick opp",
+            "corner opp left",
+            "corner opp right",
+        ] {
+            assert!(
+                !ON_BALL_REQUIRED_KEYS.contains(&opp_key),
+                "opp key '{opp_key}' must not require on_ball"
+            );
+        }
     }
 }

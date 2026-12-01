@@ -2,7 +2,7 @@
 //!
 //! GameStage enum:
 //! - `Play` - normal gameplay, scripts call `make_decision()`
-//! - `Setup(String)` - preparation phase; player decisions assigned by engine, default: `Setup("start")`
+//! - `Setup(String)` - preparation phase; fixed set pieces assign decisions by engine, floating ones delegate to scripts; default: `Setup("start")`
 //!
 //! Setup stage behavior:
 //! - Players start at (width/2, 0, -5) — 5m behind field edge
@@ -12,7 +12,7 @@
 //!
 //! Setup reasons and restart rules:
 //! - `"kick off"` — `restart_position = None` (ball at center); used for game start and after goal
-//! - `"throw in"` — ball at crossing point; `restart_team` = opponent of last touch
+//! - `"throw in"` — floating restart; ball at the clamped crossing point, `restart_team` = opponent of last touch
 //! - `"corner"` — ball at nearest corner; `restart_team` = attacking team (last touch)
 //! - `"goal kick"` — ball at goal area (5.5m from goal line); `restart_team` = defending team (last touch)
 //!
@@ -22,6 +22,8 @@
 //!   using `resolve_set_piece_key`, then assigns `DecisionState::Pending(Run)` to the restart point
 //!   (if taker) or to the player's region for that key. Missing region → `last_error` set, player stays put.
 //! - For "kick off", taker runs to ball initial_position (center), not to restart_position (None).
+//! - Floating "throw in" resolves no key: every idle player becomes `DecisionState::Requested`
+//!   so `DecisionSystem` runs its script once.
 //!
 //! Design decisions:
 //! - `Game::new()` uses `GameStage::default()` = `Setup("kick off")`
@@ -121,11 +123,21 @@ impl FootballGameManager {
             _ => return,
         };
 
+        // Floating set pieces have no fixed tactical key: ask every idle player's script
+        // to position itself, and let `DecisionSystem` fill in the concrete decision.
+        if reason == "throw in" {
+            for player_state in game.state.player_states.iter_mut() {
+                if matches!(player_state.decision, DecisionState::Idle) {
+                    player_state.decision = DecisionState::Requested;
+                }
+            }
+            return;
+        }
+
         let restart_position = game.state.restart_position;
         let restart_team = game.state.restart_team;
         let ball_initial = game.config().ball.initial_position;
         let field_width = game.config().field.width().get::<meter>();
-        let field_length = game.config().field.length().get::<meter>();
         let player_count = game.config().players.len();
 
         for i in 0..player_count {
@@ -141,7 +153,6 @@ impl FootballGameManager {
                 restart_team,
                 restart_position,
                 field_width,
-                field_length,
             ) {
                 Some(k) => k,
                 None => {
@@ -229,12 +240,19 @@ impl FootballGameManager {
                 game.record(timestamp, JournalEvent::DecisionsReset);
 
                 let restart_team = last_team.opposite();
-                game.state.restart_position = Some(position);
+                let field_width = game.config().field.width().get::<meter>();
+                let field_length = game.config().field.length().get::<meter>();
+                let restart_position = Point3D::from_meters(
+                    position.x.get::<meter>().clamp(0.0, field_width),
+                    0.0,
+                    position.z.get::<meter>().clamp(0.0, field_length),
+                );
+                game.state.restart_position = Some(restart_position);
                 game.state.restart_team = Some(restart_team);
                 game.record(
                     timestamp,
                     JournalEvent::RestartSet {
-                        restart_position: Some(position),
+                        restart_position: Some(restart_position),
                         restart_team: Some(restart_team),
                     },
                 );
@@ -312,7 +330,6 @@ const GOAL_KICK_OFFSET: f32 = 5.5;
 /// Returns `None` for unknown reasons — caller should treat this as an error.
 /// "own/opp": whether restart_team == player_team.
 /// "left/right": from the player's perspective (Team B's left is Team A's right).
-/// "own half/opp half": whether ball is in the player's own half.
 ///
 /// Team A attacks toward z=field_length; Team A's left is low x, right is high x.
 /// Team B attacks toward z=0; Team B's left is high x, right is low x.
@@ -322,7 +339,6 @@ pub(crate) fn resolve_set_piece_key(
     restart_team: Option<Team>,
     restart_position: Option<Point3D>,
     field_width: f32,
-    field_length: f32,
 ) -> Option<&'static str> {
     let is_own = restart_team.map(|t| t == player_team).unwrap_or(false);
 
@@ -350,33 +366,6 @@ pub(crate) fn resolve_set_piece_key(
                 (true, false) => "corner own right",
                 (false, true) => "corner opp left",
                 (false, false) => "corner opp right",
-            })
-        }
-        "throw in" => {
-            let pos = restart_position.unwrap_or_default();
-            let ball_x = pos.x.get::<meter>();
-            let ball_z = pos.z.get::<meter>();
-            let is_left = if player_team == Team::A {
-                ball_x < field_width / 2.0
-            } else {
-                ball_x >= field_width / 2.0
-            };
-            // "own half": ball is in the player's own half (defending half)
-            // Team A defends z < field_length/2; Team B defends z > field_length/2
-            let is_own_half = if player_team == Team::A {
-                ball_z < field_length / 2.0
-            } else {
-                ball_z >= field_length / 2.0
-            };
-            Some(match (is_own, is_left, is_own_half) {
-                (true, true, true) => "throw in own left own half",
-                (true, true, false) => "throw in own left opp half",
-                (true, false, true) => "throw in own right own half",
-                (true, false, false) => "throw in own right opp half",
-                (false, true, true) => "throw in opp left own half",
-                (false, true, false) => "throw in opp left opp half",
-                (false, false, true) => "throw in opp right own half",
-                (false, false, false) => "throw in opp right opp half",
             })
         }
         _ => None,

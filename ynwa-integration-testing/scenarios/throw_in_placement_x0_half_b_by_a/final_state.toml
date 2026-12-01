@@ -7,14 +7,14 @@ last_possessing_team = "B"
 [[players]]
 team = "A"
 number = 1
-region = "N22"
+region = "N15"
 
 [[players]]
 team = "A"
 number = 2
-region = "M10"
+region = "M15"
 
 [[players]]
 team = "B"
 number = 2
-region = "N21"
+region = "N11"

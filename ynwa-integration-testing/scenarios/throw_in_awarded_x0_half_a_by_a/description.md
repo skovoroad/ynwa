@@ -17,5 +17,5 @@ The ball crosses the touchline; no player kicks it.
 ## Checks
 
 - A `Touchline` event is recorded for team A.
-- Decisions are reset and a restart is set at the crossing point `(-0.156, 20)` for team B.
+- Decisions are reset and a restart is set at the clamped touchline point `(0, 20)` for team B.
 - The game enters `Setup("throw in")`.

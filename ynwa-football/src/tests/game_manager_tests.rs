@@ -652,6 +652,62 @@ fn test_touchline_sets_restart_position_and_team() {
 }
 
 #[test]
+fn test_touchline_clamps_restart_position_to_field() {
+    let field_width = create_standard_game().config().field.width().get::<meter>();
+    let field_length = create_standard_game()
+        .config()
+        .field
+        .length()
+        .get::<meter>();
+
+    let cases = [
+        (
+            Point3D::from_meters(-1.0, 0.0, 30.0),
+            Point3D::from_meters(0.0, 0.0, 30.0),
+        ),
+        (
+            Point3D::from_meters(field_width + 1.0, 0.0, 30.0),
+            Point3D::from_meters(field_width, 0.0, 30.0),
+        ),
+        (
+            Point3D::from_meters(-1.0, 0.0, -1.0),
+            Point3D::from_meters(0.0, 0.0, 0.0),
+        ),
+        (
+            Point3D::from_meters(field_width + 1.0, 0.0, field_length + 1.0),
+            Point3D::from_meters(field_width, 0.0, field_length),
+        ),
+    ];
+
+    for (ball_out, expected) in cases {
+        let mut game = create_standard_game();
+        game.state.ball_state.position = ball_out;
+        game.state.ball_state.last_possessing_team = Some(Team::A);
+
+        FootballGameManager::new().update(&mut game, 0.0);
+
+        assert_eq!(game.state.stage, GameStage::Setup("throw in".to_string()));
+        let rp = game
+            .state
+            .restart_position
+            .expect("restart_position must be set");
+        assert!(
+            (rp.x.get::<meter>() - expected.x.get::<meter>()).abs() < 0.01,
+            "x: {} vs {}",
+            rp.x.get::<meter>(),
+            expected.x.get::<meter>()
+        );
+        assert!((rp.y.get::<meter>()).abs() < 0.01);
+        assert!(
+            (rp.z.get::<meter>() - expected.z.get::<meter>()).abs() < 0.01,
+            "z: {} vs {}",
+            rp.z.get::<meter>(),
+            expected.z.get::<meter>()
+        );
+    }
+}
+
+#[test]
 fn test_goal_line_attacking_team_gives_goal_kick() {
     // Team B attacked toward z=0 (Team A's goal) and last touched — goal kick for Team A
     let mut game = create_standard_game();
@@ -769,6 +825,69 @@ fn test_setup_tick_places_ball_at_restart_position() {
 }
 
 #[test]
+fn setup_throw_in_requests_scripted_decisions_and_pins_ball() {
+    let mut game = create_standard_game();
+    let restart = Point3D::from_meters(0.0, 0.0, 30.0);
+    game.state.stage = GameStage::Setup("throw in".to_string());
+    game.state.restart_position = Some(restart);
+    game.state.restart_team = Some(Team::B);
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Idle;
+    }
+
+    FootballGameManager::new().update(&mut game, 0.0);
+
+    let ball = &game.state.ball_state.position;
+    assert!((ball.x.get::<meter>() - 0.0).abs() < 0.01);
+    assert!((ball.z.get::<meter>() - 30.0).abs() < 0.01);
+
+    for (index, player_state) in game.state.player_states.iter().enumerate() {
+        assert_eq!(
+            player_state.decision,
+            DecisionState::Requested,
+            "player {index} must be asked for a scripted throw-in decision"
+        );
+        assert_eq!(
+            player_state.current_decision(),
+            None,
+            "player {index} must be left for DecisionSystem to fill"
+        );
+        assert!(player_state.last_error.is_none(), "player {index}");
+        assert!(!player_state.is_ready, "player {index}");
+    }
+}
+
+#[test]
+fn setup_throw_in_transitions_to_play_once_all_players_are_ready() {
+    let mut game = create_standard_game();
+    game.state.stage = GameStage::Setup("throw in".to_string());
+    game.state.restart_position = Some(Point3D::from_meters(0.0, 0.0, 30.0));
+    game.state.restart_team = Some(Team::B);
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Idle;
+    }
+
+    let mut manager = FootballGameManager::new();
+    manager.update(&mut game, 0.0);
+    assert_eq!(game.state.stage, GameStage::Setup("throw in".to_string()));
+    for player_state in &game.state.player_states {
+        assert_eq!(player_state.decision, DecisionState::Requested);
+    }
+
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Active(Decision::Stop);
+    }
+
+    manager.update(&mut game, 0.1);
+
+    assert_eq!(game.state.stage, GameStage::Play);
+    for player_state in &game.state.player_states {
+        assert!(player_state.is_ready);
+        assert_eq!(player_state.decision, DecisionState::Requested);
+    }
+}
+
+#[test]
 fn test_kick_off_has_no_restart_position() {
     let mut game = create_standard_game();
     let mut manager = FootballGameManager::new();
@@ -788,38 +907,16 @@ use crate::game_manager::resolve_set_piece_key;
 #[test]
 fn test_resolve_kick_off() {
     let field_width = 68.0_f32;
-    let field_length = 104.6_f32;
     assert_eq!(
-        resolve_set_piece_key(
-            "kick off",
-            Team::A,
-            Some(Team::A),
-            None,
-            field_width,
-            field_length
-        ),
+        resolve_set_piece_key("kick off", Team::A, Some(Team::A), None, field_width),
         Some("kick off own")
     );
     assert_eq!(
-        resolve_set_piece_key(
-            "kick off",
-            Team::A,
-            Some(Team::B),
-            None,
-            field_width,
-            field_length
-        ),
+        resolve_set_piece_key("kick off", Team::A, Some(Team::B), None, field_width),
         Some("kick off opp")
     );
     assert_eq!(
-        resolve_set_piece_key(
-            "kick off",
-            Team::B,
-            Some(Team::B),
-            None,
-            field_width,
-            field_length
-        ),
+        resolve_set_piece_key("kick off", Team::B, Some(Team::B), None, field_width),
         Some("kick off own")
     );
 }
@@ -827,14 +924,13 @@ fn test_resolve_kick_off() {
 #[test]
 fn test_resolve_goal_kick() {
     let fw = 68.0_f32;
-    let fl = 104.6_f32;
     let pos = Some(Point3D::from_meters(34.0, 0.0, 5.5));
     assert_eq!(
-        resolve_set_piece_key("goal kick", Team::A, Some(Team::A), pos, fw, fl),
+        resolve_set_piece_key("goal kick", Team::A, Some(Team::A), pos, fw),
         Some("goal kick own")
     );
     assert_eq!(
-        resolve_set_piece_key("goal kick", Team::B, Some(Team::A), pos, fw, fl),
+        resolve_set_piece_key("goal kick", Team::B, Some(Team::A), pos, fw),
         Some("goal kick opp")
     );
 }
@@ -842,24 +938,23 @@ fn test_resolve_goal_kick() {
 #[test]
 fn test_resolve_corner_left_right() {
     let fw = 68.0_f32;
-    let fl = 104.6_f32;
     let corner_left_a = Some(Point3D::from_meters(0.0, 0.0, 0.0));
     assert_eq!(
-        resolve_set_piece_key("corner", Team::A, Some(Team::B), corner_left_a, fw, fl),
+        resolve_set_piece_key("corner", Team::A, Some(Team::B), corner_left_a, fw),
         Some("corner opp left")
     );
     assert_eq!(
-        resolve_set_piece_key("corner", Team::B, Some(Team::B), corner_left_a, fw, fl),
+        resolve_set_piece_key("corner", Team::B, Some(Team::B), corner_left_a, fw),
         Some("corner own right")
     );
 
     let corner_right_a = Some(Point3D::from_meters(fw, 0.0, 0.0));
     assert_eq!(
-        resolve_set_piece_key("corner", Team::A, Some(Team::A), corner_right_a, fw, fl),
+        resolve_set_piece_key("corner", Team::A, Some(Team::A), corner_right_a, fw),
         Some("corner own right")
     );
     assert_eq!(
-        resolve_set_piece_key("corner", Team::B, Some(Team::A), corner_right_a, fw, fl),
+        resolve_set_piece_key("corner", Team::B, Some(Team::A), corner_right_a, fw),
         Some("corner opp left")
     );
 }
@@ -867,29 +962,19 @@ fn test_resolve_corner_left_right() {
 #[test]
 fn test_resolve_unknown_reason_returns_none() {
     assert_eq!(
-        resolve_set_piece_key("unknown", Team::A, None, None, 68.0, 104.6),
+        resolve_set_piece_key("unknown", Team::A, None, None, 68.0),
         None
     );
-}
-
-#[test]
-fn test_resolve_throw_in_all_variants() {
-    let fw = 68.0_f32;
-    let fl = 104.6_f32;
-    let pos = Some(Point3D::from_meters(10.0, 0.0, 20.0));
     assert_eq!(
-        resolve_set_piece_key("throw in", Team::A, Some(Team::A), pos, fw, fl),
-        Some("throw in own left own half")
-    );
-    let pos2 = Some(Point3D::from_meters(50.0, 0.0, 70.0));
-    assert_eq!(
-        resolve_set_piece_key("throw in", Team::A, Some(Team::B), pos2, fw, fl),
-        Some("throw in opp right opp half")
-    );
-    let pos3 = Some(Point3D::from_meters(50.0, 0.0, 70.0));
-    assert_eq!(
-        resolve_set_piece_key("throw in", Team::B, Some(Team::B), pos3, fw, fl),
-        Some("throw in own left own half")
+        resolve_set_piece_key(
+            "throw in",
+            Team::A,
+            Some(Team::A),
+            Some(Point3D::from_meters(10.0, 0.0, 20.0)),
+            68.0
+        ),
+        None,
+        "floating throw-ins must be delegated to scripts, not resolved to a tactical key"
     );
 }
 

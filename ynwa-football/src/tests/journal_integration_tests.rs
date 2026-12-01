@@ -144,7 +144,7 @@ fn touchline_records_reset_restart_and_stage() {
     assert_eq!(
         entries[2].event,
         JournalEvent::RestartSet {
-            restart_position: Some(ball_out),
+            restart_position: Some(Point3D::from_meters(0.0, 0.0, 30.0)),
             restart_team: Some(Team::B),
         }
     );
