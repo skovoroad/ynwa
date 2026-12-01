@@ -58,10 +58,10 @@ pub fn create_test_game_with_script_and_stage(script: &str, stage: GameStage) ->
     Game::with_stage(config, stage, deterministic_rng())
 }
 
-/// Sets `needs_decision = true` for all players, bypassing PlayerReactionSystem timing logic.
+/// Sets `DecisionState::Requested` for all players, bypassing PlayerReactionSystem timing logic.
 pub fn request_decisions_for_all(game: &mut ynwa_core::game::Game) {
     for state in game.state.player_states.iter_mut() {
-        state.needs_decision = true;
+        state.decision = ynwa_core::game::DecisionState::Requested;
     }
 }
 

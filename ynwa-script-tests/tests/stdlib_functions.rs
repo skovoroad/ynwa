@@ -129,11 +129,11 @@ fn test_kick_to_opponent_goal() {
         player_state.last_error
     );
 
-    let Some(ynwa_core::game::Decision::Kick { target, speed }) = &player_state.current_decision
+    let Some(ynwa_core::game::Decision::Kick { target, speed }) = player_state.current_decision()
     else {
         panic!(
             "Expected Kick decision, got: {:?}",
-            player_state.current_decision
+            player_state.current_decision()
         );
     };
 
@@ -201,9 +201,9 @@ fn test_dispatch_team_has_ball_runs_to_attack() {
         state.last_error
     );
     assert!(
-        matches!(state.current_decision, Some(Decision::Run(_))),
+        matches!(state.current_decision(), Some(Decision::Run(_))),
         "Expected Run, got: {:?}",
-        state.current_decision
+        state.current_decision()
     );
 }
 
@@ -226,9 +226,9 @@ player_play = {
         state.last_error
     );
     assert!(
-        matches!(state.current_decision, Some(Decision::Stop)),
+        matches!(state.current_decision(), Some(Decision::Stop)),
         "Expected Stop (player override), got: {:?}",
-        state.current_decision
+        state.current_decision()
     );
 }
 
@@ -256,11 +256,11 @@ end
     ds.update(&mut game, 1.0);
     assert!(
         matches!(
-            game.state().player_states[0].current_decision,
+            game.state().player_states[0].current_decision(),
             Some(Decision::Stop)
         ),
         "Expected Stop (inside region), got: {:?}",
-        game.state().player_states[0].current_decision
+        game.state().player_states[0].current_decision()
     );
 }
 
@@ -285,11 +285,11 @@ end
     ds.update(&mut game, 1.0);
     assert!(
         matches!(
-            game.state().player_states[0].current_decision,
+            game.state().player_states[0].current_decision(),
             Some(Decision::Kick { .. })
         ),
         "Expected Kick (outside region), got: {:?}",
-        game.state().player_states[0].current_decision
+        game.state().player_states[0].current_decision()
     );
 }
 
@@ -307,11 +307,11 @@ end
     ds.update(&mut game, 1.0);
     assert!(
         matches!(
-            game.state().player_states[0].current_decision,
+            game.state().player_states[0].current_decision(),
             Some(Decision::Run(_))
         ),
         "Expected Run, got: {:?}",
-        game.state().player_states[0].current_decision
+        game.state().player_states[0].current_decision()
     );
 }
 
@@ -337,7 +337,7 @@ end
     let dm = ScriptedDecisionMaker::new(&game).unwrap();
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
-    game.state().player_states[0].current_decision.clone()
+    game.state().player_states[0].current_decision().cloned()
 }
 
 #[test]
@@ -384,7 +384,7 @@ end
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
     assert!(matches!(
-        game.state().player_states[0].current_decision,
+        game.state().player_states[0].current_decision(),
         Some(Decision::Stop)
     ));
 }
@@ -491,7 +491,7 @@ end
         std::collections::HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
     );
     let mut game = create_test_game_with_all_preambles(vec![player]);
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = ynwa_core::game::DecisionState::Requested;
     let dm = ScriptedDecisionMaker::new(&game).unwrap();
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
@@ -565,7 +565,7 @@ end
 
     let mut game = create_test_game_with_all_preambles(vec![player]);
     game.state.player_states[0].position = Point3D::from_meters(5.0, 0.0, 5.0);
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = ynwa_core::game::DecisionState::Requested;
     let dm = ScriptedDecisionMaker::new(&game).unwrap();
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
@@ -606,9 +606,9 @@ fn place_player(game: &mut ynwa_core::game::Game, index: usize, x: f32, z: f32) 
 /// Runs only player 0's script and returns its state.
 fn run_caller(mut game: ynwa_core::game::Game) -> ynwa_core::game::PlayerState {
     for state in game.state.player_states.iter_mut() {
-        state.needs_decision = false;
+        state.decision = ynwa_core::game::DecisionState::Idle;
     }
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = ynwa_core::game::DecisionState::Requested;
     let dm = ScriptedDecisionMaker::new(&game).unwrap();
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
@@ -637,16 +637,16 @@ fn set_ball(game: &mut ynwa_core::game::Game, pos: (f32, f32), vel: (f32, f32)) 
 
 fn point_target(state: &ynwa_core::game::PlayerState) -> (f32, f32) {
     use uom::si::length::meter;
-    let Some(Decision::Run(DecisionTarget::Point(point))) = &state.current_decision else {
-        panic!("Expected Run(Point), got: {:?}", state.current_decision);
+    let Some(Decision::Run(DecisionTarget::Point(point))) = state.current_decision() else {
+        panic!("Expected Run(Point), got: {:?}", state.current_decision());
     };
     (point.x.get::<meter>(), point.z.get::<meter>())
 }
 
 fn kick_target(state: &ynwa_core::game::PlayerState) -> (f32, f32) {
     use uom::si::length::meter;
-    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
-        panic!("Expected Kick, got: {:?}", state.current_decision);
+    let Some(Decision::Kick { target, .. }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     (target.x.get::<meter>(), target.z.get::<meter>())
 }
@@ -1031,8 +1031,8 @@ end
     ds.update(&mut game, 1.0);
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, speed }) = &state.current_decision else {
-        panic!("Expected Kick, got: {:?}", state.current_decision);
+    let Some(Decision::Kick { target, speed }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 12.5).abs() < 0.01);
@@ -1059,7 +1059,7 @@ end
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     assert!(matches!(
-        state.current_decision,
+        state.current_decision(),
         Some(Decision::Kick { .. })
     ));
     assert_eq!(state.decision_reason.as_deref(), Some("pass_to_#2"));
@@ -1226,7 +1226,7 @@ end
 "#;
     let state = run_caller(create_test_game_with_preambles(script));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Run(_))));
+    assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
     assert_eq!(state.decision_reason.as_deref(), Some("chase_ball"));
 }
 
@@ -1239,7 +1239,7 @@ end
 "#;
     let state = run_caller(create_test_game_with_preambles(script));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Run(_))));
+    assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
     assert_eq!(
         state.decision_reason.as_deref(),
         Some("recover | chase_ball")
@@ -1352,8 +1352,8 @@ fn test_pass_to_stationary_teammate() {
         "function make_decision() return pass_to(2) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, speed }) = &state.current_decision else {
-        panic!("Expected Kick, got: {:?}", state.current_decision);
+    let Some(Decision::Kick { target, speed }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 30.0).abs() < 0.01);
@@ -1372,8 +1372,8 @@ fn test_pass_to_leads_moving_teammate() {
         "function make_decision() return pass_to(2) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
-        panic!("Expected Kick, got: {:?}", state.current_decision);
+    let Some(Decision::Kick { target, .. }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 36.848).abs() < 0.01);
@@ -1415,8 +1415,8 @@ fn test_pass_to_clamps_to_field_with_margin() {
         "function make_decision() return pass_to(2) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
-        panic!("Expected Kick, got: {:?}", state.current_decision);
+    let Some(Decision::Kick { target, .. }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 67.0).abs() < 0.01);
@@ -1466,7 +1466,7 @@ end
     ds.update(&mut game, 1.0);
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Run(_))));
+    assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
     assert_eq!(
         state.decision_reason.as_deref(),
         Some("run_to_start_position")
@@ -1488,7 +1488,7 @@ end
     ds.update(&mut game, 1.0);
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Stop)));
+    assert!(matches!(state.current_decision(), Some(Decision::Stop)));
     assert_eq!(state.decision_reason.as_deref(), Some("no_start_position"));
 }
 
@@ -1502,7 +1502,7 @@ end
 "#;
     let state = run_caller(create_test_game_with_preambles(script));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Run(_))));
+    assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
     assert_eq!(
         state.decision_reason.as_deref(),
         Some("press | run_to_attack_position")
@@ -1518,7 +1518,7 @@ end
 "#;
     let state = run_caller(create_test_game_with_preambles(script));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision, Some(Decision::Stop)));
+    assert!(matches!(state.current_decision(), Some(Decision::Stop)));
     assert_eq!(state.decision_reason.as_deref(), Some("no_attack_position"));
 }
 
@@ -1545,8 +1545,8 @@ end
     place_player(&mut game, 3, 10.0, 20.0); // 10 m, too close
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, .. }) = &state.current_decision else {
-        panic!("Expected Kick, got: {:?}", state.current_decision);
+    let Some(Decision::Kick { target, .. }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     use uom::si::length::meter;
     assert!((target.z.get::<meter>() - 26.0).abs() < 0.01);
@@ -1568,7 +1568,7 @@ end
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     assert!(matches!(
-        state.current_decision,
+        state.current_decision(),
         Some(Decision::Kick { .. })
     ));
     assert!(
@@ -1604,7 +1604,7 @@ end
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     assert!(matches!(
-        state.current_decision,
+        state.current_decision(),
         Some(Decision::Kick { .. })
     ));
     assert_eq!(
@@ -1632,7 +1632,7 @@ end
     let dm = ScriptedDecisionMaker::new(&game).unwrap();
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
-    game.state().player_states[0].current_decision.clone()
+    game.state().player_states[0].current_decision().cloned()
 }
 
 #[test]

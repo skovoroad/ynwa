@@ -82,10 +82,10 @@ fn test_team_a_cell_unchanged() {
     decision_system.update(&mut game, 0.0);
 
     // Check decision
-    let decision = &game.state().player_states[0].current_decision;
+    let decision = game.state().player_states[0].current_decision();
     assert!(decision.is_some(), "Expected a decision");
 
-    match decision.as_ref().unwrap() {
+    match decision.unwrap() {
         Decision::Run(DecisionTarget::GridCell(cell)) => {
             assert_eq!(
                 cell,
@@ -119,10 +119,10 @@ fn test_team_b_cell_flipped() {
     decision_system.update(&mut game, 0.0);
 
     // Check decision
-    let decision = &game.state().player_states[0].current_decision;
+    let decision = game.state().player_states[0].current_decision();
     assert!(decision.is_some(), "Expected a decision");
 
-    match decision.as_ref().unwrap() {
+    match decision.unwrap() {
         Decision::Run(DecisionTarget::GridCell(cell)) => {
             // Team B's A1 should flip to Team A's Z40 (column 26, row 40 in 26x40 grid)
             assert_eq!(
@@ -160,10 +160,10 @@ fn test_team_a_region_unchanged() {
     decision_system.update(&mut game, 0.0);
 
     // Check decision
-    let decision = &game.state().player_states[0].current_decision;
+    let decision = game.state().player_states[0].current_decision();
     assert!(decision.is_some(), "Expected a decision");
 
-    match decision.as_ref().unwrap() {
+    match decision.unwrap() {
         Decision::Run(DecisionTarget::Region(region)) => {
             assert_eq!(region.top_left, GridCell::new(1, 1).unwrap());
             assert_eq!(region.bottom_right, GridCell::new(2, 2).unwrap());
@@ -198,10 +198,10 @@ fn test_team_b_region_flipped() {
     decision_system.update(&mut game, 0.0);
 
     // Check decision
-    let decision = &game.state().player_states[0].current_decision;
+    let decision = game.state().player_states[0].current_decision();
     assert!(decision.is_some(), "Expected a decision");
 
-    match decision.as_ref().unwrap() {
+    match decision.unwrap() {
         Decision::Run(DecisionTarget::Region(region)) => {
             // After flip: team remains A (lua_format always creates Team A regions),
             // but coordinates flip
@@ -247,10 +247,10 @@ fn test_team_b_point_flipped() {
     decision_system.update(&mut game, 0.0);
 
     // Check decision
-    let decision = &game.state().player_states[0].current_decision;
+    let decision = game.state().player_states[0].current_decision();
     assert!(decision.is_some(), "Expected a decision");
 
-    match decision.as_ref().unwrap() {
+    match decision.unwrap() {
         Decision::Run(DecisionTarget::Point(point)) => {
             use uom::si::length::meter;
 
@@ -305,9 +305,9 @@ fn test_team_b_stop_unchanged() {
     decision_system.update(&mut game, 0.0);
 
     // Check decision
-    let decision = &game.state().player_states[0].current_decision;
+    let decision = game.state().player_states[0].current_decision();
     assert!(decision.is_some(), "Expected a decision");
-    assert!(matches!(decision.as_ref().unwrap(), Decision::Stop));
+    assert!(matches!(decision.unwrap(), Decision::Stop));
 }
 
 fn script_test_player(team: Team, number: u32, script: &str) -> PlayerDef {
@@ -345,7 +345,7 @@ fn run_caller_decision(
     ];
     let mut game = create_test_game_with_all_preambles(players);
     for state in game.state.player_states.iter_mut() {
-        state.needs_decision = false;
+        state.decision = ynwa_core::game::DecisionState::Idle;
     }
 
     game.state.player_states[0].position = Point3D::from_meters(caller.0, 0.0, caller.1);
@@ -354,15 +354,15 @@ fn run_caller_decision(
         Velocity3D::from_meters_per_second(teammate_velocity.0, 0.0, teammate_velocity.1);
     game.state.ball_state.position = Point3D::from_meters(ball.0, 0.0, ball.1);
     game.state.ball_state.velocity = Velocity3D::from_meters_per_second(ball.2, 0.0, ball.3);
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = ynwa_core::game::DecisionState::Requested;
 
     let dm = ScriptedDecisionMaker::new(&game).unwrap();
     let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
     ds.update(&mut game, 1.0);
 
     game.state().player_states[0]
-        .current_decision
-        .clone()
+        .current_decision()
+        .cloned()
         .unwrap_or_else(|| {
             panic!(
                 "no decision assigned: {:?}",

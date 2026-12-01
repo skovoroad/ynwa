@@ -32,12 +32,12 @@ fn test_script_produces_decision(
     // Verify that player has expected decision
     let player_state = &game.state().player_states[0];
     assert!(
-        player_state.current_decision.is_some(),
+        player_state.current_decision().is_some(),
         "{}: Player should have a decision",
         test_name
     );
 
-    let decision = player_state.current_decision.as_ref().unwrap();
+    let decision = player_state.current_decision().unwrap();
     assert!(
         expected_decision_check(decision),
         "{}: Unexpected decision type: {:?}",
@@ -256,7 +256,7 @@ fn test_context_structure() {
     );
 
     assert!(
-        player_state.current_decision.is_some(),
+        player_state.current_decision().is_some(),
         "Expected a decision to be created"
     );
 }
@@ -300,13 +300,13 @@ fn test_kick_if_ball_owner() {
     );
 
     assert!(
-        player_state.current_decision.is_some(),
+        player_state.current_decision().is_some(),
         "Expected a decision"
     );
 
     // Since ball is free by default (owner_index is nil),
     // ball_owner_number() should return nil, so decision should be Stop
-    match &player_state.current_decision {
+    match player_state.current_decision() {
         Some(Decision::Stop) => {
             // Expected: ball is free, so stop
         }
@@ -366,9 +366,9 @@ fn test_ball_owner_team_context() {
         player_state.last_error
     );
     assert!(
-        matches!(player_state.current_decision, Some(Decision::Stop)),
+        matches!(player_state.current_decision(), Some(Decision::Stop)),
         "Expected Stop for neutral ball, got: {:?}",
-        player_state.current_decision
+        player_state.current_decision()
     );
 
     // Test 2: Team A owns ball (owner_team = "A")
@@ -390,11 +390,11 @@ fn test_ball_owner_team_context() {
     );
     assert!(
         matches!(
-            player_state.current_decision,
+            player_state.current_decision(),
             Some(Decision::Run(DecisionTarget::GridCell(_)))
         ),
         "Expected Run decision for Team A ball, got: {:?}",
-        player_state.current_decision
+        player_state.current_decision()
     );
 
     // Test 3: Team B owns ball (owner_team = "B")
@@ -416,11 +416,11 @@ fn test_ball_owner_team_context() {
     );
     assert!(
         matches!(
-            player_state.current_decision,
+            player_state.current_decision(),
             Some(Decision::Run(DecisionTarget::GridCell(_)))
         ),
         "Expected Run decision for Team B ball, got: {:?}",
-        player_state.current_decision
+        player_state.current_decision()
     );
 }
 
@@ -453,9 +453,9 @@ fn test_run_to_ball_target_type_is_rejected() {
         "unexpected error: {error}"
     );
     assert!(
-        player_state.current_decision.is_none(),
+        player_state.current_decision().is_none(),
         "rejected decision must not be stored: {:?}",
-        player_state.current_decision
+        player_state.current_decision()
     );
 }
 

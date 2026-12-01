@@ -7,12 +7,13 @@ use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Rectangle, ZoneGeometry};
 use ynwa_core::field::{Field, FieldBuilder, Zone};
 use ynwa_core::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
-    REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, Game, GameConfig, GameStage, PlayerDef,
+    RefereeDef, REGION_START_POSITION,
 };
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::region::{GridCell, Region};
 use ynwa_core::system::System;
+use ynwa_core::systems::{DecisionSystem, PlayerReactionSystem};
 use ynwa_core::team::Team;
 
 fn start_regions(r: Region) -> HashMap<String, Region> {
@@ -96,7 +97,7 @@ fn test_check_player_readiness_when_not_in_region() {
     let mut game = create_test_game_setup();
     let mut manager = FootballGameManager::new();
 
-    // Players have no current_decision — should not be marked ready
+    // Players have no decision — should not be marked ready
     manager.update(&mut game, 0.0);
 
     assert_eq!(game.state.stage, GameStage::Setup("Prepare".to_string()));
@@ -109,8 +110,7 @@ fn test_check_player_readiness_when_in_region() {
     let mut game = create_test_game_setup();
     let mut manager = FootballGameManager::new();
 
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
 
     manager.update(&mut game, 0.0);
 
@@ -125,8 +125,7 @@ fn test_transition_to_play_when_all_ready() {
     let mut manager = FootballGameManager::new();
 
     for player_state in game.state.player_states.iter_mut() {
-        player_state.current_decision = Some(Decision::Stop);
-        player_state.needs_decision = false;
+        player_state.decision = DecisionState::Active(Decision::Stop);
     }
 
     manager.update(&mut game, 0.0);
@@ -134,6 +133,9 @@ fn test_transition_to_play_when_all_ready() {
     assert!(game.state.player_states[0].is_ready);
     assert!(game.state.player_states[1].is_ready);
     assert_eq!(game.state.stage, GameStage::Play);
+    for player_state in &game.state.player_states {
+        assert_eq!(player_state.decision, DecisionState::Requested);
+    }
 }
 
 #[test]
@@ -256,8 +258,7 @@ fn test_game_resumes_after_event_triggered_setup() {
         "Player should not be ready initially"
     );
 
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
 
     manager.update(&mut game, 0.0);
     assert!(
@@ -381,7 +382,7 @@ fn test_ball_ownership_resets_in_setup_stage() {
 }
 
 #[test]
-fn test_handle_event_clears_decision_so_setup_position_is_requested() {
+fn test_handle_event_resets_decision_to_idle() {
     let field = FieldBuilder::from_meters(60.0, 100.0, 26, 44)
         .with_zone(Zone::new(
             "goal",
@@ -425,8 +426,7 @@ fn test_handle_event_clears_decision_so_setup_position_is_requested() {
     let mut game = Game::with_stage(config, GameStage::Play, deterministic_rng());
     let mut manager = FootballGameManager::new();
 
-    game.state.player_states[0].current_decision = Some(ynwa_core::game::Decision::Stop);
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
 
     game.state.ball_state.position = Point3D::new(
         Length::new::<meter>(-1.0),
@@ -440,13 +440,14 @@ fn test_handle_event_clears_decision_so_setup_position_is_requested() {
         matches!(game.state.stage, GameStage::Setup(_)),
         "Expected Setup stage"
     );
-    assert!(
-        game.state.player_states[0].current_decision.is_none(),
-        "current_decision must be None after Play→Setup transition"
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Idle,
+        "decision must be Idle after Play→Setup transition"
     );
     assert!(
-        game.state.player_states[0].needs_decision,
-        "needs_decision must be true after Play→Setup transition"
+        !game.state.player_states[0].is_ready,
+        "player must not be ready after Play→Setup transition"
     );
 }
 
@@ -942,7 +943,7 @@ fn test_assign_setup_decisions_sends_non_taker_to_region() {
 
     assert!(
         matches!(
-            game.state.player_states[0].current_decision,
+            game.state.player_states[0].current_decision(),
             Some(Decision::Run(_))
         ),
         "non-taker should get a Run decision"
@@ -999,12 +1000,12 @@ fn test_assign_setup_decisions_sends_taker_to_restart_position() {
     let mut manager = FootballGameManager::new();
     manager.update(&mut game, 0.0);
 
-    match &game.state.player_states[0].current_decision {
+    match game.state.player_states[0].current_decision() {
         Some(Decision::Run(DecisionTarget::Point(p))) => {
             assert!((p.x.get::<meter>() - 34.0).abs() < 0.01);
             assert!((p.z.get::<meter>() - 5.5).abs() < 0.01);
         }
-        other => panic!("expected Run(Point(restart_pos)), got {:?}", other),
+        other => panic!("expected Run(Point(restart_pos)), got {other:?}"),
     }
 }
 
@@ -1048,7 +1049,12 @@ fn test_assign_setup_decisions_sets_error_for_missing_region() {
     let mut manager = FootballGameManager::new();
     manager.update(&mut game, 0.0);
 
-    assert!(game.state.player_states[0].current_decision.is_none());
+    assert!(game.state.player_states[0].current_decision().is_none());
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Idle,
+        "error must leave the player Idle"
+    );
     assert!(
         game.state.player_states[0].last_error.is_some(),
         "last_error must be set for missing region"
@@ -1056,53 +1062,151 @@ fn test_assign_setup_decisions_sets_error_for_missing_region() {
 }
 
 #[test]
-fn test_assign_setup_skips_players_without_needs_decision() {
-    use crate::field_builder::create_football_field;
-    let field = create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let region = grid_dims
-        .create_region(GridCell::new(5, 5).unwrap(), GridCell::new(6, 6).unwrap())
-        .unwrap();
-
-    let regions = HashMap::from([
-        (REGION_START_POSITION.to_string(), region.clone()),
-        ("goal kick opp".to_string(), region),
-    ]);
-
-    let config = GameConfig {
-        field,
-        players: vec![PlayerDef::new(
-            Team::A,
-            1,
-            "A".to_string(),
-            "function make_decision() return {} end".to_string(),
-            regions,
-        )],
-        ball: BallDef::default(),
-        referees: vec![],
-        team_a_id: "team_a".to_string(),
-        team_b_id: "team_b".to_string(),
-        team_a_display_name: "Team A".to_string(),
-        team_b_display_name: "Team B".to_string(),
-        scripting: ynwa_core::game::ScriptingConfig::empty(),
-    };
-
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("goal kick".to_string()),
-        deterministic_rng(),
-    );
-    game.state.restart_team = Some(Team::B);
-    game.state.player_states[0].needs_decision = false;
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].is_ready = true;
+fn test_assign_setup_skips_players_that_are_not_idle() {
+    let mut game = create_test_game_setup();
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
 
     let mut manager = FootballGameManager::new();
     manager.update(&mut game, 0.0);
 
-    // Decision must remain Stop (not overwritten)
-    assert!(matches!(
-        game.state.player_states[0].current_decision,
-        Some(Decision::Stop)
-    ));
+    // Player 0 was not Idle, so assign_setup_decisions must not overwrite it. The setup
+    // reason cannot be resolved for player 1, so it stays Idle and the game does not
+    // transition to Play.
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Stop)
+    );
+    assert_eq!(game.state.player_states[1].decision, DecisionState::Idle);
+}
+
+#[test]
+fn handle_event_resets_players_so_same_tick_systems_do_not_preempt_setup() {
+    let events = [
+        FootballEvent::Goal(Team::A),
+        FootballEvent::Touchline(Point3D::from_meters(-1.0, 0.0, 30.0), Team::A),
+        FootballEvent::GoalLine(Point3D::from_meters(50.0, 0.0, -1.0), Team::A),
+    ];
+
+    for event in events {
+        let mut game = create_test_game_setup();
+        game.state.stage = GameStage::Play;
+        for player_state in &mut game.state.player_states {
+            player_state.decision = DecisionState::Active(Decision::Run(DecisionTarget::Point(
+                Point3D::from_meters(10.0, 0.0, 10.0),
+            )));
+            player_state.is_ready = true;
+        }
+
+        FootballGameManager::new().handle_event(&mut game, event.clone(), 0.0);
+        PlayerReactionSystem::new().update(&mut game, 0.0);
+        DecisionSystem::new().update(&mut game, 0.0);
+
+        for (index, player_state) in game.state.player_states.iter().enumerate() {
+            assert_eq!(
+                player_state.decision,
+                DecisionState::Idle,
+                "{event:?} player {index} must be Idle so Setup assignment is not preempted"
+            );
+            assert!(player_state.last_error.is_none(), "player {index}");
+        }
+    }
+}
+
+#[test]
+fn test_assign_setup_skips_pending_and_requested_players() {
+    let cell = GridCell::new(5, 5).unwrap();
+    let states = [
+        DecisionState::Requested,
+        DecisionState::Pending(Decision::Run(DecisionTarget::GridCell(cell))),
+    ];
+
+    for initial in states {
+        let mut game = create_test_game_setup();
+        game.state.player_states[0].decision = initial.clone();
+
+        let mut manager = FootballGameManager::new();
+        manager.update(&mut game, 0.0);
+
+        assert_eq!(
+            game.state.player_states[0].decision, initial,
+            "assign_setup_decisions must not overwrite {initial:?}"
+        );
+    }
+}
+
+#[test]
+fn handle_event_resets_every_decision_state_to_idle() {
+    let cell = GridCell::new(5, 5).unwrap();
+    let states = vec![
+        DecisionState::Idle,
+        DecisionState::Requested,
+        DecisionState::Pending(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Active(Decision::Run(DecisionTarget::GridCell(cell))),
+    ];
+    let events = vec![
+        FootballEvent::Goal(Team::A),
+        FootballEvent::Touchline(Point3D::from_meters(-1.0, 0.0, 30.0), Team::A),
+        FootballEvent::GoalLine(Point3D::from_meters(50.0, 0.0, -1.0), Team::A),
+    ];
+
+    for event in events {
+        for initial in &states {
+            let mut game = create_test_game_setup();
+            game.state.stage = GameStage::Play;
+            for player_state in &mut game.state.player_states {
+                player_state.decision = initial.clone();
+            }
+
+            FootballGameManager::new().handle_event(&mut game, event.clone(), 0.0);
+
+            for (index, player_state) in game.state.player_states.iter().enumerate() {
+                assert_eq!(
+                    player_state.decision,
+                    DecisionState::Idle,
+                    "{event:?} must reset player {index} from {initial:?} to Idle"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn setup_error_survives_reaction_and_decision_systems() {
+    let cases = [
+        GameStage::Setup("bogus".to_string()),
+        GameStage::Setup("goal kick".to_string()),
+    ];
+
+    for stage in cases {
+        let mut game = create_test_game_setup();
+        game.state.stage = stage;
+        // Team B takes the goal kick, so Team A needs its "goal kick opp" region,
+        // which this game does not define.
+        game.state.restart_team = Some(Team::B);
+
+        let mut manager = FootballGameManager::new();
+        manager.update(&mut game, 0.0);
+
+        let errors: Vec<_> = game
+            .state
+            .player_states
+            .iter()
+            .map(|player_state| player_state.last_error.clone())
+            .collect();
+        assert!(
+            errors.iter().all(Option::is_some),
+            "manager must set last_error for invalid setup"
+        );
+
+        PlayerReactionSystem::new().update(&mut game, 0.0);
+        DecisionSystem::new().update(&mut game, 0.0);
+
+        for (index, player_state) in game.state.player_states.iter().enumerate() {
+            assert_eq!(player_state.decision, DecisionState::Idle, "player {index}");
+            assert_eq!(
+                player_state.last_error, errors[index],
+                "player {index} last_error must be preserved"
+            );
+        }
+    }
 }

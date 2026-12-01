@@ -1,6 +1,8 @@
 use super::*;
 use crate::field::Field;
-use crate::game::{BallDef, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION};
+use crate::game::{
+    BallDef, DecisionState, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION,
+};
 use crate::journal::JournalEvent;
 use crate::region::GridCell;
 use crate::team::Team;
@@ -48,31 +50,37 @@ fn create_test_game_with_rng(sequence: Vec<f32>) -> Game {
 }
 
 #[test]
-fn test_decision_system_clears_needs_decision() {
+fn test_idle_player_does_not_invoke_script() {
     let mut game = create_test_game();
-    let mut system = DecisionSystem::new();
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Idle;
     game.state.player_states[0].last_decision_time = 0.0;
 
     system.update(&mut game, 1.0);
 
-    assert!(!game.state.player_states[0].needs_decision);
-    assert_eq!(game.state.player_states[0].last_decision_time, 1.0);
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
+    assert_eq!(game.state.player_states[0].last_decision_time, 0.0);
+    assert!(
+        game.state.player_states[0].last_error.is_none(),
+        "script must not be called for Idle"
+    );
 }
 
 #[test]
-fn test_decision_system_creates_decision() {
+fn test_requested_player_gets_pending_decision() {
     let mut game = create_test_game();
     let mut system = DecisionSystem::new();
 
-    game.state.player_states[0].needs_decision = true;
-    game.state.player_states[0].current_decision = None;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
-    assert!(game.state.player_states[0].current_decision.is_some());
-    assert!(!game.state.player_states[0].decision_processed);
+    assert!(matches!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(_)
+    ));
+    assert_eq!(game.state.player_states[0].last_decision_time, 1.0);
 }
 
 #[test]
@@ -80,38 +88,40 @@ fn test_decision_system_creates_run_decision() {
     let mut game = create_test_game();
     let mut system = DecisionSystem::new();
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
-    match &game.state.player_states[0].current_decision {
+    match game.state.player_states[0].current_decision() {
         Some(Decision::Run(DecisionTarget::GridCell(cell))) => {
             let grid_dims = game.config().field.grid_dimensions();
             assert!(cell.col >= 1 && cell.col <= grid_dims.columns);
             assert!(cell.row >= 1 && cell.row <= grid_dims.rows);
         }
-        _ => panic!("Expected Run decision with GridCell target"),
+        other => panic!("Expected Run decision with GridCell target, got {other:?}"),
     }
 }
 
 #[test]
-fn test_decision_system_preserves_previous_decision() {
+fn test_decision_system_preserves_active_decision() {
     let mut game = create_test_game();
-    let mut system = DecisionSystem::new();
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
-    system.update(&mut game, 1.0);
-
-    let first_decision = game.state.player_states[0].current_decision.clone();
-    assert!(first_decision.is_some());
-
-    game.state.player_states[0].decision_processed = true;
-    game.state.player_states[0].needs_decision = false;
+    let decision = Decision::Run(DecisionTarget::Point(
+        crate::field::zones::Point3D::from_meters(90.0, 0.0, 50.0),
+    ));
+    game.state.player_states[0].decision = DecisionState::Active(decision.clone());
 
     system.update(&mut game, 2.0);
 
-    assert!(game.state.player_states[0].current_decision.is_some());
-    assert!(game.state.player_states[0].decision_processed);
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(decision)
+    );
+    assert!(
+        game.state.player_states[0].last_error.is_none(),
+        "Active decision must not invoke the script"
+    );
 }
 
 #[test]
@@ -154,10 +164,7 @@ fn test_placeholder_decision_maker_maps_raw_value_to_cell() {
                 "wrong cell for raw values {:?}",
                 sequence
             ),
-            other => panic!(
-                "Expected Run decision with GridCell target, got {:?}",
-                other
-            ),
+            other => panic!("Expected Run decision with GridCell target, got {other:?}"),
         }
     }
 }
@@ -180,15 +187,13 @@ fn test_decision_system_handles_error_with_default_handler() {
     let mut game = create_test_game();
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
-    // Default handler returns None - no decision
-    assert!(game.state.player_states[0].current_decision.is_none());
-    // needs_decision should be cleared (rate-limited, no immediate retry)
-    assert!(!game.state.player_states[0].needs_decision);
-    // timestamp should be updated
+    // Default handler returns None - no decision, back to Idle (rate-limited, no immediate retry)
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
+    assert!(game.state.player_states[0].current_decision().is_none());
     assert_eq!(game.state.player_states[0].last_decision_time, 1.0);
 }
 
@@ -205,20 +210,21 @@ fn test_decision_system_with_custom_error_handler() {
             )))
         });
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
-    // Should use custom error handler
-    match &game.state.player_states[0].current_decision {
+    match game.state.player_states[0].current_decision() {
         Some(Decision::Run(DecisionTarget::GridCell(cell))) => {
             assert_eq!(cell.col, 13);
             assert_eq!(cell.row, 22);
         }
-        other => panic!("Expected custom Run decision, got {:?}", other),
+        other => panic!("Expected custom Run decision, got {other:?}"),
     }
-    // needs_decision should be cleared since handler provided a decision
-    assert!(!game.state.player_states[0].needs_decision);
+    assert!(matches!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(_)
+    ));
 }
 
 #[test]
@@ -226,15 +232,15 @@ fn test_decision_system_updates_timestamp_on_error() {
     let mut game = create_test_game();
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
     game.state.player_states[0].last_decision_time = 5.0;
 
     system.update(&mut game, 10.0);
 
     // timestamp SHOULD be updated even when handler returns None (rate-limited approach)
     assert_eq!(game.state.player_states[0].last_decision_time, 10.0);
-    assert!(!game.state.player_states[0].needs_decision); // Cleared
-    assert!(game.state.player_states[0].current_decision.is_none());
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
+    assert!(game.state.player_states[0].current_decision().is_none());
 }
 
 #[test]
@@ -242,52 +248,40 @@ fn test_decision_system_rate_limits_errors() {
     use std::sync::{Arc, Mutex};
 
     struct FlakeyDecisionMaker {
-        attempts: Arc<Mutex<i32>>,
+        attempts: Arc<Mutex<usize>>,
     }
 
     impl DecisionMaker for FlakeyDecisionMaker {
         fn make_decision(
             &mut self,
             _game: &Game,
-            _idx: usize,
+            _player_index: usize,
         ) -> Result<(Decision, Option<String>), DecisionError> {
-            let mut count = self.attempts.lock().unwrap();
-            *count += 1;
-
-            if *count == 1 {
-                Err(DecisionError::ScriptError(
-                    "First attempt fails".to_string(),
-                ))
-            } else {
-                Ok((
-                    Decision::Run(DecisionTarget::GridCell(GridCell::new(13, 22).unwrap())),
-                    None,
-                ))
-            }
+            *self.attempts.lock().unwrap() += 1;
+            Err(DecisionError::ScriptError("flakey".to_string()))
         }
     }
 
     let attempts = Arc::new(Mutex::new(0));
     let mut game = create_test_game();
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(FlakeyDecisionMaker {
-        attempts: attempts.clone(),
+        attempts: Arc::clone(&attempts),
     }));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     // First update: error, should be rate-limited (no immediate retry)
     system.update(&mut game, 1.0);
-    assert!(!game.state.player_states[0].needs_decision); // Cleared
-    assert!(game.state.player_states[0].current_decision.is_none());
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
+    assert!(game.state.player_states[0].current_decision().is_none());
     assert_eq!(*attempts.lock().unwrap(), 1);
 
-    // Second update: nothing happens (needs_decision=false)
+    // Second update: nothing happens (state is Idle)
     system.update(&mut game, 2.0);
-    assert!(!game.state.player_states[0].needs_decision);
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
     assert_eq!(*attempts.lock().unwrap(), 1); // No second call!
 
-    // Player must be marked as needs_decision by PlayerReactionSystem
-    // to try again based on reaction_rate
+    // Player must be marked as Requested by PlayerReactionSystem to try again.
 }
 
 #[test]
@@ -298,24 +292,22 @@ fn test_decision_error_timeout_variant() {
         fn make_decision(
             &mut self,
             _game: &Game,
-            _idx: usize,
+            _player_index: usize,
         ) -> Result<(Decision, Option<String>), DecisionError> {
-            Err(DecisionError::Timeout(
-                "Execution took too long".to_string(),
-            ))
+            Err(DecisionError::Timeout("timed out".to_string()))
         }
     }
 
     let mut game = create_test_game();
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(TimeoutDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
     // Should handle Timeout error with rate-limiting
-    assert!(game.state.player_states[0].current_decision.is_none());
-    assert!(!game.state.player_states[0].needs_decision); // Cleared, rate-limited
+    assert!(game.state.player_states[0].current_decision().is_none());
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
     assert_eq!(game.state.player_states[0].last_decision_time, 1.0);
 }
 
@@ -327,54 +319,48 @@ fn test_decision_error_runtime_variant() {
         fn make_decision(
             &mut self,
             _game: &Game,
-            _idx: usize,
+            _player_index: usize,
         ) -> Result<(Decision, Option<String>), DecisionError> {
-            Err(DecisionError::RuntimeError("Internal error".to_string()))
+            Err(DecisionError::RuntimeError("boom".to_string()))
         }
     }
 
     let mut game = create_test_game();
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(RuntimeErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
     // Should handle RuntimeError with rate-limiting
-    assert!(game.state.player_states[0].current_decision.is_none());
-    assert!(!game.state.player_states[0].needs_decision); // Cleared, rate-limited
+    assert!(game.state.player_states[0].current_decision().is_none());
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
     assert_eq!(game.state.player_states[0].last_decision_time, 1.0);
 }
 
 #[test]
 fn test_error_handler_receives_correct_player_index() {
-    // Test that error handler is called with correct player_index
-    // We can't capture in fn pointer, so we test indirectly through decisions
-
-    let mut game = create_test_game();
-
-    // Handler that returns different decisions based on player_index
     fn indexed_handler(_error: &DecisionError, idx: usize) -> Option<Decision> {
-        // Return decision with row = player_index + 1 for verification
         Some(Decision::Run(DecisionTarget::GridCell(
-            GridCell::new(13, (idx as u32) + 1).unwrap(),
+            GridCell::new(1, idx as u32 + 1).unwrap(),
         )))
     }
 
+    let mut game = create_test_game();
     let mut system = DecisionSystem::new()
         .with_decision_maker(Box::new(ErrorDecisionMaker))
         .with_error_handler(indexed_handler);
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
     // Check that handler was called with player_index=0
-    match &game.state.player_states[0].current_decision {
+    match game.state.player_states[0].current_decision() {
         Some(Decision::Run(DecisionTarget::GridCell(cell))) => {
             assert_eq!(cell.row, 1); // idx=0 → row=1
         }
-        other => panic!("Expected Run decision, got {:?}", other),
+        other => panic!("Expected indexed Run decision, got {other:?}"),
     }
 }
 
@@ -387,14 +373,14 @@ fn test_custom_handler_returning_none_explicitly() {
         .with_decision_maker(Box::new(ErrorDecisionMaker))
         .with_error_handler(|_error, _idx| None);
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
     game.state.player_states[0].last_decision_time = 3.0;
 
     system.update(&mut game, 5.0);
 
     // Should behave like default handler with rate-limiting
-    assert!(game.state.player_states[0].current_decision.is_none());
-    assert!(!game.state.player_states[0].needs_decision); // Cleared
+    assert!(game.state.player_states[0].current_decision().is_none());
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
     assert_eq!(game.state.player_states[0].last_decision_time, 5.0); // Updated
 }
 
@@ -403,7 +389,7 @@ fn test_error_message_saved_to_player_state() {
     let mut game = create_test_game();
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 1.0);
 
@@ -420,20 +406,20 @@ fn test_error_cleared_on_successful_decision() {
     // First: cause an error
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
     system.update(&mut game, 1.0);
 
     assert!(game.state.player_states[0].last_error.is_some());
 
     // Now: switch to working decision maker
     let mut system = DecisionSystem::new();
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
 
     system.update(&mut game, 2.0);
 
     // Error should be cleared
     assert!(game.state.player_states[0].last_error.is_none());
-    assert!(game.state.player_states[0].current_decision.is_some());
+    assert!(game.state.player_states[0].current_decision().is_some());
 }
 
 // ── Setup stage: arrival check ───────────────────────────────────────────────
@@ -482,18 +468,21 @@ fn test_setup_arrival_check_stops_player_when_close_to_target() {
 
     // Give the player a Run decision pointing to (target_x, target_z)
     let target = crate::field::zones::Point3D::from_meters(target_x, 0.0, target_z);
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::Point(target)));
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision =
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(target)));
+    game.state.player_states[0].decision_reason = Some("set piece".to_string());
 
     system.update(&mut game, 1.0);
 
-    assert!(
-        matches!(
-            game.state.player_states[0].current_decision,
-            Some(Decision::Stop)
-        ),
-        "Expected Stop when player is within arrival threshold"
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(Decision::Stop),
+        "Expected Pending(Stop) when player is within arrival threshold"
+    );
+    assert_eq!(
+        game.state.player_states[0].decision_reason.as_deref(),
+        Some("set piece"),
+        "arrival must preserve the decision reason"
     );
 }
 
@@ -506,36 +495,29 @@ fn test_setup_arrival_check_does_not_stop_player_when_far() {
     let mut system = DecisionSystem::new();
 
     let target = crate::field::zones::Point3D::from_meters(target_x, 0.0, target_z);
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::Point(target)));
-    game.state.player_states[0].needs_decision = false;
+    let decision = Decision::Run(DecisionTarget::Point(target));
+    game.state.player_states[0].decision = DecisionState::Active(decision.clone());
 
     system.update(&mut game, 1.0);
 
-    assert!(
-        matches!(
-            game.state.player_states[0].current_decision,
-            Some(Decision::Run(_))
-        ),
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(decision),
         "Expected Run to be preserved when player is far from target"
     );
 }
 
 #[test]
-fn test_setup_arrival_check_skipped_when_no_decision() {
-    // Player has no current decision → arrival check must not panic or assign Stop
+fn test_setup_arrival_check_skipped_when_idle() {
+    // Player is Idle → arrival check must not panic or assign Stop
     let mut game = make_setup_game_with_player_at(50.0, 30.0);
     let mut system = DecisionSystem::new();
 
-    game.state.player_states[0].current_decision = None;
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision = DecisionState::Idle;
 
     system.update(&mut game, 1.0);
 
-    assert!(
-        game.state.player_states[0].current_decision.is_none(),
-        "No decision should be created by arrival check alone"
-    );
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
 }
 
 #[test]
@@ -544,15 +526,14 @@ fn test_setup_arrival_check_skipped_when_decision_is_stop() {
     let mut game = make_setup_game_with_player_at(30.0, 20.0);
     let mut system = DecisionSystem::new();
 
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
 
     system.update(&mut game, 1.0);
 
-    assert!(matches!(
-        game.state.player_states[0].current_decision,
-        Some(Decision::Stop)
-    ));
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Stop)
+    );
 }
 
 #[test]
@@ -588,88 +569,59 @@ fn test_play_stage_arrival_check_fires_and_stops_player() {
     // Put player right on top of the target
     game.state.player_states[0].position =
         crate::field::zones::Point3D::from_meters(30.0, 0.0, 20.0);
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::Point(target)));
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision =
+        DecisionState::Active(Decision::Run(DecisionTarget::Point(target)));
 
     let mut system = DecisionSystem::new();
     system.update(&mut game, 1.0);
 
-    // Arrival check must have replaced Run with Stop
-    assert!(
-        matches!(
-            game.state.player_states[0].current_decision,
-            Some(Decision::Stop)
-        ),
+    // Arrival check must have replaced Run with Pending(Stop)
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(Decision::Stop),
         "Arrival check must fire in Play stage and replace Run with Stop"
-    );
-
-    // needs_decision must NOT be suppressed in Play — the reaction timer continues
-    // so the script will get called at the next reaction interval.
-    // (needs_decision was false before, arrival check must not set it to true either)
-    assert!(
-        !game.state.player_states[0].needs_decision,
-        "Arrival check in Play stage must not touch needs_decision"
     );
 }
 
 #[test]
 fn test_setup_arrival_check_does_not_call_script() {
-    // When arrival check fires, the script must not be called (needs_decision was false)
+    // When arrival check fires, the script must not be called.
     // We verify this by using an ErrorDecisionMaker: if the script were called it would
-    // wipe current_decision; since it must not be called, Stop must remain.
+    // wipe the decision; since it must not be called, Stop must remain and no error recorded.
     let target_x = 30.0_f32;
     let target_z = 20.0_f32;
     let mut game = make_setup_game_with_player_at(target_x + 0.1, target_z);
 
     let target = crate::field::zones::Point3D::from_meters(target_x, 0.0, target_z);
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::Point(target)));
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision =
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(target)));
 
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
 
     system.update(&mut game, 1.0);
 
     // Arrival check fired → Stop; ErrorDecisionMaker was NOT called
-    assert!(
-        matches!(
-            game.state.player_states[0].current_decision,
-            Some(Decision::Stop)
-        ),
-        "Arrival check must override to Stop without calling the script"
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Pending(Decision::Stop),
     );
     // No error must have been recorded
     assert!(game.state.player_states[0].last_error.is_none());
 }
 
 #[test]
-fn test_setup_stop_blocks_script_even_when_needs_decision_true() {
-    // A player with Stop in Setup must never be re-polled, even if some other system
-    // (e.g. BallPossessionSystem in a future edge case) wrote needs_decision = true.
-    // DecisionSystem is the final guard.
+fn test_setup_idle_players_never_invoke_script() {
+    // In Setup the manager assigns decisions; an Idle player must never be polled.
     let mut game = make_setup_game_with_player_at(30.0, 20.0);
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].needs_decision = true; // externally forced
+    game.state.player_states[0].decision = DecisionState::Idle;
 
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
     system.update(&mut game, 1.0);
 
-    // Script must not have been called — decision stays Stop, no error recorded
-    assert!(
-        matches!(
-            game.state.player_states[0].current_decision,
-            Some(Decision::Stop)
-        ),
-        "Stop must be preserved"
-    );
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
     assert!(
         game.state.player_states[0].last_error.is_none(),
         "script must not have been called"
-    );
-    assert!(
-        !game.state.player_states[0].needs_decision,
-        "needs_decision must be cleared"
     );
 }
 
@@ -678,7 +630,7 @@ fn test_decision_system_records_assigned_decision() {
     let mut game = create_test_game();
     let collection = attach_journal(&mut game);
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
     let mut system = DecisionSystem::new();
     system.update(&mut game, 1.0);
 
@@ -697,12 +649,12 @@ fn test_decision_system_records_assigned_decision() {
             assert_eq!(*team, Team::A);
             assert_eq!(*number, 1);
             assert_eq!(
-                Some(decision.clone()),
-                game.state.player_states[0].current_decision
+                Some(decision),
+                game.state.player_states[0].current_decision()
             );
             assert_eq!(*reason, None);
         }
-        other => panic!("expected DecisionAssigned, got {:?}", other),
+        other => panic!("expected DecisionAssigned, got {other:?}"),
     }
 }
 
@@ -712,9 +664,8 @@ fn test_decision_system_records_arrival_stop() {
     let mut game = make_setup_game_with_player_at(30.0, 20.0);
     let collection = attach_journal(&mut game);
 
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::Point(target)));
-    game.state.player_states[0].needs_decision = false;
+    game.state.player_states[0].decision =
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(target)));
 
     let mut system = DecisionSystem::new();
     system.update(&mut game, 1.0);
@@ -741,7 +692,7 @@ fn test_decision_system_records_error_handler_fallback() {
         .with_decision_maker(Box::new(ErrorDecisionMaker))
         .with_error_handler(|_error, _idx| Some(Decision::Stop));
 
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
     system.update(&mut game, 1.0);
 
     let entries = collection.borrow().to_vec();
@@ -764,8 +715,44 @@ fn test_decision_system_records_nothing_when_error_has_no_fallback() {
     let collection = attach_journal(&mut game);
 
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
-    game.state.player_states[0].needs_decision = true;
+    game.state.player_states[0].decision = DecisionState::Requested;
     system.update(&mut game, 1.0);
 
     assert!(collection.borrow().is_empty());
+}
+
+#[test]
+fn test_non_arrived_assigned_decisions_are_untouched() {
+    let target = crate::field::zones::Point3D::from_meters(30.0, 0.0, 20.0);
+    let decisions = [
+        Decision::Run(DecisionTarget::Point(target)),
+        Decision::Stop,
+        Decision::Kick {
+            target,
+            speed: 17.0,
+        },
+    ];
+
+    for decision in decisions {
+        for initial in [
+            DecisionState::Pending(decision.clone()),
+            DecisionState::Active(decision.clone()),
+        ] {
+            let mut game = make_setup_game_with_player_at(35.0, 20.0);
+            game.state.player_states[0].decision = initial.clone();
+
+            let mut system =
+                DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
+            system.update(&mut game, 1.0);
+
+            assert_eq!(
+                game.state.player_states[0].decision, initial,
+                "{initial:?} must be untouched when the target is not reached"
+            );
+            assert!(
+                game.state.player_states[0].last_error.is_none(),
+                "script must not be called for {initial:?}"
+            );
+        }
+    }
 }

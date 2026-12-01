@@ -31,7 +31,7 @@ fn run_spy(
         state.last_error
     );
     (
-        state.current_decision.clone(),
+        state.current_decision().cloned(),
         state.decision_reason.clone(),
     )
 }

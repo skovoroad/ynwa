@@ -7,7 +7,7 @@ use crate::test_utils::{
     attach_journal, build_recording_world, deterministic_rng, single_player_config, STEPS, TIMESTEP,
 };
 use ynwa_core::field::zones::Point3D;
-use ynwa_core::game::{Decision, Game, GameStage};
+use ynwa_core::game::{Decision, DecisionState, Game, GameStage};
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::record::{Record, RecordHeader};
 use ynwa_core::system::System;
@@ -232,7 +232,7 @@ fn setup_decision_and_play_transition_are_recorded() {
         }
     ));
 
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
     manager.update(&mut game, 0.2);
 
     let entries = collection.borrow().to_vec();

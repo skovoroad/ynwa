@@ -5,7 +5,7 @@ use crate::dto::{
     StageNameDto, StopCriterionDto,
 };
 use crate::loader::{load_scenario, LoadedScenario};
-use ynwa_core::game::GameStage;
+use ynwa_core::game::{DecisionState, GameStage};
 use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::team::Team;
 use ynwa_core::{Point3D, Velocity3D};
@@ -263,6 +263,9 @@ fn player_error_fails_the_run() {
     let LoadedScenario { mut world, .. } =
         load_scenario(&fixture("valid")).expect("fixture must load");
     world.game_mut().state.stage = GameStage::Setup("bogus".to_string());
+    for player_state in &mut world.game_mut().state.player_states {
+        player_state.decision = DecisionState::Idle;
+    }
     let plan = RunPlanDto {
         timestep: 0.1,
         stop: vec![StopCriterionDto::Steps { steps: 1 }],

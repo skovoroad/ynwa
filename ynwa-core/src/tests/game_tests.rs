@@ -259,3 +259,50 @@ fn test_player_initial_position_in_setup_stage() {
         );
     }
 }
+
+#[test]
+fn setup_stage_initializes_players_as_idle() {
+    let game = Game::with_stage(
+        create_test_config(),
+        GameStage::Setup("start".to_string()),
+        deterministic_rng(),
+    );
+
+    for player_state in &game.state().player_states {
+        assert_eq!(player_state.decision, DecisionState::Idle);
+        assert!(player_state.current_decision().is_none());
+    }
+}
+
+#[test]
+fn play_stage_initializes_players_as_requested() {
+    let game = Game::with_stage(create_test_config(), GameStage::Play, deterministic_rng());
+
+    for player_state in &game.state().player_states {
+        assert_eq!(player_state.decision, DecisionState::Requested);
+        assert!(player_state.current_decision().is_none());
+    }
+}
+
+#[test]
+fn current_decision_is_only_present_for_pending_and_active() {
+    let decision = Decision::Stop;
+    let cases = [
+        (DecisionState::Idle, None),
+        (DecisionState::Requested, None),
+        (DecisionState::Pending(decision.clone()), Some(&decision)),
+        (DecisionState::Active(decision.clone()), Some(&decision)),
+    ];
+
+    for (state, expected) in cases {
+        let player_state = PlayerState {
+            decision: state.clone(),
+            ..PlayerState::default()
+        };
+        assert_eq!(
+            player_state.current_decision(),
+            expected,
+            "wrong decision for {state:?}"
+        );
+    }
+}

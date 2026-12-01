@@ -1,4 +1,4 @@
-use crate::game::Game;
+use crate::game::{DecisionState, Game, GameStage};
 use crate::system::System;
 
 /// Player reaction system - determines when players need to make decisions
@@ -20,23 +20,25 @@ impl PlayerReactionSystem {
 
 impl System for PlayerReactionSystem {
     fn update(&mut self, game: &mut Game, timestamp: f32) {
+        // The Sport Game Manager owns all `Setup` decision transitions.
+        if matches!(game.state().stage, GameStage::Setup(_)) {
+            return;
+        }
+
         let player_count = game.config().players.len();
-        let is_setup = matches!(game.state().stage, crate::game::GameStage::Setup(_));
 
         for i in 0..player_count {
-            if is_setup {
-                // In Setup: request a decision only when the player has none yet.
-                // Suppresses needs_decision for players already moving or arrived
-                // (DecisionSystem is the final guard for the arrived-Stop case).
-                game.state.player_states[i].needs_decision =
-                    game.state.player_states[i].current_decision.is_none();
-            } else {
-                let reaction_rate = game.config().players[i].reaction_rate;
-                let interval = Self::reaction_interval(reaction_rate);
-                let player_state = &mut game.state.player_states[i];
-                if timestamp - player_state.last_decision_time >= interval {
-                    player_state.needs_decision = true;
-                }
+            let reaction_rate = game.config().players[i].reaction_rate;
+            let interval = Self::reaction_interval(reaction_rate);
+            let player_state = &mut game.state.player_states[i];
+            // A `Requested` or `Pending` state already owns the next script invocation,
+            // so it must not be clobbered by the reaction timer.
+            if matches!(
+                player_state.decision,
+                DecisionState::Idle | DecisionState::Active(_)
+            ) && timestamp - player_state.last_decision_time >= interval
+            {
+                player_state.decision = DecisionState::Requested;
             }
         }
     }

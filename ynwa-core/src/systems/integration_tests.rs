@@ -3,7 +3,8 @@ mod tests {
     use crate::field::zones::Velocity3D;
     use crate::field::Field;
     use crate::game::{
-        BallDef, Decision, DecisionTarget, Game, GameConfig, PlayerDef, REGION_START_POSITION,
+        BallDef, Decision, DecisionState, DecisionTarget, Game, GameConfig, PlayerDef,
+        REGION_START_POSITION,
     };
     use crate::physics_util::distance;
     use crate::region::GridCell;
@@ -176,17 +177,23 @@ mod tests {
         world.step(0.1);
 
         // Checks after first tick:
-        // - Both players received decisions
-        assert!(world.game().state.player_states[0].decision_processed);
-        assert!(world.game().state.player_states[1].decision_processed);
+        // - Both players received decisions and the actions were applied
+        assert!(matches!(
+            world.game().state.player_states[0].decision,
+            DecisionState::Active(_)
+        ));
+        assert!(matches!(
+            world.game().state.player_states[1].decision,
+            DecisionState::Active(_)
+        ));
 
         // - Different decision types: GridCell vs Region
         assert!(matches!(
-            world.game().state.player_states[0].current_decision,
+            world.game().state.player_states[0].current_decision(),
             Some(Decision::Run(DecisionTarget::GridCell(_)))
         ));
         assert!(matches!(
-            world.game().state.player_states[1].current_decision,
+            world.game().state.player_states[1].current_decision(),
             Some(Decision::Run(DecisionTarget::Region(_)))
         ));
 
@@ -267,7 +274,7 @@ mod tests {
             Velocity3D::zero()
         );
         assert!(matches!(
-            world.game().state.player_states[0].current_decision,
+            world.game().state.player_states[0].current_decision(),
             Some(Decision::Stop)
         ));
 
@@ -312,11 +319,11 @@ mod tests {
 
         // Both have Stop decision
         assert!(matches!(
-            world.game().state.player_states[0].current_decision,
+            world.game().state.player_states[0].current_decision(),
             Some(Decision::Stop)
         ));
         assert!(matches!(
-            world.game().state.player_states[1].current_decision,
+            world.game().state.player_states[1].current_decision(),
             Some(Decision::Stop)
         ));
 
@@ -377,7 +384,7 @@ mod tests {
                     -- Check context is available
                     local my_team = context.me.team
                     local my_number = context.me.number
-                    
+
                     -- Always run to A1
                     return {
                         action = "run",
@@ -495,6 +502,6 @@ mod tests {
         assert!(error_msg.contains("Intentional error"));
 
         // Player should not have a decision (error returned None)
-        assert!(player_state.current_decision.is_none());
+        assert!(player_state.current_decision().is_none());
     }
 }

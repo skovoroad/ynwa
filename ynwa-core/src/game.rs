@@ -47,6 +47,22 @@ pub enum Decision {
     Kick { target: Point3D, speed: f32 }, // Reference kick speed in m/s
 }
 
+/// Decision lifecycle of a single player. Encodes the three former flag fields
+/// (`current_decision`, `decision_processed`, `needs_decision`) as one value so that
+/// invalid combinations are unrepresentable.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub enum DecisionState {
+    /// No decision and no script call requested.
+    #[default]
+    Idle,
+    /// Waiting for `DecisionSystem` to invoke `DecisionMaker`.
+    Requested,
+    /// Decision assigned (by the manager or `DecisionSystem`), waiting for `ActionSystem` to apply it once.
+    Pending(Decision),
+    /// Decision applied by `ActionSystem` and currently executing.
+    Active(Decision),
+}
+
 /// Region key required in `PlayerDef::regions` when starting in `GameStage::Play`.
 /// Contract between core and game-specific layers (e.g. `ynwa-football`).
 pub const REGION_START_POSITION: &str = "start";
@@ -136,12 +152,20 @@ pub struct PlayerState {
     pub position: Point3D,
     pub velocity: Velocity3D,
     pub last_decision_time: f32,
-    pub needs_decision: bool,
-    pub current_decision: Option<Decision>,
+    pub decision: DecisionState,
     pub decision_reason: Option<String>, // Short explanation of why this decision was made
-    pub decision_processed: bool,
     pub last_error: Option<String>,
-    pub is_ready: bool, // True when player has reached their Setup target (current_decision is Stop)
+    pub is_ready: bool, // True when player has reached their Setup target (decision is Stop)
+}
+
+impl PlayerState {
+    /// The currently assigned or executing decision, if any.
+    pub fn current_decision(&self) -> Option<&Decision> {
+        match &self.decision {
+            DecisionState::Pending(decision) | DecisionState::Active(decision) => Some(decision),
+            DecisionState::Idle | DecisionState::Requested => None,
+        }
+    }
 }
 
 impl Default for PlayerState {
@@ -150,10 +174,8 @@ impl Default for PlayerState {
             position: Point3D::default(),
             velocity: Velocity3D::default(),
             last_decision_time: 0.0,
-            needs_decision: true,
-            current_decision: None,
+            decision: DecisionState::default(),
             decision_reason: None,
-            decision_processed: false,
             last_error: None,
             is_ready: false,
         }
@@ -300,14 +322,17 @@ impl Game {
                     }
                 };
 
+                let decision = match &stage {
+                    GameStage::Setup(_) => DecisionState::Idle,
+                    GameStage::Play => DecisionState::Requested,
+                };
+
                 PlayerState {
                     position,
                     velocity: Velocity3D::default(),
                     last_decision_time: 0.0,
-                    needs_decision: true,
-                    current_decision: None,
+                    decision,
                     decision_reason: None,
-                    decision_processed: false,
                     last_error: None,
                     is_ready: false,
                 }

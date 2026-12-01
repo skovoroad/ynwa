@@ -2,7 +2,8 @@ use super::*;
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, GameConfig, GameStage, PlayerDef, PlayerState, RefereeDef, REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, GameConfig, GameStage, PlayerDef,
+    PlayerState, RefereeDef, REGION_START_POSITION,
 };
 use crate::journal::JournalEvent;
 use crate::region::GridCell;
@@ -52,10 +53,8 @@ fn create_test_player(
         position,
         velocity: Velocity3D::default(),
         last_decision_time: 0.0,
-        needs_decision: false,
-        current_decision: None,
+        decision: DecisionState::Idle,
         decision_reason: None,
-        decision_processed: false,
         last_error: None,
         is_ready: false,
     };
@@ -568,10 +567,10 @@ fn test_possession_change_triggers_all_players_decision() {
         Point3D::from_meters(70.0, 30.0, 0.0), // Far from ball
     );
 
-    // Set needs_decision to false for all players initially
-    player1_state.needs_decision = false;
-    player2_state.needs_decision = false;
-    player3_state.needs_decision = false;
+    // Set all players idle initially
+    player1_state.decision = DecisionState::Idle;
+    player2_state.decision = DecisionState::Idle;
+    player3_state.decision = DecisionState::Idle;
 
     let config = GameConfig {
         field,
@@ -595,18 +594,21 @@ fn test_possession_change_triggers_all_players_decision() {
     // First update - possession changes from None to Some
     system.update(&mut game, 0.0);
 
-    // All players should have needs_decision set to true
-    assert!(
-        game.state.player_states[0].needs_decision,
-        "Player 0 should need decision"
+    // All players should be woken up on possession change
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Requested,
+        "Player 0 should request a decision"
     );
-    assert!(
-        game.state.player_states[1].needs_decision,
-        "Player 1 should need decision"
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Requested,
+        "Player 1 should request a decision"
     );
-    assert!(
-        game.state.player_states[2].needs_decision,
-        "Player 2 (far away) should need decision"
+    assert_eq!(
+        game.state.player_states[2].decision,
+        DecisionState::Requested,
+        "Player 2 (far away) should request a decision"
     );
 }
 
@@ -651,22 +653,24 @@ fn test_no_possession_change_no_decision_trigger() {
     system.update(&mut game, 0.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
 
-    // Reset needs_decision flags
-    game.state.player_states[0].needs_decision = false;
-    game.state.player_states[1].needs_decision = false;
+    // Reset decisions to idle
+    game.state.player_states[0].decision = DecisionState::Idle;
+    game.state.player_states[1].decision = DecisionState::Idle;
 
     // Second update after cooldown - same player still near ball, no change
     system.update(&mut game, 2.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
 
-    // needs_decision should NOT be set because possession didn't change
-    assert!(
-        !game.state.player_states[0].needs_decision,
-        "Player 0 should NOT need decision"
+    // Decisions should stay idle because possession didn't change
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Idle,
+        "Player 0 should stay idle"
     );
-    assert!(
-        !game.state.player_states[1].needs_decision,
-        "Player 1 should NOT need decision"
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Idle,
+        "Player 1 should stay idle"
     );
 }
 
@@ -713,22 +717,24 @@ fn test_possession_transfer_triggers_decision() {
     system.update(&mut game, 0.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
 
-    // Reset flags
-    game.state.player_states[0].needs_decision = false;
-    game.state.player_states[1].needs_decision = false;
+    // Reset decisions
+    game.state.player_states[0].decision = DecisionState::Idle;
+    game.state.player_states[1].decision = DecisionState::Idle;
 
     // Second update after cooldown - possession transfers to player 1
     system.update(&mut game, 1.5);
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
 
-    // Both players should need decision after transfer
-    assert!(
-        game.state.player_states[0].needs_decision,
-        "Player 0 should need decision after losing ball"
+    // Both players should request a decision after transfer
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Requested,
+        "Player 0 should request a decision after losing the ball"
     );
-    assert!(
-        game.state.player_states[1].needs_decision,
-        "Player 1 should need decision after getting ball"
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Requested,
+        "Player 1 should request a decision after gaining the ball"
     );
 }
 
@@ -896,7 +902,7 @@ fn test_skipped_during_setup_stage() {
     let ball_pos = Point3D::from_meters(50.0, 30.0, 0.0);
     let (player_def, mut player_state) =
         create_test_player(Team::A, 1, 80, Point3D::from_meters(50.5, 30.0, 0.0));
-    player_state.needs_decision = false;
+    player_state.decision = DecisionState::Idle;
 
     let config = GameConfig {
         field,
@@ -925,9 +931,10 @@ fn test_skipped_during_setup_stage() {
         game.state.ball_state.possessed_by, None,
         "possession must not be assigned in Setup"
     );
-    assert!(
-        !game.state.player_states[0].needs_decision,
-        "needs_decision must not be set in Setup"
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Idle,
+        "decision must stay idle in Setup"
     );
 }
 
@@ -1010,7 +1017,7 @@ fn test_last_possessing_team_changes_on_interception() {
     game.state.ball_state.position = ball_pos;
 
     // Team A has the ball
-    player1_state.needs_decision = false;
+    player1_state.decision = DecisionState::Idle;
     game.state.player_states = vec![player1_state, player2_state];
     game.state.ball_state.possessed_by = Some(0);
     game.state.ball_state.last_possession_change_time = 0.0;
@@ -1045,6 +1052,94 @@ fn possession_game(ball_pos: Point3D, player_pos: Point3D) -> Game {
     game.state.player_states = vec![player_state];
     game.state.ball_state.possessed_by = None;
     game
+}
+
+fn decision_states() -> Vec<DecisionState> {
+    vec![
+        DecisionState::Idle,
+        DecisionState::Requested,
+        DecisionState::Pending(Decision::Stop),
+        DecisionState::Active(Decision::Run(DecisionTarget::Point(Point3D::from_meters(
+            10.0, 0.0, 10.0,
+        )))),
+    ]
+}
+
+fn possession_game_with_decision(stage: GameStage, decision: DecisionState) -> Game {
+    let (player_def, mut player_state) =
+        create_test_player(Team::A, 1, 50, Point3D::from_meters(50.5, 30.0, 0.0));
+    player_state.decision = decision;
+
+    let config = GameConfig {
+        field: create_test_field(),
+        players: vec![player_def],
+        ball: BallDef::default(),
+        referees: vec![RefereeDef::default()],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: crate::game::ScriptingConfig::empty(),
+    };
+
+    let mut game = Game::with_stage(config, stage, deterministic_rng());
+    game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
+    game.state.player_states = vec![player_state];
+    game.state.ball_state.possessed_by = None;
+    game
+}
+
+#[test]
+fn possession_change_requests_decision_from_every_initial_state() {
+    for initial in decision_states() {
+        let mut game = possession_game_with_decision(GameStage::Play, initial.clone());
+        let mut system = BallPossessionSystem::new();
+
+        system.update(&mut game, 0.0);
+
+        assert_eq!(game.state.ball_state.possessed_by, Some(0));
+        assert_eq!(
+            game.state.player_states[0].decision,
+            DecisionState::Requested,
+            "possession change must request a decision from {initial:?}"
+        );
+    }
+}
+
+#[test]
+fn unchanged_possession_leaves_every_initial_state_untouched() {
+    for initial in decision_states() {
+        let mut game = possession_game_with_decision(GameStage::Play, initial.clone());
+        let mut system = BallPossessionSystem::new();
+
+        system.update(&mut game, 0.0);
+        game.state.player_states[0].decision = initial.clone();
+
+        system.update(&mut game, 2.0);
+
+        assert_eq!(game.state.ball_state.possessed_by, Some(0));
+        assert_eq!(
+            game.state.player_states[0].decision, initial,
+            "no possession change must leave {initial:?} untouched"
+        );
+    }
+}
+
+#[test]
+fn setup_stage_leaves_every_initial_state_untouched() {
+    for initial in decision_states() {
+        let mut game =
+            possession_game_with_decision(GameStage::Setup("start".to_string()), initial.clone());
+        let mut system = BallPossessionSystem::new();
+
+        system.update(&mut game, 0.0);
+
+        assert_eq!(game.state.ball_state.possessed_by, None);
+        assert_eq!(
+            game.state.player_states[0].decision, initial,
+            "Setup must leave {initial:?} untouched"
+        );
+    }
 }
 
 #[test]

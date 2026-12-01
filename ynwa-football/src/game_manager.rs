@@ -6,7 +6,7 @@
 //!
 //! Setup stage behavior:
 //! - Players start at (width/2, 0, -5) — 5m behind field edge
-//! - Players marked ready when their `current_decision` is `Stop` (arrival detected by DecisionSystem)
+//! - Players marked ready when their `decision` is `Stop` (arrival detected by DecisionSystem)
 //! - Automatically transitions to Play when all players are ready
 //! - Ball placed at `GameState::restart_position` if set, otherwise at `ball.initial_position`
 //!
@@ -18,9 +18,9 @@
 //!
 //! Setup decision assignment (`assign_setup_decisions`):
 //! - Called before `check_player_readiness` on every Setup tick
-//! - For each player with `current_decision == None`, resolves the SET_PIECE_KEY for their team/position
-//!   using `resolve_set_piece_key`, then assigns `Decision::Run` to the restart point (if taker) or
-//!   to the player's region for that key. Missing region → `last_error` set, player stays put.
+//! - For each player in `DecisionState::Idle`, resolves the SET_PIECE_KEY for their team/position
+//!   using `resolve_set_piece_key`, then assigns `DecisionState::Pending(Run)` to the restart point
+//!   (if taker) or to the player's region for that key. Missing region → `last_error` set, player stays put.
 //! - For "kick off", taker runs to ball initial_position (center), not to restart_position (None).
 //!
 //! Design decisions:
@@ -31,7 +31,7 @@
 
 use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
-use ynwa_core::game::{Decision, DecisionTarget, Game, GameStage};
+use ynwa_core::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::system::System;
 use ynwa_core::team::Team;
@@ -64,16 +64,7 @@ impl System for FootballGameManager {
 
                 self.assign_setup_decisions(game, timestamp);
                 self.check_player_readiness(game);
-
-                if game.state.player_states.iter().all(|p| p.is_ready) {
-                    game.state.stage = GameStage::Play;
-                    game.record(
-                        timestamp,
-                        JournalEvent::StageChange {
-                            stage: GameStage::Play,
-                        },
-                    );
-                }
+                self.transition_to_play_if_ready(game, timestamp);
             }
             GameStage::Play => {
                 if let Some(event) = check_events(game) {
@@ -99,12 +90,29 @@ impl FootballGameManager {
                 continue;
             }
             if matches!(
-                player_state.current_decision,
+                player_state.current_decision(),
                 Some(ynwa_core::game::Decision::Stop)
             ) {
                 player_state.is_ready = true;
             }
         }
+    }
+
+    fn transition_to_play_if_ready(&self, game: &mut Game, timestamp: f32) {
+        if !game.state.player_states.iter().all(|p| p.is_ready) {
+            return;
+        }
+
+        for player_state in &mut game.state.player_states {
+            player_state.decision = DecisionState::Requested;
+        }
+        game.state.stage = GameStage::Play;
+        game.record(
+            timestamp,
+            JournalEvent::StageChange {
+                stage: GameStage::Play,
+            },
+        );
     }
 
     fn assign_setup_decisions(&self, game: &mut Game, timestamp: f32) {
@@ -121,7 +129,7 @@ impl FootballGameManager {
         let player_count = game.config().players.len();
 
         for i in 0..player_count {
-            if game.state.player_states[i].current_decision.is_some() {
+            if !matches!(game.state.player_states[i].decision, DecisionState::Idle) {
                 continue;
             }
 
@@ -160,8 +168,7 @@ impl FootballGameManager {
                 }
             };
 
-            game.state.player_states[i].current_decision = Some(decision.clone());
-            game.state.player_states[i].decision_processed = false;
+            game.state.player_states[i].decision = DecisionState::Pending(decision.clone());
             game.record(
                 timestamp,
                 JournalEvent::DecisionAssigned {
@@ -196,8 +203,7 @@ impl FootballGameManager {
 
                 for player_state in game.state.player_states.iter_mut() {
                     player_state.is_ready = false;
-                    player_state.current_decision = None;
-                    player_state.needs_decision = true;
+                    player_state.decision = DecisionState::Idle;
                 }
                 game.record(timestamp, JournalEvent::DecisionsReset);
 
@@ -218,8 +224,7 @@ impl FootballGameManager {
             FootballEvent::Touchline(position, last_team) => {
                 for player_state in game.state.player_states.iter_mut() {
                     player_state.is_ready = false;
-                    player_state.current_decision = None;
-                    player_state.needs_decision = true;
+                    player_state.decision = DecisionState::Idle;
                 }
                 game.record(timestamp, JournalEvent::DecisionsReset);
 
@@ -241,8 +246,7 @@ impl FootballGameManager {
             FootballEvent::GoalLine(position, last_team) => {
                 for player_state in game.state.player_states.iter_mut() {
                     player_state.is_ready = false;
-                    player_state.current_decision = None;
-                    player_state.needs_decision = true;
+                    player_state.decision = DecisionState::Idle;
                 }
                 game.record(timestamp, JournalEvent::DecisionsReset);
 

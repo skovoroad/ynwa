@@ -2,7 +2,8 @@ use super::*;
 use crate::field::zones::Point3D;
 use crate::field::Field;
 use crate::game::{
-    BallDef, DecisionTarget, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION,
+    BallDef, DecisionState, DecisionTarget, GameConfig, PlayerDef, RefereeDef,
+    REGION_START_POSITION,
 };
 use crate::journal::JournalEvent;
 use crate::physics_util::player_speed;
@@ -125,8 +126,7 @@ fn test_action_system_processes_stop_decision() {
     let mut system = ActionSystem::new();
 
     game.state.player_states[0].velocity = Velocity3D::from_meters_per_second(5.0, 3.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].decision_processed = false;
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Stop);
 
     system.update(&mut game, 0.0);
 
@@ -151,7 +151,10 @@ fn test_action_system_processes_stop_decision() {
             .get::<meter_per_second>(),
         0.0
     );
-    assert!(game.state.player_states[0].decision_processed);
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Stop)
+    );
 }
 
 #[test]
@@ -161,9 +164,8 @@ fn test_action_system_processes_run_to_point_decision() {
 
     let target = Point3D::from_meters(10.0, 0.0, 0.0);
     game.state.player_states[0].position = Point3D::from_meters(0.0, 0.0, 0.0);
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::Point(target)));
-    game.state.player_states[0].decision_processed = false;
+    let decision = Decision::Run(DecisionTarget::Point(target));
+    game.state.player_states[0].decision = DecisionState::Pending(decision.clone());
 
     system.update(&mut game, 0.0);
 
@@ -188,7 +190,10 @@ fn test_action_system_processes_run_to_point_decision() {
             .get::<meter_per_second>(),
         0.0
     );
-    assert!(game.state.player_states[0].decision_processed);
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(decision)
+    );
 }
 
 #[test]
@@ -197,9 +202,8 @@ fn test_action_system_processes_run_to_cell_decision() {
     let mut system = ActionSystem::new();
 
     let cell = GridCell::new(5, 5).unwrap();
-    game.state.player_states[0].current_decision =
-        Some(Decision::Run(DecisionTarget::GridCell(cell)));
-    game.state.player_states[0].decision_processed = false;
+    let decision = Decision::Run(DecisionTarget::GridCell(cell));
+    game.state.player_states[0].decision = DecisionState::Pending(decision.clone());
 
     system.update(&mut game, 0.0);
 
@@ -210,60 +214,72 @@ fn test_action_system_processes_run_to_cell_decision() {
     let speed = (vx * vx + vy * vy + vz * vz).sqrt();
 
     assert!(speed > 0.0);
-    assert!(game.state.player_states[0].decision_processed);
-}
-
-#[test]
-fn test_action_system_skips_processed_decisions() {
-    let mut game = create_test_game();
-    let mut system = ActionSystem::new();
-
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].decision_processed = true;
-    game.state.player_states[0].velocity = Velocity3D::from_meters_per_second(5.0, 3.0, 0.0);
-
-    system.update(&mut game, 0.0);
-
     assert_eq!(
-        game.state.player_states[0]
-            .velocity
-            .x
-            .get::<meter_per_second>(),
-        5.0
-    );
-    assert_eq!(
-        game.state.player_states[0]
-            .velocity
-            .y
-            .get::<meter_per_second>(),
-        3.0
+        game.state.player_states[0].decision,
+        DecisionState::Active(decision)
     );
 }
 
 #[test]
-fn test_action_system_skips_no_decision() {
+fn test_action_system_processes_run_to_region_decision() {
     let mut game = create_test_game();
     let mut system = ActionSystem::new();
 
-    game.state.player_states[0].current_decision = None;
-    game.state.player_states[0].velocity = Velocity3D::from_meters_per_second(2.0, 1.0, 0.0);
+    let region = game
+        .config()
+        .field
+        .grid_dimensions()
+        .create_region(GridCell::new(5, 5).unwrap(), GridCell::new(6, 6).unwrap())
+        .unwrap();
+    let decision = Decision::Run(DecisionTarget::Region(region));
+    game.state.player_states[0].decision = DecisionState::Pending(decision.clone());
 
     system.update(&mut game, 0.0);
 
+    let velocity = &game.state.player_states[0].velocity;
+    let vx = velocity.x.get::<meter_per_second>();
+    let vy = velocity.y.get::<meter_per_second>();
+    let vz = velocity.z.get::<meter_per_second>();
+
+    assert!((vx * vx + vy * vy + vz * vz).sqrt() > 0.0);
     assert_eq!(
-        game.state.player_states[0]
-            .velocity
-            .x
-            .get::<meter_per_second>(),
-        2.0
+        game.state.player_states[0].decision,
+        DecisionState::Active(decision)
     );
-    assert_eq!(
-        game.state.player_states[0]
-            .velocity
-            .y
-            .get::<meter_per_second>(),
-        1.0
-    );
+}
+
+#[test]
+fn test_action_system_ignores_non_pending_states() {
+    let cell = GridCell::new(5, 5).unwrap();
+    let cases = [
+        DecisionState::Idle,
+        DecisionState::Requested,
+        DecisionState::Active(Decision::Stop),
+        DecisionState::Active(Decision::Run(DecisionTarget::GridCell(cell))),
+    ];
+
+    for initial in cases {
+        let mut game = create_test_game();
+        let mut system = ActionSystem::new();
+
+        game.state.player_states[0].velocity = Velocity3D::from_meters_per_second(5.0, 3.0, 0.0);
+        game.state.player_states[0].decision = initial.clone();
+
+        system.update(&mut game, 0.0);
+
+        assert_eq!(
+            game.state.player_states[0]
+                .velocity
+                .x
+                .get::<meter_per_second>(),
+            5.0,
+            "{initial:?} must not change velocity"
+        );
+        assert_eq!(
+            game.state.player_states[0].decision, initial,
+            "{initial:?} must be preserved"
+        );
+    }
 }
 
 #[test]
@@ -287,11 +303,10 @@ fn test_kick_with_perfect_accuracy_no_variation() {
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: kick_speed(100),
     });
-    game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 0.0);
@@ -304,7 +319,39 @@ fn test_kick_with_perfect_accuracy_no_variation() {
     assert!((vx - kick_speed(100)).abs() < 0.01);
     assert!(vz.abs() < 0.01);
     assert_eq!(game.state.ball_state.possessed_by, None);
-    assert!(game.state.player_states[0].decision_processed);
+    assert!(matches!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Kick { .. })
+    ));
+}
+
+#[test]
+fn test_active_kick_is_not_applied_twice() {
+    let mut game = create_test_game_with_player_stats(100, 50, 50, 100, 100);
+    let collection = attach_journal(&mut game);
+
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
+        target: Point3D::from_meters(60.0, 30.0, 0.0),
+        speed: kick_speed(100),
+    });
+
+    let mut system = ActionSystem::new();
+    system.update(&mut game, 0.0);
+    assert_eq!(collection.borrow().len(), 1);
+
+    // Re-own the ball so a second application would be observable.
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.velocity = Velocity3D::default();
+    system.update(&mut game, 0.1);
+
+    assert_eq!(game.state.ball_state.velocity, Velocity3D::default());
+    assert_eq!(
+        collection.borrow().len(),
+        1,
+        "Active(Kick) must not re-kick"
+    );
 }
 
 #[test]
@@ -320,11 +367,10 @@ fn test_kick_caps_reference_speed_to_shot_power() {
         game.state.ball_state.possessed_by = Some(0);
         game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
-        game.state.player_states[0].current_decision = Some(Decision::Kick {
+        game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
             target: Point3D::from_meters(60.0, 30.0, 0.0),
             speed: reference_speed,
         });
-        game.state.player_states[0].decision_processed = false;
 
         ActionSystem::new().update(&mut game, 0.0);
 
@@ -344,11 +390,10 @@ fn test_kick_speed_spread_at_accuracy_100() {
     game.state.ball_state.possessed_by = Some(0);
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target: Point3D::from_meters(60.0, 30.0, 0.0),
         speed: kick_speed(100),
     });
-    game.state.player_states[0].decision_processed = false;
 
     ActionSystem::new().update(&mut game, 0.0);
 
@@ -366,11 +411,10 @@ fn test_kick_speed_spread_at_accuracy_10() {
     game.state.ball_state.possessed_by = Some(0);
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target: Point3D::from_meters(60.0, 30.0, 0.0),
         speed: kick_speed(100),
     });
-    game.state.player_states[0].decision_processed = false;
 
     ActionSystem::new().update(&mut game, 0.0);
 
@@ -389,11 +433,10 @@ fn test_kick_with_poor_accuracy_max_deviation() {
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
 
     let target = Point3D::from_meters(60.0, 30.0, 0.0); // Kick along X
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: kick_speed(100),
     });
-    game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 0.0);
@@ -422,11 +465,10 @@ fn test_kick_without_possession_ignored() {
     game.state.ball_state.velocity = Velocity3D::from_meters_per_second(1.0, 0.0, 2.0);
 
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: 100.0,
     });
-    game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 0.0);
@@ -436,8 +478,11 @@ fn test_kick_without_possession_ignored() {
     assert_eq!(ball_vel.x.get::<meter_per_second>(), 1.0);
     assert_eq!(ball_vel.z.get::<meter_per_second>(), 2.0);
 
-    // Decision should still be marked as processed
-    assert!(game.state.player_states[0].decision_processed);
+    // Decision is still consumed once
+    assert!(matches!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Kick { .. })
+    ));
 }
 
 #[test]
@@ -451,11 +496,10 @@ fn test_kick_by_different_player_ignored() {
 
     // Player 1 tries to kick
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[1].current_decision = Some(Decision::Kick {
+    game.state.player_states[1].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: 100.0,
     });
-    game.state.player_states[1].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 0.0);
@@ -468,8 +512,11 @@ fn test_kick_by_different_player_ignored() {
     // Possession should remain with player 0
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
 
-    // Decision should still be marked as processed
-    assert!(game.state.player_states[1].decision_processed);
+    // Decision is still consumed once
+    assert!(matches!(
+        game.state.player_states[1].decision,
+        DecisionState::Active(Decision::Kick { .. })
+    ));
 }
 
 #[test]
@@ -486,11 +533,10 @@ fn test_kick_preserves_player_velocity() {
 
     // Player kicks while running
     let target = Point3D::from_meters(60.0, 30.0, 0.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: 100.0,
     });
-    game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 0.0);
@@ -525,7 +571,10 @@ fn test_kick_preserves_player_velocity() {
         2.0
     );
 
-    assert!(game.state.player_states[0].decision_processed);
+    assert!(matches!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Kick { .. })
+    ));
 }
 
 #[test]
@@ -541,11 +590,10 @@ fn test_kick_resets_possession_cooldown_timer() {
     game.state.ball_state.last_possession_change_time = 0.0;
 
     let target = Point3D::from_meters(50.0, 0.0, 60.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: 100.0,
     });
-    game.state.player_states[0].decision_processed = false;
 
     let kick_timestamp = 5.0_f32;
     let mut system = ActionSystem::new();
@@ -571,11 +619,10 @@ fn test_kick_outcome_is_recorded() {
     game.state.ball_state.position = Point3D::from_meters(50.0, 0.0, 30.0);
 
     let target = Point3D::from_meters(50.0, 0.0, 60.0);
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target,
         speed: 100.0,
     });
-    game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 3.0);
@@ -600,11 +647,10 @@ fn test_ignored_kick_is_not_recorded() {
     let collection = attach_journal(&mut game);
 
     game.state.ball_state.possessed_by = None;
-    game.state.player_states[0].current_decision = Some(Decision::Kick {
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Kick {
         target: Point3D::from_meters(60.0, 30.0, 0.0),
         speed: 100.0,
     });
-    game.state.player_states[0].decision_processed = false;
 
     let mut system = ActionSystem::new();
     system.update(&mut game, 1.0);

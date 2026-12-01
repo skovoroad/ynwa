@@ -5,7 +5,7 @@
 //! the driver feeds journaled events back in at the tick they were recorded on.
 
 use crate::field::zones::Velocity3D;
-use crate::game::{Decision, Game};
+use crate::game::{Decision, DecisionState, Game};
 use crate::journal::{JournalEntry, JournalEvent};
 use crate::system::System;
 use crate::systems::movement::{calculate_target_point, calculate_velocity};
@@ -63,7 +63,7 @@ impl ReplayDriver {
                 game.state.ball_state.last_possessing_team = *last_possessing_team;
                 game.state.ball_state.last_possession_change_time = timestamp;
                 for player_state in &mut game.state.player_states {
-                    player_state.needs_decision = true;
+                    player_state.decision = DecisionState::Requested;
                 }
             }
             JournalEvent::KickOutcome { ball_velocity, .. } => {
@@ -83,9 +83,8 @@ impl ReplayDriver {
             }
             JournalEvent::DecisionsReset => {
                 for player_state in &mut game.state.player_states {
-                    player_state.current_decision = None;
+                    player_state.decision = DecisionState::Idle;
                     player_state.is_ready = false;
-                    player_state.needs_decision = true;
                 }
             }
             JournalEvent::StatUpdate { team, key, delta } => {
@@ -110,10 +109,8 @@ impl ReplayDriver {
     ) {
         {
             let player_state = &mut game.state.player_states[player_index];
-            player_state.current_decision = Some(decision.clone());
+            player_state.decision = DecisionState::Active(decision.clone());
             player_state.decision_reason = reason;
-            player_state.decision_processed = false;
-            player_state.needs_decision = false;
             player_state.last_decision_time = timestamp;
             player_state.last_error = None;
         }
@@ -132,8 +129,6 @@ impl ReplayDriver {
             // A kick only releases the player; the ball velocity comes from `KickOutcome`.
             Decision::Kick { .. } => {}
         }
-
-        game.state.player_states[player_index].decision_processed = true;
     }
 }
 

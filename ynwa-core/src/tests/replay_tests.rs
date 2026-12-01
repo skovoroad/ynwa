@@ -6,8 +6,8 @@ use super::ReplayDriver;
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
-    ScriptingConfig, REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, Game, GameConfig, GameStage, PlayerDef,
+    RefereeDef, ScriptingConfig, REGION_START_POSITION,
 };
 use crate::journal::{JournalEntry, JournalEvent};
 use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
@@ -131,6 +131,15 @@ fn stat(game: &Game, team: Team, key: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
+fn all_decision_states() -> Vec<DecisionState> {
+    vec![
+        DecisionState::Idle,
+        DecisionState::Requested,
+        DecisionState::Pending(Decision::Stop),
+        DecisionState::Active(Decision::Stop),
+    ]
+}
+
 /// Asserts the replay contract fields of two worlds are identical (both replays are deterministic).
 fn assert_same_physical_state(expected: &Game, actual: &Game) {
     assert_eq!(
@@ -209,10 +218,9 @@ fn run_decision_assigns_velocity_and_flags() {
     let player = &game.state.player_states[0];
     assert!(player.velocity.x.get::<meter_per_second>() < 0.0);
     assert!((speed(&player.velocity) - MAX_SPEED_METERS_PER_SECOND).abs() < 1e-3);
-    assert!(matches!(player.current_decision, Some(Decision::Run(_))));
+    assert!(matches!(player.current_decision(), Some(Decision::Run(_))));
     assert_eq!(player.decision_reason.as_deref(), Some("press"));
-    assert!(player.decision_processed);
-    assert!(!player.needs_decision);
+    assert!(matches!(player.decision, DecisionState::Active(_)));
     assert_eq!(player.last_decision_time, 0.1);
     assert!(player.last_error.is_none());
 }
@@ -263,24 +271,30 @@ fn kick_decision_leaves_player_velocity_unchanged() {
 
 #[test]
 fn possession_change_updates_ball_and_requests_decisions() {
-    let mut game = game();
-    game.state.player_states[0].needs_decision = false;
-    let mut driver = ReplayDriver::new(vec![entry(
-        0.2,
-        JournalEvent::PossessionChange {
-            possessed_by: Some(0),
-            possessed_by_team: Some(Team::A),
-            possessed_by_number: Some(1),
-            last_possessing_team: Some(Team::A),
-        },
-    )]);
+    for initial in all_decision_states() {
+        let mut game = game();
+        game.state.player_states[0].decision = initial.clone();
+        let mut driver = ReplayDriver::new(vec![entry(
+            0.2,
+            JournalEvent::PossessionChange {
+                possessed_by: Some(0),
+                possessed_by_team: Some(Team::A),
+                possessed_by_number: Some(1),
+                last_possessing_team: Some(Team::A),
+            },
+        )]);
 
-    driver.update(&mut game, 0.2);
+        driver.update(&mut game, 0.2);
 
-    assert_eq!(game.state.ball_state.possessed_by, Some(0));
-    assert_eq!(game.state.ball_state.last_possessing_team, Some(Team::A));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.2);
-    assert!(game.state.player_states[0].needs_decision);
+        assert_eq!(game.state.ball_state.possessed_by, Some(0));
+        assert_eq!(game.state.ball_state.last_possessing_team, Some(Team::A));
+        assert_eq!(game.state.ball_state.last_possession_change_time, 0.2);
+        assert_eq!(
+            game.state.player_states[0].decision,
+            DecisionState::Requested,
+            "possession change must request a decision from {initial:?}"
+        );
+    }
 }
 
 #[test]
@@ -340,18 +354,43 @@ fn restart_set_updates_restart_fields() {
 
 #[test]
 fn decisions_reset_clears_players() {
-    let mut game = game();
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
-    game.state.player_states[0].is_ready = true;
-    game.state.player_states[0].needs_decision = false;
-    let mut driver = ReplayDriver::new(vec![entry(0.1, JournalEvent::DecisionsReset)]);
+    for initial in all_decision_states() {
+        let mut game = game();
+        game.state.player_states[0].decision = initial.clone();
+        game.state.player_states[0].is_ready = true;
+        let mut driver = ReplayDriver::new(vec![entry(0.1, JournalEvent::DecisionsReset)]);
 
-    driver.update(&mut game, 0.1);
+        driver.update(&mut game, 0.1);
 
-    let player = &game.state.player_states[0];
-    assert!(player.current_decision.is_none());
-    assert!(!player.is_ready);
-    assert!(player.needs_decision);
+        let player = &game.state.player_states[0];
+        assert_eq!(
+            player.decision,
+            DecisionState::Idle,
+            "DecisionsReset must clear {initial:?}"
+        );
+        assert!(player.current_decision().is_none());
+        assert!(!player.is_ready);
+    }
+}
+
+#[test]
+fn decision_assigned_activates_every_initial_state() {
+    for initial in all_decision_states() {
+        let mut game = game();
+        game.state.player_states[0].decision = initial.clone();
+        let target = Point3D::from_meters(0.0, 0.0, 30.0);
+        let mut driver = ReplayDriver::new(vec![entry(0.1, run_decision(0, target, None))]);
+
+        driver.update(&mut game, 0.1);
+
+        assert!(
+            matches!(
+                game.state.player_states[0].decision,
+                DecisionState::Active(Decision::Run(_))
+            ),
+            "DecisionAssigned must activate {initial:?}"
+        );
+    }
 }
 
 #[test]
@@ -479,8 +518,10 @@ fn setup_burst_assigns_decisions_to_every_player() {
             (speed(&player.velocity) - MAX_SPEED_METERS_PER_SECOND).abs() < 1e-3,
             "player {index}"
         );
-        assert!(player.decision_processed, "player {index}");
-        assert!(!player.needs_decision, "player {index}");
+        assert!(
+            matches!(player.decision, DecisionState::Active(Decision::Run(_))),
+            "player {index}"
+        );
     }
     assert_eq!(
         game.state.player_states[2].velocity,
@@ -488,7 +529,7 @@ fn setup_burst_assigns_decisions_to_every_player() {
         "player 2 stops"
     );
     assert!(matches!(
-        game.state.player_states[2].current_decision,
+        game.state.player_states[2].current_decision(),
         Some(Decision::Stop)
     ));
 }
@@ -497,9 +538,8 @@ fn setup_burst_assigns_decisions_to_every_player() {
 fn goal_tick_burst_applies_score_reset_restart_and_stage() {
     let mut game = three_player_game();
     for player in &mut game.state.player_states {
-        player.current_decision = Some(Decision::Stop);
+        player.decision = DecisionState::Active(Decision::Stop);
         player.is_ready = true;
-        player.needs_decision = false;
     }
     game.state.restart_position = Some(Point3D::from_meters(1.0, 2.0, 3.0));
 
@@ -539,12 +579,13 @@ fn goal_tick_burst_applies_score_reset_restart_and_stage() {
 
     assert_eq!(score(&game, Team::A), 1.0);
     for (index, player) in game.state.player_states.iter().enumerate() {
-        assert!(
-            player.current_decision.is_none(),
-            "player {index} decision cleared"
+        assert_eq!(
+            player.decision,
+            DecisionState::Idle,
+            "player {index} decision reset"
         );
+        assert!(player.current_decision().is_none(), "player {index}");
         assert!(!player.is_ready, "player {index} not ready");
-        assert!(player.needs_decision, "player {index} needs decision");
     }
     assert_eq!(game.state.restart_position, None);
     assert_eq!(game.state.restart_team, Some(Team::B));
@@ -587,7 +628,7 @@ fn kick_tick_applies_decision_before_outcome() {
     driver.update(&mut game, 0.2);
 
     assert!(matches!(
-        game.state.player_states[0].current_decision,
+        game.state.player_states[0].current_decision(),
         Some(Decision::Kick { .. })
     ));
     assert_eq!(game.state.player_states[0].velocity, player_velocity);
@@ -606,7 +647,7 @@ fn empty_journal_leaves_state_untouched() {
 
     assert_eq!(game.state.stage, GameStage::Play);
     assert_eq!(game.state.player_states[0].velocity, Velocity3D::default());
-    assert!(game.state.player_states[0].current_decision.is_none());
+    assert!(game.state.player_states[0].current_decision().is_none());
     assert_eq!(game.state.ball_state.possessed_by, None);
     assert_eq!(score(&game, Team::A), 0.0);
     assert_eq!(game.state.elapsed_time, 0.0);
@@ -736,7 +777,7 @@ fn possession_change_after_kick_restores_ownership() {
 #[test]
 fn assignment_after_reset_in_the_same_tick_survives() {
     let mut game = game();
-    game.state.player_states[0].current_decision = Some(Decision::Stop);
+    game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
     let mut driver = ReplayDriver::new(vec![
         entry(0.1, JournalEvent::DecisionsReset),
         entry(
@@ -748,7 +789,7 @@ fn assignment_after_reset_in_the_same_tick_survives() {
     driver.update(&mut game, 0.1);
 
     assert!(matches!(
-        game.state.player_states[0].current_decision,
+        game.state.player_states[0].current_decision(),
         Some(Decision::Run(_))
     ));
     assert_eq!(game.state.player_states[0].last_decision_time, 0.1);
@@ -766,13 +807,13 @@ fn reset_after_assignment_in_a_later_tick_clears_it() {
     ]);
 
     driver.update(&mut game, 0.1);
-    assert!(game.state.player_states[0].current_decision.is_some());
+    assert!(game.state.player_states[0].current_decision().is_some());
 
     driver.update(&mut game, 0.2);
     let player = &game.state.player_states[0];
-    assert!(player.current_decision.is_none());
+    assert_eq!(player.decision, DecisionState::Idle);
+    assert!(player.current_decision().is_none());
     assert!(!player.is_ready);
-    assert!(player.needs_decision);
 }
 
 #[test]

@@ -11,7 +11,7 @@
 //! - Free ball: all players within radius can claim it
 //! - Probabilistic selection: Score = `tackle_rate × random_multiplier`, multiplier ∈ [0.5, 1.5]
 //!   at temperature = 1.0; the spread shrinks proportionally at lower temperatures
-//! - Possession change triggers `needs_decision = true` for all players
+//! - Possession change transitions every player to `DecisionState::Requested`
 //!
 //! Ball state fields:
 //! - `possessed_by: Option<usize>` - current owner index or None
@@ -22,7 +22,7 @@
 //! At temperature=0.0 all scores are proportional to `tackle_rate`; ties are broken
 //! in favour of the lower index (stable sort).
 
-use crate::game::Game;
+use crate::game::{DecisionState, Game};
 use crate::journal::JournalEvent;
 use crate::physics_util::distance_length;
 use crate::system::System;
@@ -143,9 +143,9 @@ impl System for BallPossessionSystem {
             }
             // Note: If new_possession is None (ball is free), last_possessing_team keeps previous value
 
-            // Set needs_decision flag for all players when possession changes
+            // Request a fresh decision from every player when possession changes
             for player_state in &mut game.state.player_states {
-                player_state.needs_decision = true;
+                player_state.decision = DecisionState::Requested;
             }
 
             let possessed_by_team = new_possession.map(|index| game.config().players[index].team);
