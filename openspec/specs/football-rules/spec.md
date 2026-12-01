@@ -5,8 +5,8 @@
 Defines the football domain layer (`ynwa-football`): regulation pitch dimensions and all 19 named zones, mandatory set-piece tactical keys and `on_ball` validation, `FootballWorldBuilder` assembly, match event detection (`Goal`, `Touchline`, `GoalLine`), and `FootballGameManager` stage transitions and set-piece orchestration.
 
 Key domain concepts:
-- **Set-Piece Keys**: 16 string identifiers bridging `ynwa-core`'s sport-agnostic `GameStage::Setup(reason)` to concrete football restart formations (combining stoppage `reason`, restarting team `own`/`opp`, flank `left`/`right`, and field half `own half`/`opp half`) to look up each player's `Setup` assignment from `tactical.toml`.
-- **`"on_ball"` marker**: special `tactical.toml` value used instead of a grid `Region` to designate the single taker of an `own` set piece (`PlayerDef::set_piece_roles`), who runs to the ball's restart point while teammates run to their assigned `Region`s.
+- **Set-Piece Keys**: 8 fixed string identifiers bridging `ynwa-core`'s sport-agnostic `GameStage::Setup(reason)` to concrete football restart formations (combining stoppage `reason`, restarting team `own`/`opp`, and flank `left`/`right`) to look up each player's `Setup` assignment from `tactical.toml`. Floating set pieces such as `"throw in"` have no tactical key: their positioning is delegated to player scripts via `team_has_set_piece` / `opponent_has_set_piece`.
+- **`"on_ball"` marker**: special `tactical.toml` value used instead of a grid `Region` to designate the single taker of one of the four fixed `own` set pieces (`PlayerDef::set_piece_roles`), who runs to the ball's restart point while teammates run to their assigned `Region`s.
 
 ## Requirements
 
@@ -32,14 +32,15 @@ Every football `Field` SHALL register exactly **19** zones (`3` neutral `None` z
 - **THEN** `penalty_arc` (`r = 9.15` at `penalty_spot`, `dz = 18.307_69 - 11.0`, `dx = sqrt(9.15^2 - dz^2)`) spans `[atan2(dz, dx), atan2(dz, -dx)]` for `A` and `[atan2(-dz, -dx), atan2(-dz, dx)]` for `B`
 - **AND** `corner_arc_bottom` (`r = 1.0` at `x = 0`) spans `A: (0, 0) [0, pi/2]` and `B: (0, L) [-pi/2, 0]`, while `corner_arc_top` (`r = 1.0` at `x = W`) spans `A: (W, 0) [pi/2, pi]` and `B: (W, L) [pi, 3*pi/2]`
 
-### Requirement: Mandatory 16 Set-Piece Keys and `on_ball` Role Validation
+### Requirement: Mandatory 8 Fixed Set-Piece Keys and `on_ball` Role Validation
 
-`FootballWorldBuilder` SHALL require every player on both teams to declare all **16** `SET_PIECE_KEYS` in `tactical.set_piece_positions`. Each of the **8** `own` keys MUST have `count("on_ball") == 1` per team; all other keys (including all **8** `opp` keys) MUST have `count("on_ball") == 0`. `"on_ball"` populates `PlayerDef::set_piece_roles` (not `regions`), and `"kick off opp"` aliases `REGION_START_POSITION` (`"start"`, temporary workaround until kickoff team selection is implemented).
+`FootballWorldBuilder` SHALL require every player on both teams to declare all **8** fixed `SET_PIECE_KEYS` in `tactical.set_piece_positions`. Each of the **4** `own` keys MUST have `count("on_ball") == 1` per team; all other keys (including all **4** `opp` keys) MUST have `count("on_ball") == 0`. `"on_ball"` populates `PlayerDef::set_piece_roles` (not `regions`), and `"kick off opp"` aliases `REGION_START_POSITION` (`"start"`).
 
-#### Scenario: Exact catalog of 16 mandatory set-piece keys
+#### Scenario: Exact catalog of 8 mandatory fixed set-piece keys
 - **WHEN** team tactical configurations are validated at startup
-- **THEN** the 8 `own` keys (`count("on_ball") == 1`) are `"kick off own"`, `"goal kick own"`, `"corner own left"`, `"corner own right"`, `"throw in own left own half"`, `"throw in own left opp half"`, `"throw in own right own half"`, and `"throw in own right opp half"`
-- **AND** the 8 `opp` keys (`count("on_ball") == 0`) are `"kick off opp"`, `"goal kick opp"`, `"corner opp left"`, `"corner opp right"`, `"throw in opp left own half"`, `"throw in opp left opp half"`, `"throw in opp right own half"`, and `"throw in opp right opp half"`
+- **THEN** the 4 `own` keys (`count("on_ball") == 1`) are `"kick off own"`, `"goal kick own"`, `"corner own left"`, and `"corner own right"`
+- **AND** the 4 `opp` keys (`count("on_ball") == 0`) are `"kick off opp"`, `"goal kick opp"`, `"corner opp left"`, and `"corner opp right"`
+- **AND** `"throw in ..."` keys are no longer required or used
 
 ### Requirement: FootballWorldBuilder vs `create_football_world` Error Policy
 
@@ -68,19 +69,24 @@ When `check_events` yields an event in `Play`, `FootballGameManager` SHALL first
 #### Scenario: Restart parameters for Goal, Touchline, Goal Kick, and Corner
 - **WHEN** `FootballGameManager` handles a boundary or scoring event on pitch `(W, L)`
 - **THEN** `Goal(conceding)` increments `team_stats[conceding.opposite()]["score"]` by `1.0` (`StatUpdate`) and sets `Setup("kick off")` with `restart_position = None`, `restart_team = Some(conceding)`
-- **AND** `Touchline(pos, last)` sets `Setup("throw in")` with `restart_position = Some(pos)`, `restart_team = Some(last.opposite())`
+- **AND** `Touchline(pos, last)` clamps `restart_position` to `(clamp(pos.x, 0.0, W), 0.0, clamp(pos.z, 0.0, L))` and sets `Setup("throw in")` with `restart_team = Some(last.opposite())`
 - **AND** `GoalLine(pos, last)` (with `attacking = B` if `pos.z < L/2` else `A`) sets `Setup("goal kick")` at `(W/2, 0, 5.5)` or `(W/2, 0, L - 5.5)` with `restart_team = Some(last.opposite())` when `last == attacking`, or `Setup("corner")` at nearest corner `{(0,0,0), (W,0,0), (0,0,L), (W,0,L)}` with `restart_team = Some(attacking)` when `last != attacking`
 - **AND** all players are reset to `DecisionState::Idle` (not `Requested`) so `DecisionSystem` does not preempt `assign_setup_decisions` on the transition tick, and `restart_position` and `restart_team` are latched before `Setup` ticks clear `ball_state.last_possessing_team = None`
 
 ### Requirement: FootballGameManager Setup Orchestration and Readiness Transition
 
-On every `Setup(reason)` tick, `FootballGameManager` SHALL: (1) pin the ball to `restart_position.unwrap_or(ball.initial_position)` (`velocity = 0`, free ownership, `last_possessing_team = None`), (2) for players in `DecisionState::Idle`, resolve their set-piece key and assign `DecisionState::Pending(Run(Point(ball_target)))` (`"on_ball"`) or `DecisionState::Pending(Run(Region))` from `tactical.toml`, recording `last_error` on failure, and (3) mark `Stop` players `is_ready = true`, transitioning all players to `DecisionState::Requested` and entering `Play` once all are ready.
+On every `Setup(reason)` tick, `FootballGameManager` SHALL pin the ball to `restart_position.unwrap_or(ball.initial_position)` (`velocity = 0`, free ownership, `last_possessing_team = None`). Fixed set pieces (`"kick off"`, `"goal kick"`, `"corner"`) transition `Idle -> Pending(Run)` from `tactical.toml`/`"on_ball"`. Floating set pieces (`"throw in"`) transition `Idle -> DecisionState::Requested` so `DecisionSystem` invokes scripts, then enter `Play` once all players are `is_ready`.
 
 #### Scenario: Perspective-aware set-piece key resolution and Play transition
-- **WHEN** `FootballGameManager` assigns `Setup(reason)` targets on pitch `(W, L)`
-- **THEN** key resolution computes `ownership = "own"` iff `restart_team == Some(player_team)` else `"opp"` (at initial kickoff `restart_team == None`, so both teams resolve `"kick off opp"`), `side = "left"` iff `(A: x < W/2, B: x >= W/2)` else `"right"`, and `half = "own half"` iff `(A: z < L/2, B: z >= L/2)` else `"opp half"`, forming `"{reason} {ownership}"`, `"corner {ownership} {side}"`, or `"throw in {ownership} {side} {half}"`
+- **WHEN** `FootballGameManager` assigns `Setup(reason)` targets for fixed set pieces (`"kick off"`, `"goal kick"`, or `"corner"`) on pitch `(W, L)`
+- **THEN** key resolution computes `ownership = "own"` iff `restart_team == Some(player_team)` else `"opp"` (at initial kickoff `restart_team == None`, so both teams resolve `"kick off opp"`) and `side = "left"` iff `(A: x < W/2, B: x >= W/2)` else `"right"`, forming `"{reason} {ownership}"` or `"corner {ownership} {side}"`
 - **AND** valid targets transition `Idle -> DecisionState::Pending(decision)` and emit `DecisionAssigned { reason: None }`, and once every player reaches `Stop` (`is_ready == true`), all players transition to `DecisionState::Requested` and `StageChange { stage: Play }` is emitted
 
+#### Scenario: Floating set piece delegates initial positioning to DecisionSystem
+- **WHEN** `FootballGameManager` runs `Setup("throw in")` on players in `DecisionState::Idle`
+- **THEN** it pins the ball to `restart_position` and transitions `Idle -> DecisionState::Requested` so `DecisionSystem` invokes each player's Lua set-piece handler once
+- **AND** once every player reaches `Stop` (`is_ready == true`), all players transition to `DecisionState::Requested` and `FootballGameManager` emits `StageChange { stage: Play }`
+
 #### Scenario: Unknown setup reason or missing tactical region error handling
-- **WHEN** `Setup(reason)` key resolution fails for an unknown `reason` or a non-taker lacks a region for the resolved key
+- **WHEN** `Setup(reason)` key resolution fails for an unknown `reason` or a non-taker lacks a region for a resolved fixed set-piece key
 - **THEN** `player_states[i].last_error` is populated, `player_states[i].decision` remains `DecisionState::Idle` (so `DecisionSystem` does not invoke scripts or overwrite `last_error`) and the player stays stationary, and `is_ready` remains `false`
