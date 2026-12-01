@@ -35,7 +35,10 @@ use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use ynwa_core::journal::JournalEvent;
+use ynwa_core::physics_util::distance_2d;
 use ynwa_core::system::System;
+use ynwa_core::systems::decision::util::resolve_target_point;
+use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
 use ynwa_core::team::Team;
 
 use crate::events::{check_events, FootballEvent};
@@ -65,6 +68,7 @@ impl System for FootballGameManager {
                 game.state.ball_state.last_possessing_team = None;
 
                 self.assign_setup_decisions(game, timestamp);
+                self.enforce_defensive_clearance(game, timestamp);
                 self.check_player_readiness(game);
                 self.transition_to_play_if_ready(game, timestamp);
             }
@@ -257,6 +261,75 @@ impl FootballGameManager {
         }
     }
 
+    /// Pushes every defending player found inside the set-piece clearance radius
+    /// back to `R_min` from the restart spot.
+    fn enforce_defensive_clearance(&self, game: &mut Game, timestamp: f32) {
+        let GameStage::Setup(reason) = &game.state.stage else {
+            return;
+        };
+        let (Some(restart_team), Some(clearance)) =
+            (game.state.restart_team, clearance_radius(reason))
+        else {
+            return;
+        };
+
+        let origin = game
+            .state
+            .restart_position
+            .unwrap_or(game.config().ball.initial_position);
+        let field_width = game.config().field.width().get::<meter>();
+        let field_length = game.config().field.length().get::<meter>();
+        let grid_dims = game.config().field.grid_dimensions();
+        let player_count = game.config().players.len();
+
+        for index in 0..player_count {
+            let player_def = &game.config().players[index];
+            if player_def.team == restart_team {
+                continue;
+            }
+            let player_team = player_def.team;
+            let number = player_def.number;
+
+            let violating_point = {
+                let player_state = &game.state.player_states[index];
+                match player_state.current_decision() {
+                    Some(Decision::Stop) => Some(player_state.position),
+                    Some(decision) => resolve_target_point(decision, field_width, grid_dims),
+                    None => None,
+                }
+            };
+            let Some(point) = violating_point else {
+                continue;
+            };
+            if distance_2d(&point, &origin) >= clearance {
+                continue;
+            }
+
+            let pushed = pushed_point(
+                point,
+                origin,
+                clearance + ARRIVAL_THRESHOLD_METERS,
+                player_team,
+                field_width,
+                field_length,
+            );
+            let decision = Decision::Run(DecisionTarget::Point(pushed));
+
+            game.state.player_states[index].is_ready = false;
+            game.state.player_states[index].decision = DecisionState::Pending(decision.clone());
+            game.record(
+                timestamp,
+                JournalEvent::DecisionAssigned {
+                    player_index: index,
+                    team: player_team,
+                    number,
+                    decision,
+                    reason: None,
+                },
+            );
+        }
+    }
+
     fn handle_event(&self, game: &mut Game, event: FootballEvent, timestamp: f32) {
         match event {
             FootballEvent::Goal(team) => {
@@ -391,6 +464,84 @@ const GOAL_KICK_OFFSET: f32 = 5.5;
 
 /// Distance from the ball within which a floating set piece already has a taker.
 const TAKER_RADIUS_METERS: f32 = 1.0;
+
+/// Below this distance the push-out direction is undefined.
+const COINCIDENT_EPSILON: f32 = 1e-4;
+
+/// Slack allowed when checking whether a clamped push-out still reaches its target radius.
+const CLEARANCE_EPSILON: f32 = 1e-4;
+
+/// Minimum defender distance from the restart spot for a given set-piece reason.
+fn clearance_radius(reason: &str) -> Option<f32> {
+    match reason {
+        "throw in" => Some(2.0),
+        "corner" | "kick off" | "goal kick" => Some(9.15),
+        _ => None,
+    }
+}
+
+/// Point at `target_radius` from `origin`, clamped to the pitch, with fallbacks
+/// for a coincident defender and for a boundary that would shorten the push.
+fn pushed_point(
+    point: Point3D,
+    origin: Point3D,
+    target_radius: f32,
+    defender_team: Team,
+    field_width: f32,
+    field_length: f32,
+) -> Point3D {
+    let direction = unit_direction(origin, point).unwrap_or_else(|| {
+        unit_direction(
+            origin,
+            own_goal_center(defender_team, field_width, field_length),
+        )
+        .unwrap_or((1.0, 0.0))
+    });
+
+    let candidate = clamp_to_pitch(
+        point_along(origin, direction, target_radius),
+        field_width,
+        field_length,
+    );
+    if distance_2d(&candidate, &origin) + CLEARANCE_EPSILON >= target_radius {
+        return candidate;
+    }
+
+    let pitch_center = Point3D::on_ground(field_width / 2.0, field_length / 2.0);
+    match unit_direction(origin, pitch_center) {
+        Some(direction) => point_along(origin, direction, target_radius),
+        None => candidate,
+    }
+}
+
+fn own_goal_center(team: Team, field_width: f32, field_length: f32) -> Point3D {
+    let z = match team {
+        Team::A => 0.0,
+        Team::B => field_length,
+    };
+    Point3D::on_ground(field_width / 2.0, z)
+}
+
+fn unit_direction(from: Point3D, to: Point3D) -> Option<(f32, f32)> {
+    let dx = to.x.get::<meter>() - from.x.get::<meter>();
+    let dz = to.z.get::<meter>() - from.z.get::<meter>();
+    let length = (dx * dx + dz * dz).sqrt();
+    (length >= COINCIDENT_EPSILON).then(|| (dx / length, dz / length))
+}
+
+fn point_along(origin: Point3D, (dx, dz): (f32, f32), distance: f32) -> Point3D {
+    Point3D::on_ground(
+        origin.x.get::<meter>() + dx * distance,
+        origin.z.get::<meter>() + dz * distance,
+    )
+}
+
+fn clamp_to_pitch(point: Point3D, field_width: f32, field_length: f32) -> Point3D {
+    Point3D::on_ground(
+        point.x.get::<meter>().clamp(0.0, field_width),
+        point.z.get::<meter>().clamp(0.0, field_length),
+    )
+}
 
 /// Maps a setup reason + runtime state to the SET_PIECE_KEY for a specific player.
 ///

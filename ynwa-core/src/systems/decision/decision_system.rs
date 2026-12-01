@@ -12,7 +12,7 @@ use super::util::resolve_target_point;
 /// Distance threshold (metres) at which a running player is considered to have reached their target.
 /// Applied every tick in both Setup and Play stages to stop the player immediately,
 /// without waiting for the next script invocation (which may be seconds away).
-const ARRIVAL_THRESHOLD_METERS: f32 = 0.5;
+pub const ARRIVAL_THRESHOLD_METERS: f32 = 0.5;
 
 // Design: DecisionSystem delegates decision-making to DecisionMaker implementations.
 // This separates coordination (when to decide) from strategy (what to decide).

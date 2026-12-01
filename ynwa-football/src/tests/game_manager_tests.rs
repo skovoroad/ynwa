@@ -13,6 +13,7 @@ use ynwa_core::game::{
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::region::{GridCell, Region};
 use ynwa_core::system::System;
+use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
 use ynwa_core::systems::{DecisionSystem, PlayerReactionSystem};
 use ynwa_core::team::Team;
 
@@ -454,6 +455,11 @@ fn test_handle_event_resets_decision_to_idle() {
 /// Standard football field (production orientation) with one player per team.
 /// Team A goal: z < 0, Team B goal: z > field_length.
 fn create_standard_game() -> Game {
+    create_standard_game_with_ball(BallDef::default())
+}
+
+/// Same as [`create_standard_game`], but with a custom initial ball position.
+fn create_standard_game_with_ball(ball: BallDef) -> Game {
     use crate::field_builder::create_football_field;
 
     let field = create_football_field();
@@ -483,7 +489,7 @@ fn create_standard_game() -> Game {
                 start_regions(start_region),
             ),
         ],
-        ball: BallDef::default(),
+        ball,
         referees: vec![],
         team_a_id: "team_a".to_string(),
         team_b_id: "team_b".to_string(),
@@ -1375,5 +1381,383 @@ fn setup_error_survives_reaction_and_decision_systems() {
                 "player {index} last_error must be preserved"
             );
         }
+    }
+}
+
+// --- defensive clearance during Setup ---
+
+const THROW_IN_CLEARANCE_METERS: f32 = 2.0;
+const STANDARD_CLEARANCE_METERS: f32 = 9.15;
+const CLEARANCE_TOLERANCE: f32 = 1e-3;
+
+struct ClearanceCase {
+    reason: &'static str,
+    restart_position: Option<Point3D>,
+    ball: BallDef,
+    radius: f32,
+    violating_point: Point3D,
+}
+
+impl ClearanceCase {
+    fn origin(&self) -> Point3D {
+        self.restart_position.unwrap_or(self.ball.initial_position)
+    }
+}
+
+fn clearance_cases(field_width: f32, field_length: f32) -> Vec<ClearanceCase> {
+    let center = Point3D::on_ground(field_width / 2.0, field_length / 2.0);
+    vec![
+        ClearanceCase {
+            reason: "throw in",
+            restart_position: Some(Point3D::from_meters(0.0, 0.0, 30.0)),
+            ball: BallDef::default(),
+            radius: THROW_IN_CLEARANCE_METERS,
+            violating_point: Point3D::from_meters(1.0, 0.0, 30.0),
+        },
+        ClearanceCase {
+            reason: "corner",
+            restart_position: Some(Point3D::from_meters(0.0, 0.0, 0.0)),
+            ball: BallDef::default(),
+            radius: STANDARD_CLEARANCE_METERS,
+            violating_point: Point3D::from_meters(5.0, 0.0, 0.0),
+        },
+        ClearanceCase {
+            reason: "kick off",
+            restart_position: None,
+            ball: BallDef {
+                initial_position: center,
+            },
+            radius: STANDARD_CLEARANCE_METERS,
+            violating_point: Point3D::on_ground(
+                center.x.get::<meter>() + 5.0,
+                center.z.get::<meter>(),
+            ),
+        },
+        ClearanceCase {
+            reason: "goal kick",
+            restart_position: Some(Point3D::from_meters(field_width / 2.0, 0.0, 5.5)),
+            ball: BallDef::default(),
+            radius: STANDARD_CLEARANCE_METERS,
+            violating_point: Point3D::from_meters(field_width / 2.0, 0.0, 10.0),
+        },
+    ]
+}
+
+fn horizontal_distance(a: Point3D, b: Point3D) -> f32 {
+    let dx = a.x.get::<meter>() - b.x.get::<meter>();
+    let dz = a.z.get::<meter>() - b.z.get::<meter>();
+    (dx * dx + dz * dz).sqrt()
+}
+
+/// Asserts that `pushed` sits `radius` from `origin` on the ray `origin -> reference`.
+fn assert_pushed_toward(
+    pushed: Point3D,
+    origin: Point3D,
+    reference: Point3D,
+    radius: f32,
+    label: &str,
+) {
+    let px = pushed.x.get::<meter>() - origin.x.get::<meter>();
+    let pz = pushed.z.get::<meter>() - origin.z.get::<meter>();
+    let rx = reference.x.get::<meter>() - origin.x.get::<meter>();
+    let rz = reference.z.get::<meter>() - origin.z.get::<meter>();
+
+    let pushed_length = (px * px + pz * pz).sqrt();
+    let reference_length = (rx * rx + rz * rz).sqrt();
+
+    assert!(
+        (horizontal_distance(pushed, origin) - radius).abs() < CLEARANCE_TOLERANCE,
+        "{label}: pushed distance {} must equal {radius}",
+        horizontal_distance(pushed, origin)
+    );
+
+    let dot = (px * rx + pz * rz) / (pushed_length * reference_length);
+    let cross = (px * rz - pz * rx) / (pushed_length * reference_length);
+    assert!(
+        dot > 0.0,
+        "{label}: push must move away from the restart spot"
+    );
+    assert!(
+        cross.abs() < CLEARANCE_TOLERANCE,
+        "{label}: push must stay on the ray toward the reference point (cross={cross})"
+    );
+}
+
+fn assert_on_pitch(point: Point3D, field_width: f32, field_length: f32, label: &str) {
+    let x = point.x.get::<meter>();
+    let z = point.z.get::<meter>();
+    assert!(
+        (-CLEARANCE_TOLERANCE..=field_width + CLEARANCE_TOLERANCE).contains(&x),
+        "{label}: pushed x={x} outside pitch"
+    );
+    assert!(
+        (-CLEARANCE_TOLERANCE..=field_length + CLEARANCE_TOLERANCE).contains(&z),
+        "{label}: pushed z={z} outside pitch"
+    );
+}
+
+#[test]
+fn defensive_run_target_inside_clearance_is_pushed_out_by_reason() {
+    let field = crate::field_builder::create_football_field();
+    let field_width = field.width().get::<meter>();
+    let field_length = field.length().get::<meter>();
+
+    for case in clearance_cases(field_width, field_length) {
+        let origin = case.origin();
+        let mut game = create_standard_game_with_ball(case.ball);
+        game.state.stage = GameStage::Setup(case.reason.to_string());
+        game.state.restart_position = case.restart_position;
+        game.state.restart_team = Some(Team::A);
+        game.state.player_states[1].decision =
+            DecisionState::Pending(Decision::Run(DecisionTarget::Point(case.violating_point)));
+        game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
+        let collection = attach_journal(&mut game);
+
+        FootballGameManager::new().update(&mut game, 0.0);
+
+        let pushed = match game.state.player_states[1].current_decision() {
+            Some(Decision::Run(DecisionTarget::Point(point))) => *point,
+            other => panic!("{}: expected pushed Run(Point), got {other:?}", case.reason),
+        };
+        assert_pushed_toward(
+            pushed,
+            origin,
+            case.violating_point,
+            case.radius + ARRIVAL_THRESHOLD_METERS,
+            case.reason,
+        );
+        assert_on_pitch(pushed, field_width, field_length, case.reason);
+        assert!(
+            !game.state.player_states[1].is_ready,
+            "{}: defender must not be ready after push-out",
+            case.reason
+        );
+
+        let expected = Decision::Run(DecisionTarget::Point(pushed));
+        let emitted = collection.borrow().iter().any(|entry| {
+            let JournalEvent::DecisionAssigned {
+                player_index,
+                decision,
+                ..
+            } = &entry.event
+            else {
+                return false;
+            };
+            *player_index == 1 && *decision == expected
+        });
+        assert!(
+            emitted,
+            "{}: push-out must emit DecisionAssigned",
+            case.reason
+        );
+    }
+}
+
+#[test]
+fn defensive_stop_position_inside_clearance_is_pushed_out_by_reason() {
+    let field = crate::field_builder::create_football_field();
+    let field_width = field.width().get::<meter>();
+    let field_length = field.length().get::<meter>();
+
+    for case in clearance_cases(field_width, field_length) {
+        let origin = case.origin();
+        let mut game = create_standard_game_with_ball(case.ball);
+        game.state.stage = GameStage::Setup(case.reason.to_string());
+        game.state.restart_position = case.restart_position;
+        game.state.restart_team = Some(Team::A);
+        game.state.player_states[1].position = case.violating_point;
+        game.state.player_states[1].decision = DecisionState::Active(Decision::Stop);
+        game.state.player_states[0].decision =
+            DecisionState::Pending(Decision::Run(DecisionTarget::Point(origin)));
+
+        FootballGameManager::new().update(&mut game, 0.0);
+
+        let pushed = match game.state.player_states[1].current_decision() {
+            Some(Decision::Run(DecisionTarget::Point(point))) => *point,
+            other => panic!("{}: expected pushed Run(Point), got {other:?}", case.reason),
+        };
+        assert_pushed_toward(
+            pushed,
+            origin,
+            case.violating_point,
+            case.radius + ARRIVAL_THRESHOLD_METERS,
+            case.reason,
+        );
+        assert_on_pitch(pushed, field_width, field_length, case.reason);
+        assert!(
+            !game.state.player_states[1].is_ready,
+            "{}: defender must not be ready after push-out",
+            case.reason
+        );
+    }
+}
+
+#[test]
+fn coincident_defender_falls_back_to_own_goal_direction() {
+    let field = crate::field_builder::create_football_field();
+    let field_width = field.width().get::<meter>();
+    let field_length = field.length().get::<meter>();
+    let origin = Point3D::from_meters(0.0, 0.0, 0.0);
+    // Team B defends the far goal at z = field_length.
+    let own_goal_center = Point3D::on_ground(field_width / 2.0, field_length);
+
+    let cases = [
+        (
+            DecisionState::Pending(Decision::Run(DecisionTarget::Point(origin))),
+            None,
+        ),
+        (DecisionState::Active(Decision::Stop), Some(origin)),
+    ];
+
+    for (decision, position) in cases {
+        let mut game = create_standard_game();
+        game.state.stage = GameStage::Setup("corner".to_string());
+        game.state.restart_position = Some(origin);
+        game.state.restart_team = Some(Team::A);
+        if let Some(position) = position {
+            game.state.player_states[1].position = position;
+        }
+        game.state.player_states[1].decision = decision;
+        game.state.player_states[0].decision =
+            DecisionState::Pending(Decision::Run(DecisionTarget::Point(origin)));
+
+        FootballGameManager::new().update(&mut game, 0.0);
+
+        let pushed = match game.state.player_states[1].current_decision() {
+            Some(Decision::Run(DecisionTarget::Point(point))) => *point,
+            other => panic!("expected pushed Run(Point), got {other:?}"),
+        };
+        assert_pushed_toward(
+            pushed,
+            origin,
+            own_goal_center,
+            STANDARD_CLEARANCE_METERS + ARRIVAL_THRESHOLD_METERS,
+            "coincident",
+        );
+        assert_on_pitch(pushed, field_width, field_length, "coincident");
+    }
+}
+
+#[test]
+fn corner_clamping_falls_back_toward_pitch_center() {
+    let field = crate::field_builder::create_football_field();
+    let field_width = field.width().get::<meter>();
+    let field_length = field.length().get::<meter>();
+    let origin = Point3D::from_meters(0.0, 0.0, 0.0);
+    let pitch_center = Point3D::on_ground(field_width / 2.0, field_length / 2.0);
+
+    let mut game = create_standard_game();
+    game.state.stage = GameStage::Setup("corner".to_string());
+    game.state.restart_position = Some(origin);
+    game.state.restart_team = Some(Team::A);
+    // Ray from the corner leaves the field through the goal line, so clamping would
+    // shorten the push below the clearance radius.
+    game.state.player_states[1].decision = DecisionState::Pending(Decision::Run(
+        DecisionTarget::Point(Point3D::from_meters(0.5, 0.0, -0.5)),
+    ));
+    game.state.player_states[0].decision =
+        DecisionState::Pending(Decision::Run(DecisionTarget::Point(origin)));
+
+    FootballGameManager::new().update(&mut game, 0.0);
+
+    let pushed = match game.state.player_states[1].current_decision() {
+        Some(Decision::Run(DecisionTarget::Point(point))) => *point,
+        other => panic!("expected pushed Run(Point), got {other:?}"),
+    };
+    assert_pushed_toward(
+        pushed,
+        origin,
+        pitch_center,
+        STANDARD_CLEARANCE_METERS + ARRIVAL_THRESHOLD_METERS,
+        "corner clamp",
+    );
+    assert_on_pitch(pushed, field_width, field_length, "corner clamp");
+}
+
+#[test]
+fn defender_at_or_beyond_clearance_radius_is_left_untouched() {
+    let field = crate::field_builder::create_football_field();
+    let field_width = field.width().get::<meter>();
+    let field_length = field.length().get::<meter>();
+
+    for case in clearance_cases(field_width, field_length) {
+        let origin = case.origin();
+        let untouched_target = Point3D::on_ground(
+            origin.x.get::<meter>(),
+            origin.z.get::<meter>() + case.radius + 1.0,
+        );
+        let decision =
+            DecisionState::Pending(Decision::Run(DecisionTarget::Point(untouched_target)));
+
+        let mut game = create_standard_game_with_ball(case.ball);
+        game.state.stage = GameStage::Setup(case.reason.to_string());
+        game.state.restart_position = case.restart_position;
+        game.state.restart_team = Some(Team::A);
+        game.state.player_states[1].decision = decision.clone();
+        game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
+
+        FootballGameManager::new().update(&mut game, 0.0);
+
+        assert_eq!(
+            game.state.player_states[1].decision, decision,
+            "{}: defender beyond the clearance radius must be untouched",
+            case.reason
+        );
+    }
+}
+
+#[test]
+fn attacking_player_inside_clearance_is_not_pushed() {
+    let origin = Point3D::from_meters(0.0, 0.0, 0.0);
+
+    let mut game = create_standard_game();
+    game.state.stage = GameStage::Setup("corner".to_string());
+    game.state.restart_position = Some(origin);
+    game.state.restart_team = Some(Team::A);
+    let attacker_decision = DecisionState::Pending(Decision::Run(DecisionTarget::Point(origin)));
+    game.state.player_states[0].decision = attacker_decision.clone();
+    game.state.player_states[1].decision = attacker_decision.clone();
+
+    FootballGameManager::new().update(&mut game, 0.0);
+
+    assert_eq!(
+        game.state.player_states[0].decision, attacker_decision,
+        "attacking player of restart_team must not be pushed"
+    );
+    assert!(
+        matches!(
+            game.state.player_states[1].current_decision(),
+            Some(Decision::Run(DecisionTarget::Point(point))) if *point != origin
+        ),
+        "defending player at the restart spot must be pushed out"
+    );
+}
+
+#[test]
+fn neutral_kick_off_does_not_push_either_team() {
+    let field = crate::field_builder::create_football_field();
+    let center = Point3D::on_ground(
+        field.width().get::<meter>() / 2.0,
+        field.length().get::<meter>() / 2.0,
+    );
+
+    let mut game = create_standard_game_with_ball(BallDef {
+        initial_position: center,
+    });
+    game.state.stage = GameStage::Setup("kick off".to_string());
+    game.state.restart_position = None;
+    game.state.restart_team = None;
+    let decision = DecisionState::Pending(Decision::Run(DecisionTarget::Point(center)));
+    for player_state in &mut game.state.player_states {
+        player_state.decision = decision.clone();
+    }
+
+    FootballGameManager::new().update(&mut game, 0.0);
+
+    for (index, player_state) in game.state.player_states.iter().enumerate() {
+        assert_eq!(
+            player_state.decision, decision,
+            "player {index} must be untouched when restart_team is None"
+        );
     }
 }

@@ -3,7 +3,10 @@ mod decision_system;
 mod scripted_decision_maker;
 pub mod util;
 
-pub use decision_system::{DecisionError, DecisionMaker, DecisionSystem, PlaceholderDecisionMaker};
+pub use decision_system::{
+    DecisionError, DecisionMaker, DecisionSystem, PlaceholderDecisionMaker,
+    ARRIVAL_THRESHOLD_METERS,
+};
 pub use scripted_decision_maker::ScriptedDecisionMaker;
 
 use crate::game::{Decision, DecisionTarget};

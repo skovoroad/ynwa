@@ -30,8 +30,8 @@ In `FootballGameManager::update` during `Setup(reason)`, run the clearance pass 
 - If `distance_2d(point, origin) < r_min`:
   - Compute unit direction `dir` along `(point - origin)`.
   - If `distance_2d(point, origin) < 1e-4` (coincident), fall back to unit direction toward the defender's own goal center.
-  - Compute `pushed = clamp(origin + dir * r_min, [0, W] x [0, L])`.
-  - If clamping near a corner leaves `distance_2d(pushed, origin) < r_min`, fall back to `origin + unit(pitch_center - origin) * r_min`.
+  - Compute `pushed = clamp(origin + dir * (r_min + 0.5), [0, W] x [0, L])`. The `0.5` m margin is `ynwa_core`'s public `ARRIVAL_THRESHOLD_METERS` (the `DecisionSystem` arrival threshold); without it a player pushed to exactly `r_min` would be stopped within `0.5` m of that target, land inside the radius, and be re-pushed every tick, livelocking `Setup`.
+  - If clamping near a corner leaves `distance_2d(pushed, origin) < r_min + 0.5`, fall back to `origin + unit(pitch_center - origin) * (r_min + 0.5)`.
   - Set `player_state.decision = DecisionState::Pending(Decision::Run(DecisionTarget::Point(pushed)))`, reset `is_ready = false`, and emit `JournalEvent::DecisionAssigned { reason: None }`.
 
 Rationale: one uniform geometric pass enforces fair restarts for both scripted floating set pieces and static `tactical.toml` set pieces, prevents exploits across the board, and makes adding future set pieces (such as `"free kick"` -> `9.15` m) a single match arm.
@@ -50,5 +50,5 @@ None beyond adjusting any existing test fixture that places a defender closer th
 
 | Test (in `ynwa-football/src/tests/game_manager_tests.rs`) | Boundary / edge case | Traces to |
 |---|---|---|
-| Parameterized defensive push-out tests by set-piece reason | `"throw in"` (`R_min = 2.0` m), `"corner"` (`9.15` m), `"kick off"` (`9.15` m around `ball.initial_position` when `restart_team = Some(_)`), `"goal kick"` (`9.15` m) — covering defender `Run` target `< R_min`, defender `Stop` `< R_min`, coincident point (own-goal fallback), corner-boundary outward ray (pitch-center fallback), and defender at `>= R_min` (untouched) | `Defensive clearance push-out during set pieces` |
+| Parameterized defensive push-out tests by set-piece reason | `"throw in"` (`R_min = 2.0` m), `"corner"` (`9.15` m), `"kick off"` (`9.15` m around `ball.initial_position` when `restart_team = Some(_)`), `"goal kick"` (`9.15` m) — covering defender `Run` target `< R_min`, defender `Stop` `< R_min`, coincident point (own-goal fallback), corner-boundary outward ray (pitch-center fallback), and defender at `>= R_min` (untouched); pushed point at `R_min + 0.5` m | `Defensive clearance push-out during set pieces` |
 | Attacking players and neutral kickoff (`restart_team == None`) are never pushed out | attacking player (`player_team == restart_team`) targeting `origin` (`0.0` m) keeps their decision untouched; `Setup("kick off")` with `restart_team == None` does not push either team | `Defensive clearance push-out during set pieces` |
