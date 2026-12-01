@@ -11,7 +11,8 @@
 
 ## Workflow follow-up
 
-- Apply and archive only after `floating-throw-in-handlers` is archived.
+- `floating-throw-in-handlers` is archived (2026-12-01), so its precondition is met.
 - Re-sync `specs/football-rules/spec.md` against the updated main spec if `set-piece-defensive-clearance` is archived before this change.
+- If `set-piece-restart-stage` is archived first, re-sync both scenarios' final `Play` transition to the `Restart(reason)` → `Play` flow.
 - Archive the change after the project's review requirements are satisfied.
 

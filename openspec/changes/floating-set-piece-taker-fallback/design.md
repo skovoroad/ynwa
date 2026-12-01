@@ -27,7 +27,7 @@ Rationale: the other 21 players remain `Stop` + `is_ready = true`, so `Setup` wa
 
 ## Risks / Trade-offs
 
-- [Spec overlap with `floating-throw-in-handlers` and `set-piece-defensive-clearance`] All three modify `FootballGameManager Setup Orchestration and Readiness Transition` in `football-rules/spec.md`. → Apply/archive after `floating-throw-in-handlers`, and re-sync the delta against the main spec if `set-piece-defensive-clearance` archives first.
+- [Spec overlap with `floating-throw-in-handlers`, `set-piece-defensive-clearance`, and `set-piece-restart-stage`] All modify `FootballGameManager Setup Orchestration and Readiness Transition` in `football-rules/spec.md`. → `floating-throw-in-handlers` is already archived, so that precondition is met; re-sync the delta against the main spec if `set-piece-defensive-clearance` archives first. If `set-piece-restart-stage` applies first, its ready→`Restart(reason)`→`Play` flow replaces this change's direct ready→`Play` clauses, so update both scenarios and the matching tests before archiving.
 
 ## Migration Plan
 
@@ -39,5 +39,5 @@ None.
 |---|---|---|
 | Extra pass assigns closest attacking player when none is within `1.0` m | all players `is_ready == true`, all attackers `> 1.0` m → stays in `Setup`, closest attacker gets `Run(Point(restart_position))` and `is_ready = false`, `DecisionAssigned` emitted | `Floating set-piece extra pass assigns closest attacking player when none is on the ball` |
 | Lowest `player_index` tie-break in extra pass | two attacking players equidistant from `restart_position` → lower `player_index` is selected | `Floating set-piece extra pass assigns closest attacking player when none is on the ball` |
-| Direct `Play` transition when an attacker is already within `1.0` m | attacking player at `<= 1.0` m and all `is_ready == true` → transitions immediately to `Play` without extra pass | `Floating set-piece extra pass assigns closest attacking player when none is on the ball` |
+| Direct `Play` transition when an attacker is already within `1.0` m | attacking player at `<= 1.0` m and all `is_ready == true` → transitions immediately to `Play` without extra pass | `Floating set piece delegates initial positioning to DecisionSystem` |
 
