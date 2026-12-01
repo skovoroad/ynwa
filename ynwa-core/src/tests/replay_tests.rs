@@ -13,9 +13,11 @@ use crate::journal::{JournalEntry, JournalEvent};
 use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
 use crate::region::GridCell;
 use crate::system::System;
-use crate::systems::PhysicsSystem;
+use crate::systems::{
+    ActionSystem, DecisionError, DecisionMaker, DecisionSystem, PhysicsSystem, PlayerReactionSystem,
+};
 use crate::team::Team;
-use crate::test_utils::deterministic_rng;
+use crate::test_utils::{attach_journal, deterministic_rng};
 use crate::world::World;
 use std::collections::HashMap;
 use uom::si::length::meter;
@@ -138,6 +140,18 @@ fn all_decision_states() -> Vec<DecisionState> {
         DecisionState::Pending(Decision::Stop),
         DecisionState::Active(Decision::Stop),
     ]
+}
+
+struct FixedDecisionMaker(Decision);
+
+impl DecisionMaker for FixedDecisionMaker {
+    fn make_decision(
+        &mut self,
+        _game: &Game,
+        _player_index: usize,
+    ) -> Result<(Decision, Option<String>), DecisionError> {
+        Ok((self.0.clone(), None))
+    }
 }
 
 /// Asserts the replay contract fields of two worlds are identical (both replays are deterministic).
@@ -390,6 +404,50 @@ fn decision_assigned_activates_every_initial_state() {
             ),
             "DecisionAssigned must activate {initial:?}"
         );
+    }
+}
+
+#[test]
+fn live_and_replay_agree_on_decision_state() {
+    const STEP: f32 = 0.1;
+    const STEPS: u64 = 40;
+    let target = Point3D::from_meters(90.0, 0.0, 50.0);
+
+    let mut live = World::new(game());
+    live.add_system(Box::new(PlayerReactionSystem::new()));
+    live.add_system(Box::new(DecisionSystem::new().with_decision_maker(
+        Box::new(FixedDecisionMaker(Decision::Run(DecisionTarget::Point(
+            target,
+        )))),
+    )));
+    live.add_system(Box::new(ActionSystem::new()));
+    live.add_system(Box::new(PhysicsSystem::new()));
+    let journal = attach_journal(live.game_mut());
+
+    let mut live_states = Vec::new();
+    for _ in 0..STEPS {
+        live.step(STEP);
+        live_states.push(live.game().state().clone());
+    }
+
+    let mut replay = World::new(game());
+    replay.add_system(Box::new(ReplayDriver::new(journal.borrow().clone())));
+    replay.add_system(Box::new(PhysicsSystem::new()));
+
+    for (step, live_state) in live_states.iter().enumerate() {
+        replay.step(STEP);
+        let replay_state = replay.game().state();
+        for (index, (live_player, replay_player)) in live_state
+            .player_states
+            .iter()
+            .zip(&replay_state.player_states)
+            .enumerate()
+        {
+            assert_eq!(
+                live_player.decision, replay_player.decision,
+                "step {step} player {index} decision"
+            );
+        }
     }
 }
 

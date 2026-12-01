@@ -62,5 +62,5 @@ Replay world construction SHALL initialize `Game` from `record.header.config`, o
 
 #### Scenario: Observable state equivalence vs excluded internal coordination flags
 - **WHEN** a match recorded on a platform with `timestep` is replayed step-by-step with `timestep` on the same platform
-- **THEN** at every step, `elapsed_time`, `stage`, `restart_position`, `restart_team`, `team_stats`, `player_stats`, all `BallState` fields, and `player_states[i].{position, velocity, current_decision, decision_reason}` match the recorded run within `1e-4`, and `check_events` evaluated before each `Play` step matches `decode_football_events(&record.journal)`
-- **AND** internal live-pipeline coordination flags `player_states[i].{needs_decision, is_ready, last_error, decision_processed, last_decision_time}` are excluded from replay equivalence guarantees
+- **THEN** at every step, `elapsed_time`, `stage`, `restart_position`, `restart_team`, `team_stats`, `player_stats`, all `BallState` fields, and `player_states[i].{position, velocity, decision, decision_reason}` match the recorded run within `1e-4`, and `check_events` evaluated before each `Play` step matches `decode_football_events(&record.journal)`
+- **AND** internal replay-coordination fields `player_states[i].{is_ready, last_error, last_decision_time}` are excluded from replay equivalence guarantees

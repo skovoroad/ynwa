@@ -495,6 +495,16 @@ impl Game {
                 .or_default()
                 .set("score", score.b as f64);
         }
+        assert!(
+            !matches!(self.state.stage, GameStage::Setup(_))
+                || self
+                    .state
+                    .player_states
+                    .iter()
+                    .all(|player_state| !matches!(player_state.decision, DecisionState::Requested)),
+            "players must not be `DecisionState::Requested` while the game is in `Setup`; \
+             reset decisions before applying a Setup stage"
+        );
         Ok(())
     }
 

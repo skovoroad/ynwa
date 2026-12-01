@@ -1,7 +1,7 @@
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, Game, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
+    BallDef, DecisionState, Game, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
     REGION_START_POSITION,
 };
 use crate::region::{GridCell, Region};
@@ -61,6 +61,9 @@ fn game() -> Game {
 #[test]
 fn applies_stage() {
     let mut game = game();
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Idle;
+    }
     let spec = PartialStateSpec {
         stage: Some(GameStage::Setup("throw in".to_string())),
         ..Default::default()
@@ -69,6 +72,18 @@ fn applies_stage() {
     game.apply_state_spec(&spec).unwrap();
 
     assert_eq!(game.state.stage, GameStage::Setup("throw in".to_string()));
+}
+
+#[test]
+#[should_panic(expected = "must not be `DecisionState::Requested`")]
+fn rejects_requested_players_when_applying_setup_stage() {
+    let mut game = game();
+    let spec = PartialStateSpec {
+        stage: Some(GameStage::Setup("throw in".to_string())),
+        ..Default::default()
+    };
+
+    game.apply_state_spec(&spec).unwrap();
 }
 
 #[test]

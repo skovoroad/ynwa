@@ -228,6 +228,7 @@ fn setup_decision_and_play_transition_are_recorded() {
         entries[0].event,
         JournalEvent::DecisionAssigned {
             player_index: 0,
+            reason: None,
             ..
         }
     ));

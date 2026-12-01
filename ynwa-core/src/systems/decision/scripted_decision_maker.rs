@@ -411,8 +411,8 @@ impl DecisionMaker for ScriptedDecisionMaker {
                 .make_decision(player_index, &context)
                 .map_err(|e| DecisionError::RuntimeError(format!("Engine error: {}", e)))?,
             crate::game::GameStage::Setup(_) => {
-                // DecisionSystem must never call make_decision during Setup — it should
-                // skip scripted decisions entirely (see the is_setup guard in decision_system.rs).
+                // DecisionSystem calls scripts only for `DecisionState::Requested`, and no
+                // system sets `Requested` during Setup (the manager owns Setup transitions).
                 // Reaching this branch means a caller bug: fail loudly instead of hiding it.
                 return Err(DecisionError::RuntimeError(
                     "ScriptedDecisionMaker::make_decision called during Setup stage; \
