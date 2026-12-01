@@ -1,7 +1,11 @@
 schema: spec-driven
 
 context: |
-  Language: chat and dialogue in Russian; all OpenSpec artifacts and project docs in English.
+  Language: all chat output, including reports and summaries produced by OpenSpec
+  workflows (verify, update, sync, archive), in Russian; all OpenSpec artifacts,
+  specs, project docs, code, and commit messages in English. English templates in
+  OpenSpec skills define structure only: translate headings and prose, keep paths,
+  identifiers, requirement names, and quoted spec/code text unchanged.
 
   Project overview:
   YNWA is a programmable football manager. The user defines player attributes and tactical positions (regular play and set pieces) in TOML, writes player decision-making AI in Lua, and runs/watches matches. Simulation advances deterministically by caller-polled steps over custom kinematics (sport-agnostic `ynwa-core` + football rules in `ynwa-football`), and player AI in `Play` is delegated entirely to stateless per-tick Lua scripts (`ynwa-decisions`).
