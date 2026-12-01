@@ -21,6 +21,8 @@ goalkeeper_play = {
     i_have_ball       = default_goalkeeper_with_ball,
     team_has_ball     = function() return run_to_defence_position() end,
     opponent_has_ball = function() return default_goalkeeper_cover_position() end,
+    team_has_set_piece = run_to_defence_position,
+    opponent_has_set_piece = default_goalkeeper_cover_position,
 }
 
 function nonforward_with_ball()
