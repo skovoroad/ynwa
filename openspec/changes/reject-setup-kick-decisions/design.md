@@ -2,7 +2,7 @@
 
 ## Context
 
-After `scripted-setup-decisions`, `DecisionSystem` invokes `DecisionMaker` during `GameStage::Setup(_)` whenever `needs_decision == true`. Any non-positioning `Decision` variant (currently `Decision::Kick`, and potentially future action variants) cannot advance `Setup` readiness and would stall `Setup` indefinitely. See `proposal.md` for motivation.
+`DecisionSystem` invokes `DecisionMaker` during `GameStage::Setup(_)` whenever `player_state.decision` is `DecisionState::Requested`. Any non-positioning `Decision` variant (currently `Decision::Kick`, and potentially future action variants) cannot advance `Setup` readiness and would stall `Setup` indefinitely. See `proposal.md` for motivation.
 
 ## Goals / Non-Goals
 
@@ -21,7 +21,7 @@ After `scripted-setup-decisions`, `DecisionSystem` invokes `DecisionMaker` durin
 In the `Ok((decision, reason))` arm of `DecisionSystem::update`:
 - If `is_setup && !matches!(decision, Decision::Run(_) | Decision::Stop)`:
   - Set `player_state.last_error = Some(...)` with a descriptive message.
-  - Assign `player_state.current_decision = Some(Decision::Stop)`, `decision_reason = None`, `decision_processed = false`, `needs_decision = false`, `last_decision_time = timestamp`.
+  - Set `player_state.decision = DecisionState::Pending(Decision::Stop)`, `player_state.decision_reason = None`, `player_state.last_decision_time = timestamp`.
   - Emit `JournalEvent::DecisionAssigned { decision: Decision::Stop, reason: None, .. }`.
 
 Rationale: using an allowlist (`Run(_) | Stop`) rather than a denylist (`Kick`) automatically rejects any future non-positioning `Decision` variant in `Setup(_)` without needing to remember to update a blocklist, while keeping `Decision::Stop` legal for players intentionally holding position.
@@ -40,6 +40,6 @@ None.
 
 | Test (in `ynwa-core` `decision_system` tests) | Boundary / edge case | Traces to |
 |---|---|---|
-| Disallowed decision (`Decision::Kick`) during `Setup(_)` is rejected with `Stop` fallback | `DecisionMaker` returns `Kick` in `GameStage::Setup("throw in")` → `last_error.is_some()`, `current_decision == Some(Decision::Stop)`, `decision_processed == false`, `needs_decision == false`, `JournalEvent::DecisionAssigned { decision: Stop, reason: None }` emitted | `Non-positioning decision rejected during Setup with Stop fallback` |
-| Allowed decisions (`Decision::Run(_)` and `Decision::Stop`) during `Setup(_)` succeed without error | `DecisionMaker` returns `Run` or `Stop` in `GameStage::Setup(_)` → stored normally with `last_error == None` | `Decision System Arrival Check and Setup Guard` |
-| `Decision::Kick` during `Play` remains unaffected | `DecisionMaker` returns `Kick` in `GameStage::Play` → stored normally as `Some(Decision::Kick { .. })` with `last_error == None` | `Decision System Arrival Check and Setup Guard` |
+| Disallowed decision (`Decision::Kick`) during `Setup(_)` is rejected with `Stop` fallback | `DecisionMaker` returns `Kick` in `GameStage::Setup("throw in")` → `last_error.is_some()`, `decision == DecisionState::Pending(Decision::Stop)`, `decision_reason == None`, `JournalEvent::DecisionAssigned { decision: Stop, reason: None }` emitted | `Non-positioning decision rejected during Setup with Stop fallback` |
+| Allowed decisions (`Decision::Run(_)` and `Decision::Stop`) during `Setup(_)` succeed without error | `DecisionMaker` returns `Run` or `Stop` in `GameStage::Setup(_)` → stored as `DecisionState::Pending(...)` with `last_error == None` | `Decision System Arrival Check and Setup Guard` |
+| `Decision::Kick` during `Play` remains unaffected | `DecisionMaker` returns `Kick` in `GameStage::Play` → stored as `DecisionState::Pending(Decision::Kick { .. })` with `last_error == None` | `Decision System Arrival Check and Setup Guard` |

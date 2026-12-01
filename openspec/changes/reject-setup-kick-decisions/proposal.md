@@ -2,11 +2,11 @@
 
 ## Why
 
-Once `DecisionSystem` invokes Lua scripts during `GameStage::Setup(_)` (`scripted-setup-decisions`), a user script can return a non-positioning action (currently `Decision::Kick`, or any future non-positioning `Decision` variant) inside a set-piece handler. Because `FootballGameManager` only marks a player ready upon reaching `Decision::Stop`, such a decision stalls `Setup` indefinitely. Enforcing an explicit allowlist of positioning decisions (`Decision::Run(_)` and `Decision::Stop`) during `Setup(_)` — falling back to `Decision::Stop` with `last_error` for anything else — prevents `Setup` from hanging and stays safe as new `Decision` variants are added.
+Because `DecisionSystem` invokes Lua scripts during `GameStage::Setup(_)`, a user script can return a non-positioning action (currently `Decision::Kick`, or any future non-positioning `Decision` variant) inside a set-piece handler. Because `FootballGameManager` only marks a player ready upon reaching `Decision::Stop`, such a decision stalls `Setup` indefinitely. Enforcing an explicit allowlist of positioning decisions (`Decision::Run(_)` and `Decision::Stop`) during `Setup(_)` — falling back to `DecisionState::Pending(Decision::Stop)` with `last_error` for anything else — prevents `Setup` from hanging and stays safe as new `Decision` variants are added.
 
 ## What Changes
 
-- Update `DecisionSystem::update` (`ynwa-core/src/systems/decision/decision_system.rs`) to enforce a `Setup(_)` decision allowlist: only `Decision::Run(_)` and `Decision::Stop` are accepted during `GameStage::Setup(_)`. Any other `Decision` variant (currently `Decision::Kick`) records a descriptive `last_error`, assigns `Decision::Stop` (`decision_processed = false`, `needs_decision = false`, `last_decision_time = timestamp`), and emits `JournalEvent::DecisionAssigned { decision: Stop, reason: None }`.
+- Update `DecisionSystem::update` (`ynwa-core/src/systems/decision/decision_system.rs`) to enforce a `Setup(_)` decision allowlist: only `Decision::Run(_)` and `Decision::Stop` are accepted during `GameStage::Setup(_)`. Any other `Decision` variant (currently `Decision::Kick`) records a descriptive `last_error`, sets `player_state.decision = DecisionState::Pending(Decision::Stop)` (`decision_reason = None`, `last_decision_time = timestamp`), and emits `JournalEvent::DecisionAssigned { decision: Stop, reason: None }`.
 - Update `core-simulation` (`Decision System Arrival Check and Setup Guard` — adds `Non-positioning decision rejected during Setup with Stop fallback` scenario).
 
 ## Capabilities
@@ -24,4 +24,3 @@ None.
 
 - `ynwa-core/src/systems/decision/decision_system.rs` and its unit tests.
 - No `ynwa-football`, `ynwa-scripts`, or team config changes.
-- Depends on `scripted-setup-decisions`.
