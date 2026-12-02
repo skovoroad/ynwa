@@ -333,6 +333,7 @@ impl ScriptedDecisionMaker {
                 "stage": match &state.stage {
                     GameStage::Play => "play",
                     GameStage::Setup(_) => "setup",
+                    GameStage::Restart(_) => "restart",
                 },
                 "restart_team": state.restart_team.map(|team| format!("{:?}", team)),
             }
@@ -523,6 +524,20 @@ mod tests {
         assert_eq!(
             game_obj.get("restart_team").and_then(|v| v.as_str()),
             Some("B")
+        );
+    }
+
+    #[test]
+    fn test_context_game_stage_restart() {
+        let game = create_test_game_with_script_and_stage(
+            "function make_decision() return {action='stop'} end",
+            crate::game::GameStage::Restart("corner".to_string()),
+        );
+        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
+        let game_obj = context.get("game").unwrap();
+        assert_eq!(
+            game_obj.get("stage").and_then(|v| v.as_str()),
+            Some("restart")
         );
     }
 

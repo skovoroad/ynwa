@@ -1,5 +1,6 @@
 -- Pre-configured goalkeeper behavior. Do not modify.
 goalkeeper_play = {
+    i_have_set_piece   = default_goalkeeper_with_ball,
     i_have_ball       = default_goalkeeper_with_ball,
     ball_is_free      = default_goalkeeper_cover_position,
     team_has_ball     = run_to_defence_position,
@@ -266,6 +267,7 @@ end
 
 -- Team-level default behavior for all four possession states.
 team_play = {
+    i_have_set_piece   = default_set_piece_kick,
     i_have_ball       = midfielder_with_ball,
     ball_is_free      = handle_ball_is_free,
     team_has_ball     = team_has_ball_support,

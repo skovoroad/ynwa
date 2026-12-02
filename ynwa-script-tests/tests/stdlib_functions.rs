@@ -1613,6 +1613,84 @@ end
     );
 }
 
+#[test]
+fn test_default_set_piece_kick_passes_to_nearest_teammate() {
+    let script = r#"
+function make_decision()
+    return default_set_piece_kick()
+end
+"#;
+    use ynwa_core::team::Team;
+    let players = vec![
+        make_player(Team::A, 1, script),
+        make_player(Team::A, 2, ""),
+        make_player(Team::A, 3, ""),
+    ];
+    let mut game = create_test_game_with_all_preambles(players);
+    place_player(&mut game, 0, 10.0, 10.0);
+    place_player(&mut game, 1, 10.0, 30.0); // 20 m
+    place_player(&mut game, 2, 10.0, 16.0); // 6 m, nearest
+    let state = run_caller(game);
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let Some(Decision::Kick { target, .. }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
+    };
+    use uom::si::length::meter;
+    assert!((target.z.get::<meter>() - 16.0).abs() < 0.01);
+    assert_eq!(state.decision_reason.as_deref(), Some("pass_to_#3"));
+}
+
+#[test]
+fn test_default_set_piece_kick_custom_reason() {
+    let script = r#"
+function make_decision()
+    return default_set_piece_kick("restart")
+end
+"#;
+    use ynwa_core::team::Team;
+    let players = vec![
+        make_player(Team::A, 1, script),
+        make_player(Team::A, 2, ""),
+        make_player(Team::A, 3, ""),
+    ];
+    let mut game = create_test_game_with_all_preambles(players);
+    place_player(&mut game, 0, 10.0, 10.0);
+    place_player(&mut game, 1, 10.0, 30.0);
+    place_player(&mut game, 2, 10.0, 16.0);
+    let state = run_caller(game);
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    assert!(matches!(
+        state.current_decision(),
+        Some(Decision::Kick { .. })
+    ));
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("restart | pass_to_#3")
+    );
+}
+
+#[test]
+fn test_restart_make_decision_defaults_to_set_piece_kick() {
+    use ynwa_core::team::Team;
+    let players = vec![
+        make_player(Team::A, 1, ""),
+        make_player(Team::A, 2, ""),
+        make_player(Team::B, 1, ""),
+    ];
+    let mut game = create_test_game_with_all_preambles(players);
+    game.state.stage = GameStage::Restart("corner".to_string());
+    place_player(&mut game, 0, 10.0, 10.0);
+    place_player(&mut game, 1, 10.0, 16.0);
+    place_player(&mut game, 2, 10.0, 40.0);
+    let state = run_caller(game);
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let Some(Decision::Kick { target, .. }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
+    };
+    use uom::si::length::meter;
+    assert!((target.z.get::<meter>() - 16.0).abs() < 0.01);
+}
+
 // --- is_in_opponent_penalty_area (covers the internal is_in_region_obj) ---
 
 fn check_opponent_penalty_area(x: f32, z: f32) -> Option<Decision> {

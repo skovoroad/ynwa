@@ -1,3 +1,4 @@
+use crate::field::zones::Point3D;
 use crate::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use crate::journal::JournalEvent;
 use crate::physics_util::distance_2d;
@@ -5,6 +6,9 @@ use crate::region::GridCell;
 use crate::system::System;
 use std::fmt;
 use uom::si::length::meter;
+
+/// Reference pass speed (m/s) used for the forced restart kick.
+const RESTART_KICK_SPEED: f32 = 17.0;
 
 use super::convert_decision_to_display_orientation;
 use super::util::resolve_target_point;
@@ -113,6 +117,67 @@ impl DecisionSystem {
         eprintln!("Player {} decision error: {}", player_index, error);
         None // No decision on error by default
     }
+
+    /// Assigns the restart decision: a `Kick` passes through unchanged; any other
+    /// decision or an error falls back to a nearest-teammate pass so the restart
+    /// always completes in one tick.
+    fn assign_restart_decision(
+        &self,
+        game: &mut Game,
+        player_index: usize,
+        decision_result: DecisionOutcome,
+        timestamp: f32,
+    ) {
+        let field_width = game.config().field.width().get::<meter>();
+        let field_length = game.config().field.length().get::<meter>();
+        let grid_dims = game.config().field.grid_dimensions();
+        let player_team = game.config().players[player_index].team;
+        let player_number = game.config().players[player_index].number;
+
+        let (decision, reason, last_error) = match decision_result {
+            Ok((decision @ Decision::Kick { .. }, reason)) => {
+                let display = convert_decision_to_display_orientation(
+                    &decision,
+                    player_team,
+                    field_width,
+                    field_length,
+                    grid_dims,
+                );
+                (display, reason, None)
+            }
+            Ok((non_kick, _)) => (
+                restart_fallback_kick(game, player_index),
+                None,
+                Some(format!(
+                    "Non-kick decision {non_kick:?} is not allowed during Restart"
+                )),
+            ),
+            Err(error) => (
+                restart_fallback_kick(game, player_index),
+                None,
+                Some(error.to_string()),
+            ),
+        };
+
+        {
+            let player_state = &mut game.state.player_states[player_index];
+            player_state.decision = DecisionState::Pending(decision.clone());
+            player_state.decision_reason = reason.clone();
+            player_state.last_decision_time = timestamp;
+            player_state.last_error = last_error;
+        }
+
+        game.record(
+            timestamp,
+            JournalEvent::DecisionAssigned {
+                player_index,
+                team: player_team,
+                number: player_number,
+                decision,
+                reason,
+            },
+        );
+    }
 }
 
 impl Default for DecisionSystem {
@@ -124,6 +189,7 @@ impl Default for DecisionSystem {
 impl System for DecisionSystem {
     fn update(&mut self, game: &mut Game, timestamp: f32) {
         let player_count = game.state.player_states.len();
+        let is_restart = matches!(game.state.stage, GameStage::Restart(_));
 
         for player_index in 0..player_count {
             if stop_on_arrival(game, player_index, timestamp) {
@@ -141,6 +207,14 @@ impl System for DecisionSystem {
             }
 
             let decision_result = self.decision_maker.make_decision(game, player_index);
+
+            // `Restart` enforces the "must kick" rule in the engine: only the taker is
+            // `Requested`, and any non-`Kick` (or error) is replaced with a nearest-teammate pass.
+            if is_restart {
+                self.assign_restart_decision(game, player_index, decision_result, timestamp);
+                continue;
+            }
+
             let (decision_result, stage_error) =
                 enforce_stage_allowlist(decision_result, &game.state.stage);
 
@@ -308,6 +382,46 @@ fn handle_decision_error(
             },
         );
     }
+}
+
+/// Builds the forced `Kick` used when the restart decision is illegal or errors.
+///
+/// The target is already in display orientation (derived from physical positions), so
+/// it must not be run through `convert_decision_to_display_orientation` again.
+fn restart_fallback_kick(game: &Game, player_index: usize) -> Decision {
+    let target = nearest_teammate_position(game, player_index)
+        .unwrap_or_else(|| field_center_position(game));
+    Decision::Kick {
+        target,
+        speed: RESTART_KICK_SPEED,
+    }
+}
+
+/// Position of the nearest teammate (excluding the taker), or `None` for a lone player.
+fn nearest_teammate_position(game: &Game, player_index: usize) -> Option<Point3D> {
+    let my_team = game.config().players[player_index].team;
+    let my_position = game.state.player_states[player_index].position;
+    game.state
+        .player_states
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != player_index)
+        .filter(|(index, _)| game.config().players[*index].team == my_team)
+        .map(|(_, state)| state.position)
+        .min_by(|a, b| {
+            distance_2d(a, &my_position)
+                .partial_cmp(&distance_2d(b, &my_position))
+                .unwrap()
+        })
+}
+
+/// Center of the pitch, used as a fallback kick target when a lone taker has no teammates.
+fn field_center_position(game: &Game) -> Point3D {
+    Point3D::from_meters(
+        game.config().field.width().get::<meter>() / 2.0,
+        0.0,
+        game.config().field.length().get::<meter>() / 2.0,
+    )
 }
 
 #[cfg(test)]

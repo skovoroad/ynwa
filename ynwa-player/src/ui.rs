@@ -1,5 +1,5 @@
 use macroquad::prelude::*;
-use ynwa_core::game::{Decision, DecisionTarget, GameConfig, GameState};
+use ynwa_core::game::{Decision, DecisionTarget, GameConfig, GameStage, GameState};
 use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::team::Team;
 use ynwa_football::events::FootballEvent;
@@ -147,6 +147,14 @@ fn football_event_text(event: &FootballEvent) -> String {
     }
 }
 
+fn stage_label(stage: &GameStage) -> String {
+    match stage {
+        GameStage::Play => "Play".to_string(),
+        GameStage::Setup(reason) => format!("Setup({reason:?})"),
+        GameStage::Restart(reason) => format!("Restart ({reason})"),
+    }
+}
+
 fn event_text(event: &JournalEvent) -> String {
     match event {
         JournalEvent::DecisionAssigned {
@@ -192,7 +200,7 @@ fn event_text(event: &JournalEvent) -> String {
         JournalEvent::KickOutcome { team, number, .. } => {
             format!("Kick by {}", player_label(*team, *number))
         }
-        JournalEvent::StageChange { stage } => format!("Stage: {:?}", stage),
+        JournalEvent::StageChange { stage } => format!("Stage: {}", stage_label(stage)),
         JournalEvent::RestartSet {
             restart_position,
             restart_team,

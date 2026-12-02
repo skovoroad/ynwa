@@ -1,7 +1,7 @@
 use crate::events::FootballEvent;
 use crate::game_manager::FootballGameManager;
 use crate::test_utils::{attach_journal, deterministic_rng};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uom::si::f32::Length;
 use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Rectangle, ZoneGeometry};
@@ -214,7 +214,8 @@ fn test_game_resumes_after_event_triggered_setup() {
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
             start_regions(start_region.clone()),
-        )],
+        )
+        .with_set_piece_roles(HashSet::from(["kick off own".to_string()]))],
         ball: BallDef {
             initial_position: Point3D::new(
                 Length::new::<meter>(50.0),
@@ -259,6 +260,7 @@ fn test_game_resumes_after_event_triggered_setup() {
         "Player should not be ready initially"
     );
 
+    game.state.player_states[0].position = game.config().ball.initial_position;
     game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
 
     manager.update(&mut game, 0.0);
@@ -269,9 +271,19 @@ fn test_game_resumes_after_event_triggered_setup() {
 
     assert_eq!(
         game.state.stage,
-        GameStage::Play,
-        "Game should resume Play immediately after all players ready"
+        GameStage::Restart("kick off".to_string()),
+        "Game should enter Restart once the taker is ready"
     );
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Requested
+    );
+
+    // The taker's kick releases the ball on the next tick, waking everyone into Play.
+    game.state.ball_state.possessed_by = None;
+    manager.update(&mut game, 0.0);
+    assert_eq!(game.state.stage, GameStage::Play);
 }
 
 #[test]
@@ -887,6 +899,13 @@ fn setup_throw_in_transitions_to_play_once_all_players_are_ready() {
 
     manager.update(&mut game, 0.1);
 
+    assert_eq!(game.state.stage, GameStage::Restart("throw in".to_string()));
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+
+    // The taker's kick releases the ball on the next tick, waking everyone into Play.
+    game.state.ball_state.possessed_by = None;
+    manager.update(&mut game, 0.2);
+
     assert_eq!(game.state.stage, GameStage::Play);
     for player_state in &game.state.player_states {
         assert!(player_state.is_ready);
@@ -944,6 +963,12 @@ fn setup_throw_in_extra_pass_sends_closest_attacker_and_holds_setup() {
     game.state.player_states[1].position = restart;
     game.state.player_states[1].decision = DecisionState::Active(Decision::Stop);
     manager.update(&mut game, 0.2);
+
+    assert_eq!(game.state.stage, GameStage::Restart("throw in".to_string()));
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+
+    game.state.ball_state.possessed_by = None;
+    manager.update(&mut game, 0.3);
 
     assert_eq!(game.state.stage, GameStage::Play);
     assert!(game.state.player_states.iter().all(|p| p.is_ready));
@@ -1760,4 +1785,84 @@ fn neutral_kick_off_does_not_push_either_team() {
             "player {index} must be untouched when restart_team is None"
         );
     }
+}
+
+#[test]
+fn setup_grants_possession_and_requests_only_the_taker_then_enters_restart() {
+    let field = Field::from_meters(100.0, 60.0, 26, 44);
+    let grid_dims = field.grid_dimensions();
+    let start_region = grid_dims
+        .create_region(
+            GridCell::new(10, 10).unwrap(),
+            GridCell::new(11, 11).unwrap(),
+        )
+        .unwrap();
+
+    let player = |team: Team, number: u32, roles: &[&str]| {
+        PlayerDef::new(
+            team,
+            number,
+            format!("Player {number}"),
+            "function make_decision() return {} end".to_string(),
+            start_regions(start_region.clone()),
+        )
+        .with_set_piece_roles(roles.iter().map(|role| role.to_string()).collect())
+    };
+
+    let config = GameConfig {
+        field,
+        players: vec![
+            player(Team::A, 1, &["kick off own"]),
+            player(Team::B, 1, &["kick off opp"]),
+        ],
+        ball: BallDef {
+            initial_position: Point3D::from_meters(50.0, 0.0, 30.0),
+        },
+        referees: vec![],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: ynwa_core::game::ScriptingConfig::empty(),
+    };
+
+    let mut game = Game::with_stage(
+        config,
+        GameStage::Setup("kick off".to_string()),
+        deterministic_rng(),
+    );
+    game.state.restart_team = Some(Team::A);
+    game.state.player_states[0].position = game.config().ball.initial_position;
+    for player_state in &mut game.state.player_states {
+        player_state.decision = DecisionState::Active(Decision::Stop);
+    }
+    let journal = attach_journal(&mut game);
+
+    FootballGameManager::new().update(&mut game, 0.0);
+
+    assert_eq!(game.state.stage, GameStage::Restart("kick off".to_string()));
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.last_possessing_team, Some(Team::A));
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Requested
+    );
+    assert_eq!(game.state.player_states[1].decision, DecisionState::Idle);
+
+    let events = journal.borrow();
+    assert!(events.iter().any(|entry| matches!(
+        &entry.event,
+        JournalEvent::PossessionChange {
+            possessed_by: Some(0),
+            possessed_by_team: Some(Team::A),
+            last_possessing_team: Some(Team::A),
+            ..
+        }
+    )));
+    assert!(events.iter().any(|entry| matches!(
+        &entry.event,
+        JournalEvent::StageChange {
+            stage: GameStage::Restart(reason)
+        } if reason == "kick off"
+    )));
 }

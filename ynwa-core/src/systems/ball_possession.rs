@@ -23,7 +23,6 @@
 //! in favour of the lower index (stable sort).
 
 use crate::game::{DecisionState, Game};
-use crate::journal::JournalEvent;
 use crate::physics_util::distance_length;
 use crate::system::System;
 use uom::si::f32::Length;
@@ -103,7 +102,10 @@ fn find_nearby_players(game: &Game) -> Vec<usize> {
 
 impl System for BallPossessionSystem {
     fn update(&mut self, game: &mut Game, timestamp: f32) {
-        if matches!(game.state.stage, crate::game::GameStage::Setup(_)) {
+        if matches!(
+            game.state.stage,
+            crate::game::GameStage::Setup(_) | crate::game::GameStage::Restart(_)
+        ) {
             return;
         }
 
@@ -132,35 +134,17 @@ impl System for BallPossessionSystem {
 
         // Update possession if it changed
         if new_possession != game.state.ball_state.possessed_by {
-            game.state.ball_state.possessed_by = new_possession;
-            game.state.ball_state.last_possession_change_time = timestamp;
+            let winner = new_possession.expect("a possession change always names a winner");
 
-            // Sync ball velocity with the winner and record the possessing team
-            if let Some(player_idx) = new_possession {
-                game.state.ball_state.velocity = game.state.player_states[player_idx].velocity;
-                let team = game.config().players[player_idx].team;
-                game.state.ball_state.last_possessing_team = Some(team);
-            }
-            // Note: If new_possession is None (ball is free), last_possessing_team keeps previous value
+            // Sync ball velocity with the winner.
+            game.state.ball_state.velocity = game.state.player_states[winner].velocity;
 
-            // Request a fresh decision from every player when possession changes
+            // Request a fresh decision from every player when possession changes.
             for player_state in &mut game.state.player_states {
                 player_state.decision = DecisionState::Requested;
             }
 
-            let possessed_by_team = new_possession.map(|index| game.config().players[index].team);
-            let possessed_by_number =
-                new_possession.map(|index| game.config().players[index].number);
-
-            game.record(
-                timestamp,
-                JournalEvent::PossessionChange {
-                    possessed_by: game.state.ball_state.possessed_by,
-                    possessed_by_team,
-                    possessed_by_number,
-                    last_possessing_team: game.state.ball_state.last_possessing_team,
-                },
-            );
+            game.assign_possession(winner, timestamp);
         }
     }
 }

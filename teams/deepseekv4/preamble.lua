@@ -1,5 +1,6 @@
 -- Pre-configured goalkeeper behavior. Do not modify.
 goalkeeper_play = {
+    i_have_set_piece   = default_goalkeeper_with_ball,
     i_have_ball       = default_goalkeeper_with_ball,
     ball_is_free      = default_goalkeeper_cover_position,
     team_has_ball     = run_to_defence_position,
@@ -89,6 +90,7 @@ end
 
 -- Default handlers shared by every outfield player.
 team_play = {
+    i_have_set_piece   = default_set_piece_kick,
     i_have_ball       = outfield_with_ball,
     ball_is_free      = win_or_support,
     team_has_ball     = run_to_attack_position,

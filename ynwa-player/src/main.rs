@@ -276,7 +276,7 @@ fn replay_steps(recording: &Record, timestep: f32) -> u64 {
 fn advance(world: &mut World, simulation: &mut SimulationControl, duration: f32) {
     let speed = match world.game().state().stage {
         GameStage::Setup(_) => SETUP_SPEEDUP,
-        GameStage::Play => simulation.speed(),
+        GameStage::Play | GameStage::Restart(_) => simulation.speed(),
     };
     simulation.accumulate(get_frame_time() * speed);
 
@@ -312,7 +312,7 @@ fn advance_replay(
 ) {
     let speed = match world.game().state().stage {
         GameStage::Setup(_) => SETUP_SPEEDUP,
-        GameStage::Play => simulation.speed(),
+        GameStage::Play | GameStage::Restart(_) => simulation.speed(),
     };
     simulation.accumulate(get_frame_time() * speed);
 

@@ -22,6 +22,7 @@ local function take_or_hold_attack()
 end
 
 team_play = {
+    i_have_set_piece   = default_set_piece_kick,
     ball_is_free      = press_ball_or_defend,
     team_has_ball     = run_to_attack_position,
     opponent_has_ball = press_ball_or_defend,
@@ -30,6 +31,7 @@ team_play = {
 }
 
 goalkeeper_play = {
+    i_have_set_piece   = default_goalkeeper_with_ball,
     i_have_ball       = default_goalkeeper_with_ball,
     team_has_ball     = default_goalkeeper_cover_position,
     opponent_has_ball = default_goalkeeper_cover_position,

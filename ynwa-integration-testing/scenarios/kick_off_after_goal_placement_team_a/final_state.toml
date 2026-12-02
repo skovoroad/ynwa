@@ -1,9 +1,9 @@
 stage = "Play"
 
 [ball]
-position = { x = 33.5554, y = 0, z = 52.30769 }
-velocity = { x = 0, y = 0, z = 0 }
-possessed_by = { team = "A", number = 1 }
+position = { x = 33.944283, y = 0, z = 52.98119 }
+velocity = { x = -1.3899863, y = 0, z = 16.802605 }
+possessed_by = "none"
 last_possessing_team = "A"
 
 [setup]

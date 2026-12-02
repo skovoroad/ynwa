@@ -1,7 +1,7 @@
 stage = "Play"
 
 [ball]
-possessed_by = { team = "B", number = 1 }
+possessed_by = "none"
 last_possessing_team = "B"
 
 [[players]]

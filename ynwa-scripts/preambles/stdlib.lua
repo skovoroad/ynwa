@@ -494,6 +494,19 @@ do
         return pass_to(best_number, reason)
     end
 
+    -- Restart default: pass to the nearest teammate (excluding me).
+    function default_set_piece_kick(reason)
+        local nearest_number = nil
+        for number in order_by_distance_asc(teammate_numbers()) do
+            nearest_number = number
+            break
+        end
+        if nearest_number == nil then
+            error("default_set_piece_kick: no teammates to pass to")
+        end
+        return pass_to(nearest_number, reason)
+    end
+
     -- -----------------------------------------------------------------------------
     -- Decision dispatch
     -- -----------------------------------------------------------------------------
@@ -504,7 +517,9 @@ do
     -- Play states: "i_have_ball", "ball_is_free", "team_has_ball", "opponent_has_ball" -> error().
     function make_decision()
         local state
-        if is_setup_stage() then
+        if is_restart_stage() then
+            state = "i_have_set_piece"
+        elseif is_setup_stage() then
             if restart_team() == my_team_name() then
                 state = "team_has_set_piece"
             else
@@ -528,7 +543,10 @@ do
             return team_play[state]()
         end
 
-        -- Built-in defaults for Setup so teams without set-piece handlers never error.
+        -- Built-in defaults so teams without set-piece handlers never error.
+        if state == "i_have_set_piece" then
+            return default_set_piece_kick()
+        end
         if state == "team_has_set_piece" then
             return run_to_attack_position()
         end

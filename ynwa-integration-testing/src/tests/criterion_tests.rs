@@ -50,6 +50,30 @@ fn stage_matcher_covers_every_target() {
             GameStage::Setup("corner".into()),
             false,
         ),
+        (
+            StageMatcher::Restart { reason: None },
+            GameStage::Restart("throw in".into()),
+            true,
+        ),
+        (
+            StageMatcher::Restart { reason: None },
+            GameStage::Play,
+            false,
+        ),
+        (
+            StageMatcher::Restart {
+                reason: Some("throw in".to_string()),
+            },
+            GameStage::Restart("throw in".into()),
+            true,
+        ),
+        (
+            StageMatcher::Restart {
+                reason: Some("throw in".to_string()),
+            },
+            GameStage::Restart("corner".into()),
+            false,
+        ),
     ];
 
     for (matcher, actual, expected) in cases {
@@ -276,6 +300,12 @@ fn stage_match_helper_builds_every_variant() {
         crate::criterion::stage_matcher(StageNameDto::Setup, Some("corner".to_string())),
         StageMatcher::Setup {
             reason: Some("corner".to_string())
+        }
+    );
+    assert_eq!(
+        crate::criterion::stage_matcher(StageNameDto::Restart, Some("throw in".to_string())),
+        StageMatcher::Restart {
+            reason: Some("throw in".to_string())
         }
     );
 }

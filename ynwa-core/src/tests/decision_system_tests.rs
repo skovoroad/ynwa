@@ -965,3 +965,147 @@ fn test_play_accepts_kick_decision_without_error() {
     assert!(state.last_error.is_none());
     assert_eq!(state.decision, DecisionState::Pending(kick));
 }
+
+// ── Restart stage: taker-only dispatch and forced kick fallback ────────────
+
+fn make_restart_game_with_teammates() -> Game {
+    let field = Field::from_meters(100.0, 60.0, 26, 44);
+    let grid_dims = field.grid_dimensions();
+    let start_region = grid_dims
+        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
+        .unwrap();
+
+    let player = |team: Team, number: u32| {
+        PlayerDef::new(
+            team,
+            number,
+            format!("Player {number}"),
+            "function make_decision() return {} end".to_string(),
+            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+        )
+    };
+
+    let config = GameConfig {
+        field,
+        players: vec![
+            player(Team::A, 1),
+            player(Team::A, 2),
+            player(Team::A, 3),
+            player(Team::B, 1),
+        ],
+        ball: BallDef::default(),
+        referees: vec![RefereeDef::default()],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: crate::game::ScriptingConfig::empty(),
+    };
+
+    let mut game = Game::with_stage(
+        config,
+        GameStage::Restart("corner".to_string()),
+        deterministic_rng(),
+    );
+
+    // Taker at (50, 30); near teammate at (55, 30); far teammate at (70, 30); opponent at (0, 0).
+    game.state.player_states[0].position =
+        crate::field::zones::Point3D::from_meters(50.0, 0.0, 30.0);
+    game.state.player_states[1].position =
+        crate::field::zones::Point3D::from_meters(55.0, 0.0, 30.0);
+    game.state.player_states[2].position =
+        crate::field::zones::Point3D::from_meters(70.0, 0.0, 30.0);
+    game.state.player_states[3].position = crate::field::zones::Point3D::from_meters(0.0, 0.0, 0.0);
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+    game
+}
+
+#[test]
+fn test_restart_invokes_decision_maker_only_for_requested_taker() {
+    let calls = Arc::new(Mutex::new(0));
+    let mut game = make_restart_game_with_teammates();
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision: Decision::Stop,
+    }));
+
+    system.update(&mut game, 1.0);
+
+    assert_eq!(*calls.lock().unwrap(), 1, "only the taker may be invoked");
+}
+
+#[test]
+fn test_restart_passes_through_kick_decision() {
+    let kick = Decision::Kick {
+        target: crate::field::zones::Point3D::from_meters(60.0, 0.0, 30.0),
+        speed: 12.0,
+    };
+    let mut game = make_restart_game_with_teammates();
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::new(Mutex::new(0)),
+        decision: kick.clone(),
+    }));
+
+    system.update(&mut game, 1.0);
+
+    let state = &game.state.player_states[0];
+    assert!(state.last_error.is_none());
+    assert_eq!(state.decision, DecisionState::Pending(kick));
+    assert_eq!(state.decision_reason.as_deref(), Some("setup-decision"));
+}
+
+#[test]
+fn test_restart_falls_back_to_nearest_teammate_on_non_kick() {
+    let non_kicks = [
+        Decision::Run(DecisionTarget::Point(
+            crate::field::zones::Point3D::from_meters(80.0, 0.0, 30.0),
+        )),
+        Decision::Stop,
+    ];
+
+    for non_kick in non_kicks {
+        let mut game = make_restart_game_with_teammates();
+        let mut system =
+            DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+                calls: Arc::new(Mutex::new(0)),
+                decision: non_kick,
+            }));
+
+        system.update(&mut game, 1.0);
+
+        let state = &game.state.player_states[0];
+        assert!(
+            state.last_error.is_some(),
+            "non-Kick must record last_error"
+        );
+        match &state.decision {
+            DecisionState::Pending(Decision::Kick { target, speed }) => {
+                assert!((target.x.get::<meter>() - 55.0).abs() < 0.01);
+                assert!((target.z.get::<meter>() - 30.0).abs() < 0.01);
+                assert_eq!(*speed, 17.0);
+            }
+            other => panic!("expected Pending(Kick) toward nearest teammate, got {other:?}"),
+        }
+        assert_eq!(state.decision_reason, None);
+    }
+}
+
+#[test]
+fn test_restart_falls_back_to_nearest_teammate_on_error() {
+    let mut game = make_restart_game_with_teammates();
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(ErrorDecisionMaker));
+
+    system.update(&mut game, 1.0);
+
+    let state = &game.state.player_states[0];
+    assert!(state.last_error.is_some());
+    match &state.decision {
+        DecisionState::Pending(Decision::Kick { target, speed }) => {
+            assert!((target.x.get::<meter>() - 55.0).abs() < 0.01);
+            assert!((target.z.get::<meter>() - 30.0).abs() < 0.01);
+            assert_eq!(*speed, 17.0);
+        }
+        other => panic!("expected Pending(Kick) toward nearest teammate, got {other:?}"),
+    }
+}

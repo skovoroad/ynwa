@@ -70,7 +70,10 @@ impl System for FootballGameManager {
                 self.assign_setup_decisions(game, timestamp);
                 self.enforce_defensive_clearance(game, timestamp);
                 self.check_player_readiness(game);
-                self.transition_to_play_if_ready(game, timestamp);
+                self.transition_to_restart_if_ready(game, timestamp);
+            }
+            GameStage::Restart(_) => {
+                self.transition_to_play_when_ball_released(game, timestamp);
             }
             GameStage::Play => {
                 if let Some(event) = check_events(game) {
@@ -104,7 +107,7 @@ impl FootballGameManager {
         }
     }
 
-    fn transition_to_play_if_ready(&self, game: &mut Game, timestamp: f32) {
+    fn transition_to_restart_if_ready(&self, game: &mut Game, timestamp: f32) {
         if !game.state.player_states.iter().all(|p| p.is_ready) {
             return;
         }
@@ -113,6 +116,78 @@ impl FootballGameManager {
             return;
         }
 
+        let GameStage::Setup(reason) = &game.state.stage else {
+            return;
+        };
+        let reason = reason.clone();
+
+        // Sport-agnostic `Game::with_stage` leaves `restart_team` unset: with no taker there
+        // is no restart kick, so fall back to the original direct `Play` transition.
+        let Some(restart_team) = game.state.restart_team else {
+            self.enter_play(game, timestamp);
+            return;
+        };
+
+        let Some(taker) = self.identify_taker(game, &reason, restart_team) else {
+            return;
+        };
+
+        let ball_position = game.state.ball_state.position;
+        let taker_distance = distance_2d(&game.state.player_states[taker].position, &ball_position);
+        if taker_distance > TAKER_RADIUS_METERS {
+            game.state.player_states[taker].last_error = Some(format!(
+                "restart taker {taker} is {taker_distance:.2} m from the ball (must be within {TAKER_RADIUS_METERS:.2} m)"
+            ));
+        }
+        assert!(
+            taker_distance <= TAKER_RADIUS_METERS,
+            "restart taker {taker} is {taker_distance:.2} m from the ball (must be within {TAKER_RADIUS_METERS:.2} m)"
+        );
+
+        // Hand the ball to the taker and let only them decide the restart kick.
+        for (index, player_state) in game.state.player_states.iter_mut().enumerate() {
+            player_state.decision = if index == taker {
+                DecisionState::Requested
+            } else {
+                DecisionState::Idle
+            };
+        }
+        game.assign_possession(taker, timestamp);
+
+        let stage = GameStage::Restart(reason);
+        game.state.stage = stage.clone();
+        game.record(timestamp, JournalEvent::StageChange { stage });
+    }
+
+    /// Finds the restart taker of `restart_team` for the given `reason`.
+    fn identify_taker(&self, game: &Game, reason: &str, restart_team: Team) -> Option<usize> {
+        if reason == "throw in" {
+            // The extra-pass-selected player: the closest restart_team player to the ball.
+            return closest_restart_team_player(game, restart_team, game.state.ball_state.position)
+                .map(|(index, _)| index);
+        }
+
+        let field_width = game.config().field.width().get::<meter>();
+        for (index, player_def) in game.config().players.iter().enumerate() {
+            if player_def.team != restart_team {
+                continue;
+            }
+            let key = resolve_set_piece_key(
+                reason,
+                player_def.team,
+                Some(restart_team),
+                game.state.restart_position,
+                field_width,
+            )?;
+            if player_def.set_piece_roles.contains(key) {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    /// Sets every player `Requested` and enters `Play`.
+    fn enter_play(&self, game: &mut Game, timestamp: f32) {
         for player_state in &mut game.state.player_states {
             player_state.decision = DecisionState::Requested;
         }
@@ -123,6 +198,15 @@ impl FootballGameManager {
                 stage: GameStage::Play,
             },
         );
+    }
+
+    /// After the taker's `Kick` releases the ball (`possessed_by == None`), wake every
+    /// player and enter `Play`.
+    fn transition_to_play_when_ball_released(&self, game: &mut Game, timestamp: f32) {
+        if game.state.ball_state.possessed_by.is_some() {
+            return;
+        }
+        self.enter_play(game, timestamp);
     }
 
     /// Sends the closest player of the restart team to the ball when a floating
@@ -142,25 +226,12 @@ impl FootballGameManager {
             return false;
         };
 
-        // Lowest index wins ties because later equal distances do not replace it.
-        let mut closest: Option<(usize, f32)> = None;
-        for (index, player_def) in game.config().players.iter().enumerate() {
-            if player_def.team != restart_team {
-                continue;
-            }
-            let position = game.state.player_states[index].position;
-            let dx = position.x.get::<meter>() - restart_position.x.get::<meter>();
-            let dz = position.z.get::<meter>() - restart_position.z.get::<meter>();
-            let distance_squared = dx * dx + dz * dz;
-            if closest.is_none_or(|(_, best)| distance_squared < best) {
-                closest = Some((index, distance_squared));
-            }
-        }
-
-        let Some((index, distance_squared)) = closest else {
+        let Some((index, distance)) =
+            closest_restart_team_player(game, restart_team, restart_position)
+        else {
             return false;
         };
-        if distance_squared <= TAKER_RADIUS_METERS * TAKER_RADIUS_METERS {
+        if distance <= TAKER_RADIUS_METERS {
             return false;
         }
 
@@ -478,6 +549,26 @@ fn clearance_radius(reason: &str) -> Option<f32> {
         "corner" | "kick off" | "goal kick" => Some(9.15),
         _ => None,
     }
+}
+
+/// Returns the index and 2D distance of the `restart_team` player closest to `point`.
+/// Lowest index wins ties because later equal distances do not replace the best.
+fn closest_restart_team_player(
+    game: &Game,
+    restart_team: Team,
+    point: Point3D,
+) -> Option<(usize, f32)> {
+    let mut closest: Option<(usize, f32)> = None;
+    for (index, player_def) in game.config().players.iter().enumerate() {
+        if player_def.team != restart_team {
+            continue;
+        }
+        let distance = distance_2d(&game.state.player_states[index].position, &point);
+        if closest.is_none_or(|(_, best)| distance < best) {
+            closest = Some((index, distance));
+        }
+    }
+    closest
 }
 
 /// Point at `target_radius` from `origin`, clamped to the pitch, with fallbacks

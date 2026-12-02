@@ -242,6 +242,7 @@ impl ScriptingConfig {
 pub enum GameStage {
     Play,
     Setup(String),
+    Restart(String),
 }
 
 impl Default for GameStage {
@@ -310,7 +311,7 @@ impl Game {
                         let field_length = config.field.length().get::<meter>();
                         Point3D::from_meters(-5.0, 0.0, field_length / 2.0)
                     }
-                    GameStage::Play => {
+                    GameStage::Play | GameStage::Restart(_) => {
                         let start_region = config.players[idx]
                             .regions
                             .get(REGION_START_POSITION)
@@ -323,7 +324,7 @@ impl Game {
                 };
 
                 let decision = match &stage {
-                    GameStage::Setup(_) => DecisionState::Idle,
+                    GameStage::Setup(_) | GameStage::Restart(_) => DecisionState::Idle,
                     GameStage::Play => DecisionState::Requested,
                 };
 
@@ -385,6 +386,25 @@ impl Game {
     /// Writes an event to the journal sink. `timestamp` is the absolute step time.
     pub fn record(&mut self, timestamp: f32, event: JournalEvent) {
         self.journal_sink.push(timestamp, event);
+    }
+
+    /// Hands the ball to `owner`: updates `possessed_by`, `last_possessing_team`, and the
+    /// cooldown, and records the matching `PossessionChange` atomically.
+    pub fn assign_possession(&mut self, owner: usize, timestamp: f32) {
+        let team = self.config.players[owner].team;
+        let number = self.config.players[owner].number;
+        self.state.ball_state.possessed_by = Some(owner);
+        self.state.ball_state.last_possessing_team = Some(team);
+        self.state.ball_state.last_possession_change_time = timestamp;
+        self.record(
+            timestamp,
+            JournalEvent::PossessionChange {
+                possessed_by: Some(owner),
+                possessed_by_team: Some(team),
+                possessed_by_number: Some(number),
+                last_possessing_team: Some(team),
+            },
+        );
     }
 
     /// Attaches a recording sink; replaces the no-op default.

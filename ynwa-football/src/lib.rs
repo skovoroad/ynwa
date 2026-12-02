@@ -334,7 +334,12 @@ impl<'a> FootballWorldBuilder<'a> {
             },
         };
 
-        Ok(Game::with_stage(game_config, stage, rng))
+        let mut game = Game::with_stage(game_config, stage, rng);
+        // The initial kick-off is a standard set piece taken by Team A.
+        if matches!(&game.state.stage, GameStage::Setup(reason) if reason == "kick off") {
+            game.state.restart_team = Some(Team::A);
+        }
+        Ok(game)
     }
 }
 

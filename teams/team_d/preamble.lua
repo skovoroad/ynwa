@@ -18,6 +18,7 @@ end
 
 -- Assign via player_play in script.lua: player_play = goalkeeper_play
 goalkeeper_play = {
+    i_have_set_piece   = default_goalkeeper_with_ball,
     i_have_ball       = default_goalkeeper_with_ball,
     team_has_ball     = function() return run_to_defence_position() end,
     opponent_has_ball = function() return default_goalkeeper_cover_position() end,
@@ -89,6 +90,7 @@ local function take_or_hold_attack()
 end
 
 team_play = {
+    i_have_set_piece   = default_set_piece_kick,
     ball_is_free      = press_or_defend,
     team_has_ball     = press_or_attack,
     opponent_has_ball = press_or_defend,

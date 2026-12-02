@@ -6,6 +6,7 @@ use crate::FootballWorldBuilder;
 use std::cell::RefCell;
 use ynwa_core::game::GameStage;
 use ynwa_core::repository::{TeamRecord, TeamRepository};
+use ynwa_core::team::Team;
 use ynwa_repository::FsTeamRepository;
 
 /// Delegates to a real repository, replacing every team preamble with invalid Lua.
@@ -218,4 +219,20 @@ fn build_applies_requested_stage() {
 
     assert_eq!(world.game().config().players.len(), 22);
     assert_eq!(world.game().state().stage, GameStage::Play);
+}
+
+#[test]
+fn build_sets_restart_team_for_initial_kick_off() {
+    let repo = real_repository();
+
+    let world = FootballWorldBuilder::new(&repo, preambles_path())
+        .with_rng(deterministic_rng())
+        .build()
+        .expect("valid repository must build");
+
+    assert_eq!(
+        world.game().state().stage,
+        GameStage::Setup("kick off".to_string())
+    );
+    assert_eq!(world.game().state().restart_team, Some(Team::A));
 }

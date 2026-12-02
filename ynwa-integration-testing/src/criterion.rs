@@ -18,6 +18,7 @@ use crate::loader::ScenarioError;
 pub enum StageMatcher {
     Play,
     Setup { reason: Option<String> },
+    Restart { reason: Option<String> },
 }
 
 impl StageMatcher {
@@ -25,6 +26,9 @@ impl StageMatcher {
         match (self, stage) {
             (StageMatcher::Play, GameStage::Play) => true,
             (StageMatcher::Setup { reason }, GameStage::Setup(actual)) => {
+                reason.as_ref().is_none_or(|expected| expected == actual)
+            }
+            (StageMatcher::Restart { reason }, GameStage::Restart(actual)) => {
                 reason.as_ref().is_none_or(|expected| expected == actual)
             }
             _ => false,
@@ -153,6 +157,9 @@ pub fn stage_matcher(stage: StageNameDto, setup_reason: Option<String>) -> Stage
     match stage {
         StageNameDto::Play => StageMatcher::Play,
         StageNameDto::Setup => StageMatcher::Setup {
+            reason: setup_reason,
+        },
+        StageNameDto::Restart => StageMatcher::Restart {
             reason: setup_reason,
         },
     }

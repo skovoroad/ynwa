@@ -65,13 +65,28 @@ decision = "Stop"
 reason = "none"
 
 [[expect.journal]]
-type = "stage_change"
-stage = "Play"
-
-[[expect.journal]]
 type = "possession_change"
 possessed_by = { team = "B", number = 1 }
 last_possessing_team = "B"
+
+[[expect.journal]]
+type = "stage_change"
+stage = "Restart"
+setup_reason = "goal kick"
+
+[[expect.journal]]
+type = "decision_assigned"
+player = { team = "B", number = 1 }
+decision = "Kick"
+reason = "pass_to_#2"
+
+[[expect.journal]]
+type = "kick_outcome"
+player = { team = "B", number = 1 }
+
+[[expect.journal]]
+type = "stage_change"
+stage = "Play"
 
 [[expect.journal]]
 type = "decision_assigned"

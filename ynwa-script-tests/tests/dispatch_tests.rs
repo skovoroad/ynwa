@@ -189,3 +189,52 @@ fn test_setup_dispatch_builtin_default_opponent_has_set_piece() {
     assert_eq!(reason.as_deref(), Some("run_to_defence_position"));
     assert!(matches!(decision, Some(Decision::Run(_))));
 }
+
+// --- Restart stage: i_have_set_piece dispatch ---
+
+fn run_restart_dispatch(
+    team: Team,
+    script: &str,
+) -> (Option<Decision>, Option<String>, Option<String>) {
+    let mut game = create_test_game_for_set_piece_dispatch(team, script);
+    game.state.stage = GameStage::Restart("throw in".to_string());
+    request_decisions_for_all(&mut game);
+
+    let decision_maker = ScriptedDecisionMaker::new(&game).expect("ScriptedDecisionMaker");
+    let mut decision_system = DecisionSystem::new().with_decision_maker(Box::new(decision_maker));
+    decision_system.update(&mut game, 1.0);
+
+    let state = &game.state().player_states[0];
+    (
+        state.current_decision().cloned(),
+        state.decision_reason.clone(),
+        state.last_error.clone(),
+    )
+}
+
+#[test]
+fn test_restart_dispatch_team_play_i_have_set_piece() {
+    let script = r#"
+team_play = {
+    i_have_set_piece = function() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "team:i_have_set_piece"} end,
+}
+"#;
+    let (_, reason, error) = run_restart_dispatch(Team::A, script);
+    assert!(error.is_none(), "dispatch error: {:?}", error);
+    assert_eq!(reason.as_deref(), Some("team:i_have_set_piece"));
+}
+
+#[test]
+fn test_restart_dispatch_player_play_overrides_team_play() {
+    let script = r#"
+player_play = {
+    i_have_set_piece = function() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "player:i_have_set_piece"} end,
+}
+team_play = {
+    i_have_set_piece = function() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "team:i_have_set_piece"} end,
+}
+"#;
+    let (_, reason, error) = run_restart_dispatch(Team::A, script);
+    assert!(error.is_none(), "dispatch error: {:?}", error);
+    assert_eq!(reason.as_deref(), Some("player:i_have_set_piece"));
+}

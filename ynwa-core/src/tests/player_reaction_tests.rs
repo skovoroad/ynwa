@@ -136,6 +136,24 @@ fn setup_stage_leaves_every_decision_state_untouched() {
 }
 
 #[test]
+fn restart_stage_leaves_every_decision_state_untouched() {
+    for initial in decision_states() {
+        let mut game = create_test_game();
+        game.state.stage = GameStage::Restart("corner".to_string());
+        let mut system = PlayerReactionSystem::new();
+        game.state.player_states[0].decision = initial.clone();
+        game.state.player_states[0].last_decision_time = 0.0;
+
+        system.update(&mut game, 10.0);
+
+        assert_eq!(
+            game.state.player_states[0].decision, initial,
+            "Restart must not touch decision"
+        );
+    }
+}
+
+#[test]
 fn play_stage_requests_idle_and_active_players_on_interval() {
     let cell = GridCell::new(1, 1).unwrap();
     for initial in [

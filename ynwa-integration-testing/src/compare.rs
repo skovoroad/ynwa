@@ -622,6 +622,7 @@ fn stage_matches(
     match stage {
         Some(StageNameDto::Play) => matches!(actual, GameStage::Play),
         Some(StageNameDto::Setup) => setup_stage_matches(setup_reason, actual),
+        Some(StageNameDto::Restart) => restart_stage_matches(setup_reason, actual),
         None => match setup_reason {
             None => true,
             Some(_) => setup_stage_matches(setup_reason, actual),
@@ -638,6 +639,15 @@ fn setup_stage_matches(setup_reason: &Option<String>, actual: &GameStage) -> boo
     }
 }
 
+fn restart_stage_matches(reason: &Option<String>, actual: &GameStage) -> bool {
+    match actual {
+        GameStage::Restart(actual_reason) => reason
+            .as_ref()
+            .is_none_or(|expected| expected == actual_reason),
+        _ => false,
+    }
+}
+
 /// Matches a `[expect.stop] when = "stage"` expectation against the stage matcher that ended the
 /// run. A bare `setup_reason` still requires `Setup`.
 fn stop_stage_matches(
@@ -649,11 +659,13 @@ fn stop_stage_matches(
         (stage, actual),
         (StageNameDto::Play, StageMatcher::Play)
             | (StageNameDto::Setup, StageMatcher::Setup { .. })
+            | (StageNameDto::Restart, StageMatcher::Restart { .. })
     );
 
     stage_ok
         && setup_reason.as_ref().is_none_or(|expected| {
             matches!(actual, StageMatcher::Setup { reason: Some(reason) } if reason == expected)
+                || matches!(actual, StageMatcher::Restart { reason: Some(reason) } if reason == expected)
         })
 }
 

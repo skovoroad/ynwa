@@ -239,6 +239,12 @@ fn resolve_stage(initial: &InitialStateDto) -> GameStage {
                 .clone()
                 .unwrap_or_else(|| "kick off".to_string()),
         ),
+        Some(StageNameDto::Restart) => GameStage::Restart(
+            initial
+                .setup_reason
+                .clone()
+                .unwrap_or_else(|| "kick off".to_string()),
+        ),
     }
 }
 

@@ -1143,6 +1143,25 @@ fn setup_stage_leaves_every_initial_state_untouched() {
 }
 
 #[test]
+fn restart_stage_leaves_every_initial_state_untouched() {
+    for initial in decision_states() {
+        let mut game = possession_game_with_decision(
+            GameStage::Restart("corner".to_string()),
+            initial.clone(),
+        );
+        let mut system = BallPossessionSystem::new();
+
+        system.update(&mut game, 0.0);
+
+        assert_eq!(game.state.ball_state.possessed_by, None);
+        assert_eq!(
+            game.state.player_states[0].decision, initial,
+            "Restart must leave {initial:?} untouched"
+        );
+    }
+}
+
+#[test]
 fn test_records_possession_change() {
     let mut game = possession_game(
         Point3D::from_meters(50.0, 30.0, 0.0),

@@ -20,8 +20,11 @@ impl PlayerReactionSystem {
 
 impl System for PlayerReactionSystem {
     fn update(&mut self, game: &mut Game, timestamp: f32) {
-        // The Sport Game Manager owns all `Setup` decision transitions.
-        if matches!(game.state().stage, GameStage::Setup(_)) {
+        // The Sport Game Manager owns all `Setup` and `Restart` decision transitions.
+        if matches!(
+            game.state().stage,
+            GameStage::Setup(_) | GameStage::Restart(_)
+        ) {
             return;
         }
 

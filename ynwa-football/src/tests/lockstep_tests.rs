@@ -35,24 +35,31 @@ fn lockstep_config() -> GameConfig {
         .unwrap();
     let ball_position = start_region.center(grid_dims, field.width().get::<meter>());
 
-    let mut regions = HashMap::new();
-    regions.insert(REGION_START_POSITION.to_string(), start_region.clone());
-    let mut set_piece_roles = HashSet::new();
-    for key in crate::SET_PIECE_KEYS {
-        regions.insert((*key).to_string(), start_region.clone());
-        set_piece_roles.insert((*key).to_string());
-    }
-
-    let player = PlayerDef::new(Team::A, 1, "Striker".to_string(), String::new(), regions)
+    let make_player = |team: Team, number: u32| {
+        let mut regions = HashMap::new();
+        regions.insert(REGION_START_POSITION.to_string(), start_region.clone());
+        let mut set_piece_roles = HashSet::new();
+        for key in crate::SET_PIECE_KEYS {
+            regions.insert((*key).to_string(), start_region.clone());
+            set_piece_roles.insert((*key).to_string());
+        }
+        PlayerDef::new(
+            team,
+            number,
+            format!("Player {number}"),
+            String::new(),
+            regions,
+        )
         .with_reaction_rate(100)
         .with_speed_rate(100)
         .with_shot_power(100)
         .with_shot_accuracy(100)
-        .with_set_piece_roles(set_piece_roles);
+        .with_set_piece_roles(set_piece_roles)
+    };
 
     GameConfig {
         field,
-        players: vec![player],
+        players: vec![make_player(Team::A, 1), make_player(Team::B, 1)],
         ball: BallDef {
             initial_position: ball_position,
         },

@@ -99,6 +99,10 @@ fn stage_change_renders_stage() {
             GameStage::Setup("corner".to_string()),
             "Stage: Setup(\"corner\")",
         ),
+        (
+            GameStage::Restart("corner".to_string()),
+            "Stage: Restart (corner)",
+        ),
     ];
 
     for (stage, expected) in cases {

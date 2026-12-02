@@ -77,6 +77,11 @@ function is_setup_stage()
     return context.game.stage == "setup"
 end
 
+-- INTERNAL: true when the game is in a Restart stage (the taker's kick moment)
+function is_restart_stage()
+    return context.game.stage == "restart"
+end
+
 -- INTERNAL: team that initiates play at the current restart ("A", "B", or nil)
 function restart_team()
     return context.game.restart_team
