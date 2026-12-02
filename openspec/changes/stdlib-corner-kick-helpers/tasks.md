@@ -10,6 +10,6 @@
 ## 2. `kick_to_region(from, to, reason?)` and Team B Symmetry
 
 - [ ] 2.1 Red: add tests in `ynwa-script-tests/tests/stdlib_functions.rs` and `ynwa-script-tests/tests/team_orientation.rs` verifying `kick_to_region(from, to, reason?)` computes the region's metric center, uses `speed = 17.0` m/s, composes built-in/custom reasons, and reflects 180 degrees for `Team::B`; run `cargo test -p ynwa-script-tests` and confirm they fail
-- [ ] 2.2 Green: implement `kick_to_region(from, to, reason?)` in `ynwa-scripts/preambles/stdlib.lua` using `parse_notation`, `GAME_DATA.field`, `PASS_SPEED`, and `kick_to_position`; run `cargo test -p ynwa-script-tests` and confirm they pass
+- [ ] 2.2 Green: implement `kick_to_region(from, to, reason?)` in `ynwa-scripts/preambles/stdlib.lua` using `parse_notation`, `GAME_DATA.field`, `PASS_SPEED`, and `kick_to_position`, and remove the stale `assert(kick_to_region == nil, ...)` from `test_internal_and_removed_helpers_are_nil_in_player_scope` in `ynwa-script-tests/tests/stdlib_functions.rs`; run `cargo test -p ynwa-script-tests` and confirm they pass
 - [ ] 2.3 Run full workspace verification (`cargo test`, `cargo clippy --workspace --all-targets`, `cargo fmt --check`) and confirm zero warnings or failures
 
