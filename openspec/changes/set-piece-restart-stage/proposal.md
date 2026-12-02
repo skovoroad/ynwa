@@ -8,11 +8,11 @@ When a set piece transitions from `Setup` to `Play`, the taker immediately picks
 
 - Add `GameStage::Restart(String)` in `ynwa-core` between `Setup(reason)` and `Play` (no boolean flags on `GameState`).
   - `PlayerReactionSystem` and `BallPossessionSystem` are no-ops during `Restart(_)`.
-  - `DecisionSystem` invokes `DecisionMaker` during `Restart(_)` only for players with `needs_decision == true` (the taker). If `DecisionMaker` returns a non-`Kick` decision or errors during `Restart(_)`, `DecisionSystem` records `last_error` and falls back to kicking toward the nearest teammate so the restart always completes.
+  - `DecisionSystem` invokes `DecisionMaker` during `Restart(_)` only for players in `DecisionState::Requested` (the taker). If `DecisionMaker` returns a non-`Kick` decision or errors during `Restart(_)`, `DecisionSystem` records `last_error` and falls back to kicking toward the nearest teammate so the restart always completes.
 - Update `FootballWorldBuilder` (`ynwa-football`) so initial `Setup("kick off")` starts with `restart_team = Some(Team::A)`, making initial kick-off a standard set piece rather than a neutral special case.
 - Update `FootballGameManager` (`ynwa-football`):
-  - When `Setup(reason)` completes (all players ready and taker within `1.0` m of ball), grant possession to the taker (`possessed_by = Some(taker)`, `last_possessing_team = Some(taker_team)`), set `needs_decision = true` only on the taker (`false` on all others), and transition to `GameStage::Restart(reason)`.
-  - In `GameStage::Restart(_)`, once `possessed_by.is_none()` (the kick was executed by `ActionSystem`), wake all players (`needs_decision = true`) and transition to `GameStage::Play`.
+  - When `Setup(reason)` completes (all players ready and taker within `1.0` m of ball), grant possession to the taker (`possessed_by = Some(taker)`, `last_possessing_team = Some(taker_team)`), set `DecisionState::Requested` only on the taker (non-`Requested` on all others), and transition to `GameStage::Restart(reason)`.
+  - In `GameStage::Restart(_)`, once `possessed_by.is_none()` (the kick was executed by `ActionSystem`), set all players to `DecisionState::Requested` and transition to `GameStage::Play`.
 - Extend `context.game.stage` in `ScriptedDecisionMaker` to serialize `"restart"` during `Restart(_)`, add internal `is_restart_stage()` to `core.lua`, and add `default_set_piece_kick(reason?)` (pass to nearest teammate) plus `"i_have_set_piece"` dispatch in `stdlib.lua` (`player_play` -> `team_play` -> `default_set_piece_kick`).
 - Add explicit `i_have_set_piece` handlers to `team_play` (`default_set_piece_kick`) and `goalkeeper_play` (`default_goalkeeper_with_ball`) across all teams in `teams/` and in `context/user-docs/template/preamble.lua`.
 - Update `GameStage` match arms in `ynwa-player` (`main.rs` and UI display) to handle `GameStage::Restart(reason)`.

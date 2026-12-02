@@ -12,6 +12,10 @@
 - **WHEN** `PlayerReactionSystem` updates players in `GameStage::Play`
 - **THEN** `reaction_rate = 100` transitions `decision` to `DecisionState::Requested` every `0.5` s, `reaction_rate = 10` every `3.0` s, midpoint `reaction_rate = 55` every `1.75` s (`timestamp - last_decision_time >= interval`), and an already-`Requested` state remains `Requested` even before `interval` elapses
 
+#### Scenario: Setup stage leaves player decision state untouched
+- **WHEN** `PlayerReactionSystem` runs during `GameStage::Setup(_)` on players in `Idle`, `Requested`, `Pending(_)`, or `Active(_)`
+- **THEN** every player's `DecisionState` remains unchanged
+
 #### Scenario: Reaction and possession systems are inactive during Restart
 - **WHEN** the game is in `GameStage::Restart(_)` with `DecisionState::Requested` only on the taker and `possessed_by == Some(taker)`
 - **THEN** `PlayerReactionSystem` does not modify `decision` for any player
@@ -27,11 +31,27 @@
 
 ### Requirement: Decision System Arrival Check and Setup Guard
 
-`DecisionSystem` SHALL dispatch on `PlayerState::decision`: `Pending`/`Active` `Run` within `< 0.5` m XZ transitions to `Pending(Stop)`; `Requested` invokes `DecisionMaker` in `Play`, `Setup(_)`, and `Restart(_)`; `Idle` is a no-op. In `Restart(_)`, if `DecisionMaker` returns a non-`Kick` decision or an error, `DecisionSystem` MUST record `last_error` and transition to `DecisionState::Pending(Kick)` aimed at the nearest teammate.
+`DecisionSystem` SHALL dispatch on `PlayerState::decision` on every step:
+- `Pending(d)` or `Active(d)`: if `d` is `Run(target)` within XZ distance `< 0.5` m of its resolved target, assign `DecisionState::Pending(Decision::Stop)` (preserving `decision_reason`) and emit `DecisionAssigned { Stop, reason: None }`.
+- `Requested`: invoke `DecisionMaker` in `Play`, `Setup(_)`, and `Restart(_)`. In `Setup(_)`, only `Decision::Run(_)` and `Decision::Stop` are allowed; any other variant MUST record `last_error`, clear `decision_reason` to `None`, transition to `DecisionState::Pending(Decision::Stop)`, update `last_decision_time`, and emit `JournalEvent::DecisionAssigned { decision: Stop, reason: None }`. In `Restart(_)`, if `DecisionMaker` returns a non-`Kick` decision or an error, `DecisionSystem` MUST record `last_error` and transition to `DecisionState::Pending(Decision::Kick)` aimed at the nearest teammate.
+- `Idle`: no-op.
 
 #### Scenario: Automatic stop upon crossing the 0.5 m horizontal arrival threshold
 - **WHEN** a player in `DecisionState::Active(Decision::Run(_))` or `Pending(Decision::Run(_))` comes within `< 0.5` m of the resolved target point in the XZ plane
 - **THEN** `DecisionSystem` transitions the player to `DecisionState::Pending(Decision::Stop)`, emits `JournalEvent::DecisionAssigned` with `reason = None`, and `ActionSystem` zeroes the player's velocity and transitions to `Active(Stop)` within the same step
+
+#### Scenario: Exhaustive DecisionState transitions in DecisionSystem
+- **WHEN** `DecisionSystem` runs on players in `Idle`, `Requested`, `Pending(_)`, and `Active(_)`
+- **THEN** `Idle` leaves state unchanged without calling `DecisionMaker`; `Requested` invokes `DecisionMaker` and transitions to `Pending(display_decision)` on `Ok` or `Idle` (or `Pending(error_decision)`) on `Err`; and non-arrived `Pending`/`Active` decisions remain unchanged without calling `DecisionMaker`
+
+#### Scenario: Scripted setup decision invocation when manager requests a decision
+- **WHEN** the game is in `GameStage::Setup(_)` and a player is in `DecisionState::Requested`
+- **THEN** `DecisionSystem` invokes `DecisionMaker`, flips `Team::B` output to Display Orientation, transitions the player to `DecisionState::Pending(display_decision)`, and emits `JournalEvent::DecisionAssigned`
+- **AND** on subsequent `Setup` ticks while the player is in `Pending(_)` or `Active(_)`, `DecisionMaker` is not called again
+
+#### Scenario: Non-positioning decision rejected during Setup with Stop fallback
+- **WHEN** `DecisionMaker` returns a decision outside the `Setup` allowlist (`Decision::Run(_) | Decision::Stop`), such as `Decision::Kick`, during `GameStage::Setup(_)`
+- **THEN** `DecisionSystem` records a descriptive `last_error`, clears `decision_reason` to `None`, updates `last_decision_time`, transitions the player to `DecisionState::Pending(Decision::Stop)`, and emits `JournalEvent::DecisionAssigned { decision: Stop, reason: None }`
 
 #### Scenario: Restart stage executes only taker decision and falls back to nearest-teammate pass on non-Kick or error
 - **WHEN** `DecisionSystem` runs during `GameStage::Restart(_)` with `DecisionState::Requested` only on the taker
