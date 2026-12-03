@@ -90,7 +90,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** `stdlib.lua` provides:
   - queries: `distance(p1, p2)` (2D XZ, ignoring `y`), `teammate_position(number)`, `opponent_position(number)`, `teammate_numbers()` (squad numbers of all teammates excluding me), `opponent_numbers()` (squad numbers of all opponents), `ball_owner_number()`, `count_teammates_around(pos, radius)`, `count_opponents_around(pos, radius)`, `position_ahead(pos, distance)`, `position_behind(pos, distance)`, `position_left(pos, distance)`, `position_right(pos, distance)`
   - predicates: `is_in_region(from, to)`, `is_in_opponent_penalty_area()`, `is_corner()`, `is_throw_in()`, `is_goal_kick()`, `is_kick_off()`, `is_in_left_half(pos)`, `is_in_right_half(pos)`, `is_teammate_free(number)`, `is_opponent_free(number)`, `is_teammate_ahead(number)`, `is_teammate_behind(number)`, `is_teammate_left(number)`, `is_teammate_right(number)`, `is_opponent_ahead(number)`, `is_opponent_behind(number)`, `is_opponent_left(number)`, `is_opponent_right(number)`, `is_ball_ahead()`, `is_ball_behind()`
-  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `kick_to_region(from, to, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes via `pass_to(nearest_number, reason)` to the nearest teammate excluding me), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
+  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `kick_to_region(from, to, reason?)`, `pass_to(number, reason?)`, `pass_ahead_to(number, reason?)`, `pass_behind_to(number, reason?)`, `pass_left_to(number, reason?)`, `pass_right_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes to the nearest teammate excluding me via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()`, and via `pass_to(nearest_number, reason)` otherwise), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes to the nearest teammate at least 15 m away via `pass_ahead_to(best_number, reason)` when `is_kick_off() or is_goal_kick()`, via `pass_to(best_number, reason)` otherwise, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
 - **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, and `kick_to_cell` do not exist
 - **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
@@ -104,6 +104,16 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **WHEN** a script calls `pass_to(number, reason?)`
 - **THEN** `stdlib.lua` computes a linear lead point `teammate_pos + teammate_vel * t_est` using `t_est = min(distance(my_pos, teammate_pos) / PASS_ESTIMATE_SPEED(distance), MAX_LEAD_TIME)`, where `PASS_ESTIMATE_SPEED(d) = (PASS_SPEED + sqrt(max(PASS_SPEED² − 2·BALL_FRICTION·d, 0))) / 2` is a rough friction-aware average ball speed over `d` meters, clamps the target point inside `[0, field.width] x [0, field.length]` (with field margin), and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_to_#" .. number)`
 - **AND** when `number` does not exist on the caller's team, `pass_to` raises a descriptive Lua `error(...)`
+
+#### Scenario: Directional lead-targeted pass actions
+- **WHEN** a script calls `pass_ahead_to(number, reason?)`, `pass_behind_to(number, reason?)`, `pass_left_to(number, reason?)`, or `pass_right_to(number, reason?)`
+- **THEN** `stdlib.lua` computes an explicit directional lead point `teammate_pos + dir * AVG_PLAYER_SPEED * t_est` in Team Orientation — ignoring the teammate's current velocity `teammate_vel` — where `dir` is `(0, +1)` for `ahead`, `(0, -1)` for `behind`, `(-1, 0)` for `left`, and `(+1, 0)` for `right`, and `t_est = min(distance(my_pos, teammate_pos) / PASS_ESTIMATE_SPEED(distance), MAX_LEAD_TIME)`
+- **AND** it clamps the target point inside `[PASS_FIELD_MARGIN, field.width - PASS_FIELD_MARGIN] x [PASS_FIELD_MARGIN, field.length - PASS_FIELD_MARGIN]` and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_<dir>_to_#" .. number)`
+- **AND** when `number` does not exist on the caller's team, the function raises a descriptive Lua `error(...)`
+
+#### Scenario: Team B symmetry for directional lead passes
+- **WHEN** an identical script calls `pass_ahead_to(2)` (or `behind` / `left` / `right`) for a `Team::A` player and a `Team::B` player with symmetric positions
+- **THEN** in Display Orientation `Team::A`'s target is offset by `(+Z, -Z, -X, +X)` respectively from teammate `2`, while `Team::B`'s target is offset by the exact 180-degree opposite `(-Z, +Z, +X, -X)` respectively
 
 #### Scenario: Counting players around a position
 - **WHEN** a script calls `count_teammates_around(pos, radius)` or `count_opponents_around(pos, radius)`
@@ -159,7 +169,11 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 #### Scenario: Restart stage dispatches `i_have_set_piece` with nearest-teammate pass default
 - **WHEN** `make_decision()` runs while `is_restart_stage()` is `true`
 - **THEN** it resolves `"i_have_set_piece"` in priority order `player_play.i_have_set_piece` -> `team_play.i_have_set_piece` -> `default_set_piece_kick`
-- **AND** `default_set_piece_kick(reason?)` passes via `pass_to(nearest_number, reason)` to the nearest teammate (excluding me)
+- **AND** `default_set_piece_kick(reason?)` passes to the nearest teammate (excluding me) via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(nearest_number, reason)` otherwise (including `corner`, `throw in`, and `Play`)
+
+#### Scenario: Goalkeeper set-piece goal kick leads forward
+- **WHEN** a script calls `default_goalkeeper_with_ball(reason?)` and an eligible teammate at least 15 m away exists
+- **THEN** it passes via `pass_ahead_to(best_number, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(best_number, reason)` otherwise (including `Play`, `corner`, and `throw in`)
 
 #### Scenario: Set-piece predicates reflect `stage_reason`
 - **WHEN** a script calls `is_corner()`, `is_throw_in()`, `is_goal_kick()`, or `is_kick_off()`
@@ -183,10 +197,10 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 ### Requirement: Reference kick speed selection in `stdlib.lua`
 
-`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to` and `kick_to_region` SHALL strike with a constant `PASS_SPEED = 17.0` m/s, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
+`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to`, `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, `pass_right_to`, and `kick_to_region` SHALL strike with a constant `PASS_SPEED = 17.0` m/s, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
 
 #### Scenario: Pass strikes at a constant reference speed
-- **WHEN** a script calls `pass_to(number)` regardless of the caller's `shot_power`
+- **WHEN** a script calls `pass_to(number)` or any `pass_{ahead,behind,left,right}_to(number)` regardless of the caller's `shot_power`
 - **THEN** the returned kick decision carries `speed = 17.0` m/s
 
 #### Scenario: Shot strikes at the engine maximum reference
