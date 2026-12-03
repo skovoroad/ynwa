@@ -6,7 +6,7 @@ use ynwa_core::System;
 use ynwa_script_tests::{
     create_test_game_football_field_with_preambles, create_test_game_with_all_preambles,
     create_test_game_with_full_preambles_and_stage, create_test_game_with_preambles,
-    request_decisions_for_all,
+    create_test_game_with_preambles_and_stage, request_decisions_for_all,
 };
 
 // Stub make_decision() that does nothing - required by game engine
@@ -1911,7 +1911,6 @@ function make_decision()
     assert(pass_to_teammate == nil, "pass_to_teammate must be removed")
     assert(pass_to_players_by_numbers == nil, "pass_to_players_by_numbers must be removed")
     assert(kick_to_cell == nil, "kick_to_cell must be removed")
-    assert(kick_to_region == nil, "kick_to_region must be removed")
     return {action = "stop"}
 end
 "#;
@@ -1925,4 +1924,177 @@ end
         "{:?}",
         game.state().player_states[0].last_error
     );
+}
+
+// --- set-piece predicates ---
+
+/// Runs `script` as player 0's `make_decision` under `stage` and returns its state.
+fn run_script_state(script: &str, stage: GameStage) -> ynwa_core::game::PlayerState {
+    run_caller(create_test_game_with_preambles_and_stage(script, stage))
+}
+
+/// Runs a script asserting every set-piece predicate against `expected` under `stage`.
+fn run_set_piece_predicates(stage: GameStage, expected: [bool; 4]) -> Option<String> {
+    let script = format!(
+        r#"
+function make_decision()
+    assert(is_corner() == {}, "is_corner()")
+    assert(is_throw_in() == {}, "is_throw_in()")
+    assert(is_goal_kick() == {}, "is_goal_kick()")
+    assert(is_kick_off() == {}, "is_kick_off()")
+    if is_restart_stage() then
+        return {{action = "kick", target = {{x = 10.0, z = 10.0}}, speed = 17.0}}
+    end
+    return {{action = "run", target_type = "point", target = {{x = 10.0, y = 0.0, z = 10.0}}}}
+end
+"#,
+        expected[0], expected[1], expected[2], expected[3]
+    );
+    run_script_state(&script, stage).last_error
+}
+
+#[test]
+fn test_set_piece_predicates_reflect_stage_reason() {
+    let cases = [
+        (GameStage::Play, [false, false, false, false]),
+        (
+            GameStage::Setup("corner".to_string()),
+            [true, false, false, false],
+        ),
+        (
+            GameStage::Restart("corner".to_string()),
+            [true, false, false, false],
+        ),
+        (
+            GameStage::Setup("throw in".to_string()),
+            [false, true, false, false],
+        ),
+        (
+            GameStage::Restart("throw in".to_string()),
+            [false, true, false, false],
+        ),
+        (
+            GameStage::Setup("goal kick".to_string()),
+            [false, false, true, false],
+        ),
+        (
+            GameStage::Setup("kick off".to_string()),
+            [false, false, false, true],
+        ),
+        (
+            GameStage::Restart("free kick".to_string()),
+            [false, false, false, false],
+        ),
+    ];
+
+    for (stage, expected) in cases {
+        let error = run_set_piece_predicates(stage.clone(), expected);
+        assert!(error.is_none(), "{stage:?}: {error:?}");
+    }
+}
+
+// --- half-pitch side predicates ---
+
+#[test]
+fn test_half_pitch_side_predicates() {
+    // The test field is 100 m wide, so the midline is x = 50 and both predicates are strict.
+    let cases = [
+        (0.0, true, false),
+        (49.9, true, false),
+        (50.0, false, false),
+        (50.1, false, true),
+        (100.0, false, true),
+    ];
+
+    for (x, left, right) in cases {
+        let script = format!(
+            r#"
+function make_decision()
+    local pos = {{x = {x}, y = 0.0, z = 30.0}}
+    assert(is_in_left_half(pos) == {left}, "is_in_left_half at x={x}")
+    assert(is_in_right_half(pos) == {right}, "is_in_right_half at x={x}")
+    return run_to_position(pos)
+end
+"#
+        );
+        let state = run_script_state(&script, GameStage::Play);
+        assert!(state.last_error.is_none(), "x={x}: {:?}", state.last_error);
+    }
+}
+
+// --- kick_to_region ---
+
+const TEST_CELL_WIDTH: f32 = 100.0 / 26.0;
+const TEST_CELL_HEIGHT: f32 = 60.0 / 44.0;
+
+#[test]
+fn test_kick_to_region_targets_metric_center_at_pass_speed() {
+    // (from, from_col, from_row, to, to_col, to_row)
+    let cases = [
+        ("A1", 1, 1, "B2", 2, 2),
+        ("M22", 13, 22, "M22", 13, 22),
+        ("L36", 12, 36, "O39", 15, 39),
+    ];
+
+    for (from, from_col, from_row, to, to_col, to_row) in cases {
+        let script = format!(
+            r#"
+function make_decision()
+    return kick_to_region("{from}", "{to}")
+end
+"#
+        );
+        let state = run_script_state(&script, GameStage::Play);
+        assert!(
+            state.last_error.is_none(),
+            "{from}:{to}: {:?}",
+            state.last_error
+        );
+
+        let expected_x =
+            ((from_col - 1) as f32 * TEST_CELL_WIDTH + to_col as f32 * TEST_CELL_WIDTH) / 2.0;
+        let expected_z =
+            ((from_row - 1) as f32 * TEST_CELL_HEIGHT + to_row as f32 * TEST_CELL_HEIGHT) / 2.0;
+
+        let (x, z) = kick_target(&state);
+        assert!(
+            (x - expected_x).abs() < 0.01 && (z - expected_z).abs() < 0.01,
+            "{from}:{to}: expected center ({expected_x}, {expected_z}), got ({x}, {z})"
+        );
+
+        let Some(Decision::Kick { speed, .. }) = state.current_decision() else {
+            panic!("Expected Kick, got: {:?}", state.current_decision());
+        };
+        assert!((speed - 17.0).abs() < 0.01, "expected PASS_SPEED");
+        assert_eq!(
+            state.decision_reason.as_deref(),
+            Some(format!("kick_to_region:{from}-{to}").as_str())
+        );
+    }
+}
+
+#[test]
+fn test_kick_to_region_custom_reason() {
+    let script = r#"
+function make_decision()
+    return kick_to_region("L36", "O39", "corner")
+end
+"#;
+    let state = run_script_state(script, GameStage::Play);
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("corner | kick_to_region:L36-O39")
+    );
+}
+
+#[test]
+fn test_kick_to_region_invalid_notation_causes_error() {
+    let script = r#"
+function make_decision()
+    return kick_to_region("1A", "Z44")
+end
+"#;
+    let state = run_script_state(script, GameStage::Play);
+    assert!(state.last_error.is_some());
 }

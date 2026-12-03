@@ -2,7 +2,7 @@
 /// Tests that Team B decisions are correctly converted from Team B's perspective
 /// (right-to-left) to display orientation (Team A's left-to-right perspective).
 use ynwa_core::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, PlayerDef, RefereeDef,
+    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
     REGION_START_POSITION,
 };
 use ynwa_core::region::GridCell;
@@ -10,7 +10,7 @@ use ynwa_core::system::System;
 use ynwa_core::systems::decision::{DecisionSystem, ScriptedDecisionMaker};
 use ynwa_core::team::Team;
 use ynwa_script_tests::{
-    create_test_game_with_all_preambles, deterministic_rng, request_decisions_for_all,
+    create_test_game_with_all_preambles_and_stage, deterministic_rng, request_decisions_for_all,
 };
 
 /// Helper function to create a test game with a specific script for a team.
@@ -336,6 +336,26 @@ fn run_caller_decision(
     teammate_velocity: (f32, f32),
     ball: (f32, f32, f32, f32),
 ) -> Decision {
+    run_caller_decision_in_stage(
+        team,
+        caller_script,
+        caller,
+        teammate,
+        teammate_velocity,
+        ball,
+        GameStage::Play,
+    )
+}
+
+fn run_caller_decision_in_stage(
+    team: Team,
+    caller_script: &str,
+    caller: (f32, f32),
+    teammate: (f32, f32),
+    teammate_velocity: (f32, f32),
+    ball: (f32, f32, f32, f32),
+    stage: GameStage,
+) -> Decision {
     use ynwa_core::field::zones::{Point3D, Velocity3D};
 
     let players = vec![
@@ -343,7 +363,7 @@ fn run_caller_decision(
         script_test_player(team, 2, ""),
         script_test_player(team.opposite(), 1, ""),
     ];
-    let mut game = create_test_game_with_all_preambles(players);
+    let mut game = create_test_game_with_all_preambles_and_stage(players, stage);
     for state in game.state.player_states.iter_mut() {
         state.decision = ynwa_core::game::DecisionState::Idle;
     }
@@ -495,4 +515,107 @@ fn test_directional_position_helpers_symmetric_across_teams() {
             "{direction}: offsets {offset_a:?} and {offset_b:?} should be opposite"
         );
     }
+}
+
+#[test]
+fn test_corner_side_is_symmetric_across_teams() {
+    // The same physical corner must read as opposite sides because `ball_position()` is in
+    // team orientation. The branch taken maps to a distinct, easy-to-identify run target.
+    let script = r#"
+function make_decision()
+    assert(is_corner(), "a corner kick must be in progress")
+    if is_corner() and is_in_left_half(ball_position()) then
+        return run_to_position({x = 1.0, y = 0.0, z = 1.0})
+    end
+    return run_to_position({x = 2.0, y = 0.0, z = 2.0})
+end
+"#;
+    let field_width = 68.0_f32;
+    let field_length = 104.615_38_f32;
+    let caller = (10.0, 10.0);
+    let teammate = (0.0, 0.0);
+    let teammate_velocity = (0.0, 0.0);
+    let corner_stage = GameStage::Setup("corner".to_string());
+
+    // (physical ball position, Team A sees the left half)
+    let cases = [((0.0, 0.0), true), ((field_width, 0.0), false)];
+
+    for ((ball_x, ball_z), a_sees_left) in cases {
+        let ball = (ball_x, ball_z, 0.0, 0.0);
+        let target_a = point_of(&run_caller_decision_in_stage(
+            Team::A,
+            script,
+            caller,
+            teammate,
+            teammate_velocity,
+            ball,
+            corner_stage.clone(),
+        ));
+        let target_b = point_of(&run_caller_decision_in_stage(
+            Team::B,
+            script,
+            caller,
+            teammate,
+            teammate_velocity,
+            ball,
+            corner_stage.clone(),
+        ));
+
+        let (expected_a, expected_b) = if a_sees_left {
+            // A: left branch (1, 1) in display orientation; B: right branch (2, 2) flipped.
+            ((1.0, 1.0), (field_width - 2.0, field_length - 2.0))
+        } else {
+            // A: right branch (2, 2); B: left branch (1, 1) flipped.
+            ((2.0, 2.0), (field_width - 1.0, field_length - 1.0))
+        };
+
+        assert!(
+            (target_a.0 - expected_a.0).abs() < 0.01 && (target_a.1 - expected_a.1).abs() < 0.01,
+            "ball at ({ball_x}, {ball_z}): Team A expected {expected_a:?}, got {target_a:?}"
+        );
+        assert!(
+            (target_b.0 - expected_b.0).abs() < 0.01 && (target_b.1 - expected_b.1).abs() < 0.01,
+            "ball at ({ball_x}, {ball_z}): Team B expected {expected_b:?}, got {target_b:?}"
+        );
+    }
+}
+
+#[test]
+fn test_kick_to_region_is_symmetric_across_teams() {
+    let script = r#"
+function make_decision()
+    return kick_to_region("L36", "O39")
+end
+"#;
+    let field_width = 68.0_f32;
+    let field_length = 104.615_38_f32;
+    let team_a = point_of(&run_caller_decision(
+        Team::A,
+        script,
+        (10.0, 10.0),
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 0.0, 0.0, 0.0),
+    ));
+    let team_b = point_of(&run_caller_decision(
+        Team::B,
+        script,
+        (10.0, 10.0),
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 0.0, 0.0, 0.0),
+    ));
+
+    // L12..O39 center: x = (11 + 15) * cell_w / 2 = W/2, z = (35 + 39) * cell_h / 2.
+    let cell_height = field_length / 40.0;
+    let expected_a = (field_width / 2.0, 37.0 * cell_height);
+    assert!(
+        (team_a.0 - expected_a.0).abs() < 0.01 && (team_a.1 - expected_a.1).abs() < 0.01,
+        "Team A expected the region center {expected_a:?}, got {team_a:?}"
+    );
+    assert!(
+        (team_a.0 + team_b.0 - field_width).abs() < 0.01
+            && (team_a.1 + team_b.1 - field_length).abs() < 0.01,
+        "Team B {team_b:?} should be the 180-degree reflection of Team A {team_a:?}"
+    );
 }

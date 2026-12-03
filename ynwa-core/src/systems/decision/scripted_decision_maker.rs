@@ -335,6 +335,12 @@ impl ScriptedDecisionMaker {
                     GameStage::Setup(_) => "setup",
                     GameStage::Restart(_) => "restart",
                 },
+                "stage_reason": match &state.stage {
+                    GameStage::Play => serde_json::Value::Null,
+                    GameStage::Setup(reason) | GameStage::Restart(reason) => {
+                        serde_json::Value::String(reason.clone())
+                    }
+                },
                 "restart_team": state.restart_team.map(|team| format!("{:?}", team)),
             }
         });
@@ -539,6 +545,36 @@ mod tests {
             game_obj.get("stage").and_then(|v| v.as_str()),
             Some("restart")
         );
+    }
+
+    #[test]
+    fn test_context_game_stage_reason() {
+        let cases = [
+            (crate::game::GameStage::Play, None),
+            (
+                crate::game::GameStage::Setup("corner".to_string()),
+                Some("corner"),
+            ),
+            (
+                crate::game::GameStage::Restart("corner".to_string()),
+                Some("corner"),
+            ),
+        ];
+
+        for (stage, expected) in cases {
+            let game = create_test_game_with_script_and_stage(
+                "function make_decision() return {action='stop'} end",
+                stage.clone(),
+            );
+            let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
+            let reason = context.get("game").unwrap().get("stage_reason").unwrap();
+            match expected {
+                Some(reason_text) => {
+                    assert_eq!(reason.as_str(), Some(reason_text), ": {:?}", stage)
+                }
+                None => assert!(reason.is_null(), ": {:?}", stage),
+            }
+        }
     }
 
     #[test]

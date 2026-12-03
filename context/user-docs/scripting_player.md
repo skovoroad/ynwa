@@ -84,6 +84,10 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `ball_owner_number()` | — | squad number of the ball owner, or `nil` when nobody possesses it (including during an in-flight pass, while `get_ball_owner_team()` still reports the passing team) |
 | `count_teammates_around(pos, r)` | position, radius | number of teammates (including me) strictly closer than `r` |
 | `count_opponents_around(pos, r)` | position, radius | number of opponents strictly closer than `r` |
+| `position_ahead(pos, d)` | position, distance (m) | position shifted `d` meters toward the opponent goal line |
+| `position_behind(pos, d)` | position, distance (m) | position shifted `d` meters toward the own goal line |
+| `position_left(pos, d)` | position, distance (m) | position shifted `d` meters toward the left touchline |
+| `position_right(pos, d)` | position, distance (m) | position shifted `d` meters toward the right touchline |
 
 ### 3.3 Condition Checks ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
 
@@ -91,6 +95,12 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 |---|---|---|
 | `is_in_region(from, to)` | corner notations | `true` if I am inside the region `from:to` |
 | `is_in_opponent_penalty_area()` | — | `true` if I am in the opponent's penalty area |
+| `is_corner()` | — | `true` if the set piece being played is a corner kick |
+| `is_throw_in()` | — | `true` if the set piece being played is a throw-in |
+| `is_goal_kick()` | — | `true` if the set piece being played is a goal kick |
+| `is_kick_off()` | — | `true` if the set piece being played is a kick-off |
+| `is_in_left_half(pos)` | position | `true` if `pos.x < field_width / 2` |
+| `is_in_right_half(pos)` | position | `true` if `pos.x > field_width / 2` |
 | `is_teammate_free(n)` / `is_opponent_free(n)` | squad number | `true` if no opponent / teammate is strictly within 5 m |
 | `is_teammate_ahead(n)` / `is_teammate_behind(n)` | squad number | teammate is more than 0.5 m closer to the opponent goal / own goal along Z |
 | `is_teammate_left(n)` / `is_teammate_right(n)` | squad number | teammate is more than 0.5 m to the left / right along X |
@@ -103,14 +113,17 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 |---|---|---|
 | `stop(reason?)` | reason | stop in place |
 | `chase_ball(reason?)` | reason | run after the ball, leading a moving ball |
+| `run_to_position(pos, reason?)` | opaque position, reason | run to that position, clamped to the field |
 | `run_to_region(from, to, reason?)` | corner notations, reason | run to the center of the region |
 | `run_to_start_position(reason?)` | reason | run to the center of the `start` region |
 | `run_to_attack_position(reason?)` | reason | run to the center of the `attack` region |
 | `run_to_defence_position(reason?)` | reason | run to the center of the `defence` region |
 | `run_to_opponent_penalty_area(reason?)` | reason | run to the center of the opponent's penalty area |
 | `kick_to_position(pos, speed, reason?)` | opaque position, speed (m/s), reason | kick to that position |
+| `kick_to_region(from, to, reason?)` | corner notations, reason | kick to the center of the region at the pass reference speed (17 m/s) |
 | `pass_to(number, reason?)` | squad number, reason | lead a teammate and pass to them |
 | `kick_to_opponent_goal(reason?)` | reason | kick at the opponent's goal |
+| `default_set_piece_kick(reason?)` | reason | pass to the nearest teammate excluding me |
 | `default_goalkeeper_cover_position(reason?)` | reason | take a position on the goal line: Z from the `defence` region, X follows the ball clamped by the goal width |
 | `default_goalkeeper_with_ball(reason?)` | reason | pass to the nearest teammate at least 15 m away, otherwise kick at the opponent's goal |
 

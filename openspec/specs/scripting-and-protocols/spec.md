@@ -50,11 +50,11 @@ Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "play
 
 ### Requirement: Per-Decision `context` JSON Schema and Semantics
 
-Per-tick `context` SHALL be constructed in the caller's team orientation with `me`, `teammates` (all `me.team` players in ascending `index` order, including `me`), `opponents`, `ball` (`owner_index = possessed_by`, `owner_team = last_possessing_team`), and `game` (`elapsed_time`, `stage` in `"play" | "setup" | "restart"`, `restart_team` in `"A" | "B" | null`). Positions and `velocity: {x, z}` vectors MUST be transformed into the caller's team orientation.
+Per-tick `context` SHALL be constructed in the caller's team orientation with `me`, `teammates` (all `me.team` players in ascending `index` order, including `me`), `opponents`, `ball` (`owner_index = possessed_by`, `owner_team = last_possessing_team`), and `game` (`elapsed_time`, `stage` in `"play" | "setup" | "restart"`, `stage_reason` in `string | null`, `restart_team` in `"A" | "B" | null`). Positions and `velocity: {x, z}` vectors MUST be transformed into the caller's team orientation.
 
 #### Scenario: Exact `context` fields, `display_notation`, and kick ownership retention
 - **WHEN** a player kicks the ball so physical `possessed_by` becomes `None` while `last_possessing_team` remains with that player's team
-- **THEN** `context` provides `me: {team, number, index, position: {x, y, z}, velocity: {x, z}, regions: {<key>: {min_x, max_x, min_z, max_z, display_notation}}}` (where `display_notation` is `"<display>"` for `Team::A` and `"<display> (<team_b>)"` for `Team::B`), `teammates: [{index, number, position, velocity}, ...]` (including `me.index`), `opponents: [{index, number, position, velocity}, ...]`, `ball: {position: {x, y, z}, velocity: {x, z}, owner_index: null, owner_team: "<me.team>"}`, and `game: {elapsed_time, stage: "play", restart_team}`
+- **THEN** `context` provides `me: {team, number, index, position: {x, y, z}, velocity: {x, z}, regions: {<key>: {min_x, max_x, min_z, max_z, display_notation}}}` (where `display_notation` is `"<display>"` for `Team::A` and `"<display> (<team_b>)"` for `Team::B`), `teammates: [{index, number, position, velocity}, ...]` (including `me.index`), `opponents: [{index, number, position, velocity}, ...]`, `ball: {position: {x, y, z}, velocity: {x, z}, owner_index: null, owner_team: "<me.team>"}`, and `game: {elapsed_time, stage: "play", stage_reason: null, restart_team}`
 
 #### Scenario: Team B velocity orientation flip
 - **WHEN** `context` is constructed for a `Team::B` player while a player or the ball has display-orientation velocity `(vx, vz)`
@@ -82,17 +82,17 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 #### Scenario: Layer 1 `core.lua` function catalog
 - **WHEN** Layer 2–4 scripts query game state via `core.lua`
-- **THEN** `core.lua` provides `ball_owner()`, `my_position()`, `my_velocity()`, `my_regions()`, `ball_position()`, `ball_velocity()`, `get_teammates()` (includes me), `get_opponents()`, `my_index()`, `my_team_name()`, `get_ball_owner_team()`, `is_setup_stage()`, `is_restart_stage()`, `restart_team()`, `get_opponent_goal()` (`goal_b` for `"A"`, `goal_a` for `"B"`), `get_own_goal()` (`goal_a` for `"A"`, `goal_b` for `"B"`), and `get_opponent_penalty_area()` (`penalty_area_b` for `"A"`, `penalty_area_a` for `"B"`)
-- **AND** only `my_position()`, `ball_position()`, `my_team_name()`, and `get_ball_owner_team()` belong to the user-facing API; the other Layer 1 functions (including `my_velocity()`, `ball_velocity()`, `is_setup_stage()`, `is_restart_stage()`, and `restart_team()`) are marked internal by comment
+- **THEN** `core.lua` provides `ball_owner()`, `my_position()`, `my_velocity()`, `my_regions()`, `ball_position()`, `ball_velocity()`, `get_teammates()` (includes me), `get_opponents()`, `my_index()`, `my_team_name()`, `get_ball_owner_team()`, `is_setup_stage()`, `is_restart_stage()`, `restart_team()`, `stage_reason()`, `get_opponent_goal()` (`goal_b` for `"A"`, `goal_a` for `"B"`), `get_own_goal()` (`goal_a` for `"A"`, `goal_b` for `"B"`), and `get_opponent_penalty_area()` (`penalty_area_b` for `"A"`, `penalty_area_a` for `"B"`)
+- **AND** only `my_position()`, `ball_position()`, `my_team_name()`, and `get_ball_owner_team()` belong to the user-facing API; the other Layer 1 functions (including `my_velocity()`, `ball_velocity()`, `is_setup_stage()`, `is_restart_stage()`, `restart_team()`, and `stage_reason()`) are marked internal by comment
 
 #### Scenario: Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch
 - **WHEN** Layer 3–4 scripts call `stdlib.lua` public functions
 - **THEN** `stdlib.lua` provides:
   - queries: `distance(p1, p2)` (2D XZ, ignoring `y`), `teammate_position(number)`, `opponent_position(number)`, `teammate_numbers()` (squad numbers of all teammates excluding me), `opponent_numbers()` (squad numbers of all opponents), `ball_owner_number()`, `count_teammates_around(pos, radius)`, `count_opponents_around(pos, radius)`, `position_ahead(pos, distance)`, `position_behind(pos, distance)`, `position_left(pos, distance)`, `position_right(pos, distance)`
-  - predicates: `is_in_region(from, to)`, `is_in_opponent_penalty_area()`, `is_teammate_free(number)`, `is_opponent_free(number)`, `is_teammate_ahead(number)`, `is_teammate_behind(number)`, `is_teammate_left(number)`, `is_teammate_right(number)`, `is_opponent_ahead(number)`, `is_opponent_behind(number)`, `is_opponent_left(number)`, `is_opponent_right(number)`, `is_ball_ahead()`, `is_ball_behind()`
-  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes via `pass_to(nearest_number, reason)` to the nearest teammate excluding me), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
+  - predicates: `is_in_region(from, to)`, `is_in_opponent_penalty_area()`, `is_corner()`, `is_throw_in()`, `is_goal_kick()`, `is_kick_off()`, `is_in_left_half(pos)`, `is_in_right_half(pos)`, `is_teammate_free(number)`, `is_opponent_free(number)`, `is_teammate_ahead(number)`, `is_teammate_behind(number)`, `is_teammate_left(number)`, `is_teammate_right(number)`, `is_opponent_ahead(number)`, `is_opponent_behind(number)`, `is_opponent_left(number)`, `is_opponent_right(number)`, `is_ball_ahead()`, `is_ball_behind()`
+  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `kick_to_region(from, to, reason?)`, `pass_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes via `pass_to(nearest_number, reason)` to the nearest teammate excluding me), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes via `pass_to(best_number, reason)` to the nearest teammate at least 15 m away, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
-- **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, `kick_to_cell`, and `kick_to_region` do not exist
+- **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, and `kick_to_cell` do not exist
 - **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
 
 #### Scenario: Lead-targeted `chase_ball`
@@ -161,9 +161,29 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** it resolves `"i_have_set_piece"` in priority order `player_play.i_have_set_piece` -> `team_play.i_have_set_piece` -> `default_set_piece_kick`
 - **AND** `default_set_piece_kick(reason?)` passes via `pass_to(nearest_number, reason)` to the nearest teammate (excluding me)
 
+#### Scenario: Set-piece predicates reflect `stage_reason`
+- **WHEN** a script calls `is_corner()`, `is_throw_in()`, `is_goal_kick()`, or `is_kick_off()`
+- **THEN** each returns `true` exactly when `stage_reason()` equals its reason (`"corner"`, `"throw in"`, `"goal kick"`, `"kick off"`) in `Setup(...)` or `Restart(...)`, and `false` for every other reason or for `Play` where `stage_reason()` is `nil`
+
+#### Scenario: Half-pitch side predicates in team orientation
+- **WHEN** a script calls `is_in_left_half(pos)` or `is_in_right_half(pos)`
+- **THEN** `is_in_left_half(pos)` returns `true` exactly when `pos.x < field.width / 2` and `is_in_right_half(pos)` returns `true` exactly when `pos.x > field.width / 2`
+
+#### Scenario: Corner side via ball position is symmetric for both teams
+- **WHEN** a corner is being played and the script evaluates `is_corner()` together with `is_in_left_half(ball_position())` or `is_in_right_half(ball_position())`
+- **THEN** a `Team::A` taker sees the `x = 0` corner as left and the `x = field.width` corner as right, while a `Team::B` taker sees the opposite (because `ball_position()` is in team orientation)
+
+#### Scenario: Kick to a tactical grid region at pass reference speed
+- **WHEN** a script calls `kick_to_region(from, to, reason?)`
+- **THEN** `stdlib.lua` computes the metric center of grid region `from:to` in Team Orientation using `GAME_DATA.field` square-cell geometry and returns `kick_to_position(center, PASS_SPEED, compose_reason(reason, "kick_to_region:" .. from .. "-" .. to))` (with `PASS_SPEED = 17.0` m/s)
+
+#### Scenario: Team B symmetry for `kick_to_region`
+- **WHEN** an identical script calls `kick_to_region("L36", "O39")` for a `Team::A` player and a `Team::B` player
+- **THEN** in Display Orientation `Team::B`'s kick target is the exact 180-degree point reflection of `Team::A`'s kick target around `(W/2, L/2)`
+
 ### Requirement: Reference kick speed selection in `stdlib.lua`
 
-`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to` SHALL strike with a constant `PASS_SPEED = 17.0` m/s and lead its target using the friction-aware `PASS_ESTIMATE_SPEED(d)` average described above, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
+`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to` and `kick_to_region` SHALL strike with a constant `PASS_SPEED = 17.0` m/s, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
 
 #### Scenario: Pass strikes at a constant reference speed
 - **WHEN** a script calls `pass_to(number)` regardless of the caller's `shot_power`

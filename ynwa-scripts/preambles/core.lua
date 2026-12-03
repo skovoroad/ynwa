@@ -87,6 +87,11 @@ function restart_team()
     return context.game.restart_team
 end
 
+-- INTERNAL: reason carried by the current Setup/Restart stage, or nil in Play
+function stage_reason()
+    return context.game.stage_reason
+end
+
 -- INTERNAL: opponent goal always has larger Z in the current player's coordinate system.
 function get_opponent_goal()
     if my_team_name() == "A" then

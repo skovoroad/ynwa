@@ -121,7 +121,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 ### Requirement: Reference kick speed selection in `stdlib.lua`
 
-`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to` and `kick_to_region` SHALL strike with a constant `PASS_SPEED = 17.0` m/s (`pass_to` also leads its target using the friction-aware `PASS_ESTIMATE_SPEED(d)` average described above), and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
+`stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to` and `kick_to_region` SHALL strike with a constant `PASS_SPEED = 17.0` m/s, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
 
 #### Scenario: Pass strikes at a constant reference speed
 - **WHEN** a script calls `pass_to(number)` regardless of the caller's `shot_power`

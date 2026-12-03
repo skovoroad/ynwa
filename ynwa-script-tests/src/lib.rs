@@ -308,6 +308,15 @@ pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {
 /// Create a test game with core, stdlib, and both team preambles loaded,
 /// using a football field with goals. Players are provided by the caller.
 pub fn create_test_game_with_all_preambles(players: Vec<PlayerDef>) -> Game {
+    create_test_game_with_all_preambles_and_stage(players, GameStage::Play)
+}
+
+/// Create a test game with core, stdlib, and both team preambles loaded,
+/// using a football field with goals and a specific stage.
+pub fn create_test_game_with_all_preambles_and_stage(
+    players: Vec<PlayerDef>,
+    stage: GameStage,
+) -> Game {
     let field = ynwa_football::field_builder::create_football_field();
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
@@ -337,5 +346,5 @@ pub fn create_test_game_with_all_preambles(players: Vec<PlayerDef>) -> Game {
         },
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    Game::with_stage(config, stage, deterministic_rng())
 }

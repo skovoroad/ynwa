@@ -283,6 +283,36 @@ do
         return is_in_region_obj(get_opponent_penalty_area())
     end
 
+    -- Returns true when the set piece being played is a corner kick.
+    function is_corner()
+        return stage_reason() == "corner"
+    end
+
+    -- Returns true when the set piece being played is a throw-in.
+    function is_throw_in()
+        return stage_reason() == "throw in"
+    end
+
+    -- Returns true when the set piece being played is a goal kick.
+    function is_goal_kick()
+        return stage_reason() == "goal kick"
+    end
+
+    -- Returns true when the set piece being played is a kick-off.
+    function is_kick_off()
+        return stage_reason() == "kick off"
+    end
+
+    -- Returns true when `pos` is on the left side of the pitch midline (X = 0 is the left wing).
+    function is_in_left_half(pos)
+        return pos.x < GAME_DATA.field.width / 2
+    end
+
+    -- Returns true when `pos` is on the right side of the pitch midline.
+    function is_in_right_half(pos)
+        return pos.x > GAME_DATA.field.width / 2
+    end
+
     -- Returns true if no opponent is strictly within FREE_PLAYER_RADIUS of the teammate.
     function is_teammate_free(number)
         return count_opponents_around(teammate_position(number), FREE_PLAYER_RADIUS) == 0
@@ -402,6 +432,23 @@ do
             speed = speed,
             reason = reason_text
         }
+    end
+
+    -- Returns a Kick decision aimed at the metric center of grid region `from_notation:to_notation`
+    -- at the pass reference speed.
+    function kick_to_region(from_notation, to_notation, reason)
+        local cell_w = GAME_DATA.field.width / GAME_DATA.field.columns
+        local cell_h = GAME_DATA.field.length / GAME_DATA.field.rows
+
+        local from_col, from_row = parse_notation(from_notation)
+        local to_col,   to_row   = parse_notation(to_notation)
+
+        local center = {
+            x = ((from_col - 1) + to_col) * cell_w / 2,
+            z = ((from_row - 1) + to_row) * cell_h / 2,
+        }
+        return kick_to_position(center, PASS_SPEED,
+            compose_reason(reason, "kick_to_region:" .. from_notation .. "-" .. to_notation))
     end
 
     -- Returns a Kick decision leading the teammate to where they will be when the ball arrives.
