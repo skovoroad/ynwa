@@ -5,7 +5,7 @@
 `Game` is constructed today by two functions in `ynwa-core/src/game.rs`:
 
 - `Game::new(config, rng)` → `Game::with_stage(config, GameStage::default(), rng)`.
-- `Game::with_stage(config, stage, rng)` → builds `player_states` (positions and `DecisionState` derived from `stage`), `referee_states`, `team_stats`, and the `GameState` (with hardcoded `restart_position: None`, `restart_team: None`), then wraps everything in `Game`.
+- `Game::with_stage(config, stage, rng)` → builds `player_states` (positions and `DecisionState` derived from `stage`: `Setup(_)` places players off-field, `Play`/`Restart(_)` use the `start` region; `Setup(_)`/`Restart(_)` start `Idle`, `Play` starts `Requested`), `referee_states`, `team_stats`, and the `GameState` (with hardcoded `restart_position: None`, `restart_team: None`), then wraps everything in `Game`. `GameStage::Restart(_)` was added by `set-piece-restart-stage` after this change was authored; it does not affect `build()`'s verbatim move.
 
 `GameState` already carries `restart_position: Option<Point3D>` and `restart_team: Option<Team>`; only `restart_team` is needed at construction time (the football kick-off default). `ynwa-core` is constrained to stay sport-agnostic, so the football-specific "kick-off is taken by Team A" rule cannot move into core. The project already uses builders (`FieldBuilder` in `field/mod.rs`, `FootballWorldBuilder` in `ynwa-football/src/lib.rs`) with required arguments in the constructor and optional overrides via `with_*()`.
 
@@ -38,7 +38,7 @@
    - *Why:* the required inputs are already present, so construction cannot fail. The only panic is the existing `expect("Player must have 'start' region")` for `Play`/`Restart`, preserved from `with_stage`.
 
 4. **Expose only `with_stage` and `with_restart_team` (YAGNI).**
-   - *Why:* `restart_position` is never set at construction (it is assigned by `FootballGameManager::handle_event` during play). Do not add `with_restart_position` speculatively.
+   - *Why:* `restart_position` is still hardcoded to `None` at construction; it is applied post-construction (via `apply_state_spec` for scripts/replays and by the `Restart` flow added in `set-piece-restart-stage`). Do not add `with_restart_position` speculatively.
 
 5. **`FootballWorldBuilder::create_game` computes the kick-off `restart_team` locally and passes it to the builder.**
    - The rule stays in `ynwa-football`: `restart_team = Some(Team::A)` iff `stage == Setup("kick off")`, otherwise `None`.

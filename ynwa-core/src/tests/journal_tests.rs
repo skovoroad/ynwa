@@ -3,8 +3,8 @@
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, GameState, PlayerDef,
-    RefereeDef, REGION_START_POSITION,
+    BallDef, Decision, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, GameState,
+    PlayerDef, RefereeDef, REGION_START_POSITION,
 };
 use crate::journal::{
     CollectJournalRecorder, JournalEntry, JournalEvent, JournalSink, NullJournalSink,
@@ -44,7 +44,7 @@ fn test_config() -> GameConfig {
 }
 
 fn test_game() -> Game {
-    Game::new(test_config(), deterministic_rng())
+    GameBuilder::new(test_config(), deterministic_rng()).build()
 }
 
 fn shared_collection() -> (Rc<RefCell<Vec<JournalEntry>>>, CollectJournalRecorder) {

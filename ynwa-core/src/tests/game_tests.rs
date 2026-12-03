@@ -11,10 +11,39 @@ fn make_regions(start: Region, attack: Region, defence: Region) -> HashMap<Strin
 }
 
 #[test]
+fn game_builder_defaults_to_kick_off_setup_without_restart() {
+    let game = GameBuilder::new(create_test_config(), deterministic_rng()).build();
+
+    assert_eq!(game.state().stage, GameStage::Setup("kick off".to_string()));
+    assert_eq!(game.state().restart_team, None);
+    assert_eq!(game.state().restart_position, None);
+}
+
+#[test]
+fn game_builder_with_stage_play_requests_decisions() {
+    let game = GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
+
+    for player_state in &game.state().player_states {
+        assert_eq!(player_state.decision, DecisionState::Requested);
+    }
+}
+
+#[test]
+fn game_builder_with_restart_team_sets_state() {
+    let game = GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_restart_team(Some(Team::A))
+        .build();
+
+    assert_eq!(game.state().restart_team, Some(Team::A));
+}
+
+#[test]
 fn test_game_initializes_player_stats_parallel_to_players() {
     let config = create_test_config();
     let player_count = config.players.len();
-    let game = Game::new(config, deterministic_rng());
+    let game = GameBuilder::new(config, deterministic_rng()).build();
     assert_eq!(game.state.player_stats.len(), player_count);
 }
 
@@ -101,7 +130,7 @@ fn test_state_indices_match_config() {
     let config = create_test_config();
     let player_count = config.players.len();
 
-    let game = Game::new(config, deterministic_rng());
+    let game = GameBuilder::new(config, deterministic_rng()).build();
 
     assert_eq!(game.state().player_states.len(), player_count);
 }
@@ -109,7 +138,7 @@ fn test_state_indices_match_config() {
 #[test]
 fn test_step_updates_time_and_step_count() {
     let config = create_test_config();
-    let mut game = Game::new(config, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng()).build();
     assert_eq!(game.state().step_count, 0);
 
     game.step(0.016);
@@ -122,7 +151,9 @@ fn test_step_updates_time_and_step_count() {
 #[test]
 fn test_player_initial_position_from_start_region() {
     let config = create_test_config();
-    let game = Game::with_stage(config, GameStage::Play, deterministic_rng());
+    let game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
 
     let cell_width =
         game.config().field.width().get::<meter>() / game.config().field.grid_columns() as f32;
@@ -164,7 +195,7 @@ fn test_player_initial_position_from_start_region() {
 
 #[test]
 fn apply_state_replaces_state_when_valid() {
-    let mut game = Game::new(create_test_config(), deterministic_rng());
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng()).build();
     let mut snapshot = game.state().clone();
     snapshot.elapsed_time = 12.5;
     snapshot.stage = GameStage::Play;
@@ -178,7 +209,7 @@ fn apply_state_replaces_state_when_valid() {
 
 #[test]
 fn apply_state_rejects_wrong_player_states_count() {
-    let mut game = Game::new(create_test_config(), deterministic_rng());
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng()).build();
     let mut snapshot = game.state().clone();
     snapshot.player_states.pop();
 
@@ -189,7 +220,7 @@ fn apply_state_rejects_wrong_player_states_count() {
 
 #[test]
 fn apply_state_rejects_wrong_player_stats_count() {
-    let mut game = Game::new(create_test_config(), deterministic_rng());
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng()).build();
     let mut snapshot = game.state().clone();
     snapshot.player_stats.pop();
 
@@ -200,7 +231,7 @@ fn apply_state_rejects_wrong_player_stats_count() {
 
 #[test]
 fn apply_state_rejects_wrong_referee_states_count() {
-    let mut game = Game::new(create_test_config(), deterministic_rng());
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng()).build();
     let mut snapshot = game.state().clone();
     snapshot.referee_states.clear();
 
@@ -211,7 +242,7 @@ fn apply_state_rejects_wrong_referee_states_count() {
 
 #[test]
 fn apply_state_rejects_out_of_bounds_possession() {
-    let mut game = Game::new(create_test_config(), deterministic_rng());
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng()).build();
     let mut snapshot = game.state().clone();
     snapshot.ball_state.possessed_by = Some(99);
 
@@ -224,7 +255,7 @@ fn apply_state_rejects_out_of_bounds_possession() {
 fn apply_state_rejects_team_stats_absent_from_config() {
     let mut config = create_test_config();
     config.players.retain(|player| player.team == Team::A);
-    let mut game = Game::new(config, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng()).build();
     let mut snapshot = game.state().clone();
     snapshot.team_stats.insert(Team::B, StatSet::default());
 
@@ -237,11 +268,9 @@ fn apply_state_rejects_team_stats_absent_from_config() {
 fn test_player_initial_position_in_setup_stage() {
     let config = create_test_config();
     let field_length = config.field.length().get::<meter>();
-    let game = Game::with_stage(
-        config,
-        GameStage::Setup("start".to_string()),
-        deterministic_rng(),
-    );
+    let game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("start".to_string()))
+        .build();
 
     let expected_x = -5.0;
     let expected_z = field_length / 2.0;
@@ -262,11 +291,9 @@ fn test_player_initial_position_in_setup_stage() {
 
 #[test]
 fn setup_stage_initializes_players_as_idle() {
-    let game = Game::with_stage(
-        create_test_config(),
-        GameStage::Setup("start".to_string()),
-        deterministic_rng(),
-    );
+    let game = GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_stage(GameStage::Setup("start".to_string()))
+        .build();
 
     for player_state in &game.state().player_states {
         assert_eq!(player_state.decision, DecisionState::Idle);
@@ -276,7 +303,9 @@ fn setup_stage_initializes_players_as_idle() {
 
 #[test]
 fn play_stage_initializes_players_as_requested() {
-    let game = Game::with_stage(create_test_config(), GameStage::Play, deterministic_rng());
+    let game = GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
 
     for player_state in &game.state().player_states {
         assert_eq!(player_state.decision, DecisionState::Requested);

@@ -3,8 +3,8 @@
 use crate::field::zones::{Arc, Circle, Point3D, PointZone, Rectangle, Velocity3D, ZoneGeometry};
 use crate::field::{Field, FieldBuilder, Zone};
 use crate::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
-    ScriptingConfig, StatSet, REGION_START_POSITION,
+    BallDef, Decision, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, PlayerDef,
+    RefereeDef, ScriptingConfig, StatSet, REGION_START_POSITION,
 };
 use crate::region::{GridCell, GridDimensions, Region};
 use crate::team::Team;
@@ -382,7 +382,7 @@ fn game_config_round_trip() {
 }
 
 fn test_game() -> Game {
-    Game::new(test_game_config(), deterministic_rng())
+    GameBuilder::new(test_game_config(), deterministic_rng()).build()
 }
 
 #[test]

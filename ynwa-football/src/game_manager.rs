@@ -26,8 +26,8 @@
 //!   so `DecisionSystem` runs its script once.
 //!
 //! Design decisions:
-//! - `Game::new()` uses `GameStage::default()` = `Setup("kick off")`
-//! - Tests use `Game::with_stage()` to set stage explicitly
+//! - `GameBuilder::new()` defaults to `GameStage::default()` = `Setup("kick off")`
+//! - Tests use `GameBuilder::with_stage()` to set stage explicitly
 //! - `restart_position` and `restart_team` are set in `handle_event` (before Setup ticks begin)
 //!   so they survive the `last_possessing_team = None` reset that happens each Setup tick
 
@@ -121,7 +121,7 @@ impl FootballGameManager {
         };
         let reason = reason.clone();
 
-        // Sport-agnostic `Game::with_stage` leaves `restart_team` unset: with no taker there
+        // Sport-agnostic `GameBuilder` leaves `restart_team` unset: with no taker there
         // is no restart kick, so fall back to the original direct `Play` transition.
         let Some(restart_team) = game.state.restart_team else {
             self.enter_play(game, timestamp);

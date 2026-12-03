@@ -1,8 +1,8 @@
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, DecisionState, Game, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
-    REGION_START_POSITION,
+    BallDef, DecisionState, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef,
+    ScriptingConfig, REGION_START_POSITION,
 };
 use crate::region::{GridCell, Region};
 use crate::state_spec::{
@@ -55,7 +55,9 @@ fn game() -> Game {
         team_b_display_name: "Team B".to_string(),
         scripting: ScriptingConfig::empty(),
     };
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 #[test]

@@ -430,7 +430,9 @@ impl DecisionMaker for ScriptedDecisionMaker {
 mod tests {
     use super::*;
     use crate::field::Field;
-    use crate::game::{BallDef, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION};
+    use crate::game::{
+        BallDef, GameBuilder, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION,
+    };
     use crate::region::GridCell;
     use crate::test_utils::deterministic_rng;
     use std::collections::HashMap;
@@ -468,7 +470,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        Game::with_stage(config, stage, deterministic_rng())
+        GameBuilder::new(config, deterministic_rng())
+            .with_stage(stage)
+            .build()
     }
 
     #[test]
@@ -691,7 +695,7 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = Game::new(config, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng()).build();
 
         // Build context and check region boundaries
         let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
@@ -774,7 +778,7 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = Game::new(config, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng()).build();
 
         // Build context and check region boundaries
         let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
@@ -867,7 +871,7 @@ mod tests {
             team_b_display_name: "Team B".to_string(),
             scripting: crate::game::ScriptingConfig::empty(),
         };
-        let game = Game::new(config, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng()).build();
 
         let ctx = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
         let sp = &ctx["me"]["regions"]["start"];
@@ -931,7 +935,7 @@ mod tests {
             team_b_display_name: "Team B".to_string(),
             scripting: crate::game::ScriptingConfig::empty(),
         };
-        let game = Game::new(config, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng()).build();
 
         let ctx = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
         let sp = &ctx["me"]["regions"]["start"];
@@ -1005,7 +1009,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
         let mut maker = ScriptedDecisionMaker::new(&game).unwrap();
         let decision = maker.make_decision(&game, 0);
 
@@ -1092,7 +1098,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let mut game = Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng());
+        let mut game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
 
         // Test 1: Neutral ball (None)
         game.state.ball_state.last_possessing_team = None;
@@ -1175,7 +1183,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
         let config_json = ScriptedDecisionMaker::build_config(&game);
 
         let field_data = config_json
@@ -1265,7 +1275,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let mut game = Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng());
+        let mut game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
 
         let velocities = [(1.0, 2.0), (3.0, 4.0), (5.0, 6.0), (7.0, 8.0)];
         for (state, (x, z)) in game.state.player_states.iter_mut().zip(velocities) {

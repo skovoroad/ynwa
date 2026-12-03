@@ -170,7 +170,7 @@ fn lockstep_matches_on_every_step() {
     );
 }
 
-/// Records a run that starts far from what `Game::new` builds: the ball lies off its configured
+/// Records a run that starts far from what `GameBuilder::new().build()` builds: the ball lies off its configured
 /// spot and rolls, and both the ball and the player already have velocity. The replay must start
 /// from that snapshot and stay in lockstep with the original.
 #[test]

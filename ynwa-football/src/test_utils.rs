@@ -10,8 +10,8 @@ use uom::si::velocity::meter_per_second;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::field::Field;
 use ynwa_core::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, GameState, PlayerDef,
-    RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    BallDef, Decision, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, GameState,
+    PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
 };
 use ynwa_core::journal::{CollectJournalRecorder, JournalEntry};
 use ynwa_core::region::GridCell;
@@ -122,7 +122,7 @@ pub(crate) fn build_recording_world_with_rng(
     decision_maker: Box<dyn DecisionMaker>,
     rng: Box<dyn RngManager>,
 ) -> (World, Rc<RefCell<Vec<JournalEntry>>>) {
-    let game = Game::with_stage(config, stage, rng);
+    let game = GameBuilder::new(config, rng).with_stage(stage).build();
     let mut world = World::new(game);
     world.add_system(Box::new(FootballGameManager::new()));
     world.add_system(Box::new(PlayerReactionSystem));

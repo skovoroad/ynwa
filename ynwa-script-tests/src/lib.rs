@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use ynwa_core::field::Field;
 use ynwa_core::game::{
-    BallDef, Game, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION,
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION,
 };
 use ynwa_core::region::{GridCell, Region};
 use ynwa_core::team::Team;
@@ -55,7 +55,9 @@ pub fn create_test_game_with_script_and_stage(script: &str, stage: GameStage) ->
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(config, stage, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(stage)
+        .build()
 }
 
 /// Sets `DecisionState::Requested` for all players, bypassing PlayerReactionSystem timing logic.
@@ -130,7 +132,9 @@ pub fn create_test_game_with_preambles_and_stage(script: &str, stage: GameStage)
         },
     };
 
-    Game::with_stage(config, stage, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(stage)
+        .build()
 }
 
 /// Create a test game with core, stdlib, and team A preambles loaded, at a specific stage
@@ -183,7 +187,9 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
         },
     };
 
-    Game::with_stage(config, stage, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(stage)
+        .build()
 }
 
 /// Create a Setup-stage test game for set-piece dispatch: a single player of `team` with
@@ -247,11 +253,9 @@ pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game
         },
     };
 
-    Game::with_stage(
-        config,
-        GameStage::Setup("throw in".to_string()),
-        deterministic_rng(),
-    )
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("throw in".to_string()))
+        .build()
 }
 
 /// Create a test game using a full football field (with all zones including goals)
@@ -302,7 +306,9 @@ pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {
         },
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 /// Create a test game with core, stdlib, and both team preambles loaded,
@@ -346,5 +352,7 @@ pub fn create_test_game_with_all_preambles_and_stage(
         },
     };
 
-    Game::with_stage(config, stage, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(stage)
+        .build()
 }

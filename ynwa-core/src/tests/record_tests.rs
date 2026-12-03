@@ -2,7 +2,7 @@
 
 use crate::field::Field;
 use crate::game::{
-    BallDef, Game, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
     REGION_START_POSITION,
 };
 use crate::record::{Record, RecordHeader};
@@ -38,11 +38,12 @@ fn test_config() -> GameConfig {
 }
 
 fn test_game(stage: GameStage) -> Game {
-    Game::with_stage(
+    GameBuilder::new(
         test_config(),
-        stage,
         Box::new(DefaultRngManager::new(RngConfig::new(0.0, Some(1)))),
     )
+    .with_stage(stage)
+    .build()
 }
 
 #[test]

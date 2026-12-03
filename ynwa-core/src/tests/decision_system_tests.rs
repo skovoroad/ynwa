@@ -1,7 +1,8 @@
 use super::*;
 use crate::field::Field;
 use crate::game::{
-    BallDef, DecisionState, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION,
+    BallDef, DecisionState, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef,
+    REGION_START_POSITION,
 };
 use crate::journal::JournalEvent;
 use crate::region::GridCell;
@@ -39,16 +40,19 @@ fn create_test_config() -> GameConfig {
 }
 
 fn create_test_game() -> Game {
-    Game::with_stage(create_test_config(), GameStage::Play, deterministic_rng())
+    GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 /// Game whose RNG draws raw values from `sequence` (repeated cyclically).
 fn create_test_game_with_rng(sequence: Vec<f32>) -> Game {
-    Game::with_stage(
+    GameBuilder::new(
         create_test_config(),
-        GameStage::Play,
         Box::new(SequenceRngManager::new(sequence)),
     )
+    .with_stage(GameStage::Play)
+    .build()
 }
 
 #[test]
@@ -455,11 +459,9 @@ fn make_setup_game_with_team_and_player_at(team: Team, x: f32, z: f32) -> Game {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("start".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("start".to_string()))
+        .build();
     game.state.player_states[0].position = crate::field::zones::Point3D::from_meters(x, 0.0, z);
     game
 }
@@ -570,7 +572,9 @@ fn test_play_stage_arrival_check_fires_and_stops_player() {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(config, GameStage::Play, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
     let target = crate::field::zones::Point3D::from_meters(30.0, 0.0, 20.0);
     // Put player right on top of the target
     game.state.player_states[0].position =
@@ -875,11 +879,9 @@ fn test_setup_rejects_non_positioning_decision_with_stop_fallback() {
         target: crate::field::zones::Point3D::from_meters(10.0, 0.0, 20.0),
         speed: 15.0,
     };
-    let mut game = Game::with_stage(
-        create_test_config(),
-        GameStage::Setup("throw in".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_stage(GameStage::Setup("throw in".to_string()))
+        .build();
     let journal = attach_journal(&mut game);
     let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
         calls: Arc::clone(&calls),
@@ -1002,11 +1004,9 @@ fn make_restart_game_with_teammates() -> Game {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Restart("corner".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Restart("corner".to_string()))
+        .build();
 
     // Taker at (50, 30); near teammate at (55, 30); far teammate at (70, 30); opponent at (0, 0).
     game.state.player_states[0].position =

@@ -6,7 +6,7 @@
 use crate::events::FootballEvent;
 use crate::game_manager::FOOTBALL_EVENT_KIND;
 use ynwa_core::field::zones::Velocity3D;
-use ynwa_core::game::{Game, GameConfig, GameStage, GameState};
+use ynwa_core::game::{Game, GameBuilder, GameConfig, GameStage, GameState};
 use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::record::Record;
 use ynwa_core::replay::ReplayDriver;
@@ -63,7 +63,7 @@ pub fn create_football_replay_world_from_state(
 
     // Replay never consults RNG: random-branch outcomes are already in the journal.
     let rng = Box::new(DefaultRngManager::new(RngConfig::new(0.0, Some(0))));
-    let mut game = Game::new(config, rng);
+    let mut game = GameBuilder::new(config, rng).build();
     game.apply_state(state)?;
 
     let mut world = World::new(game);

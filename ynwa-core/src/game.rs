@@ -290,16 +290,40 @@ pub struct Game {
     journal_sink: Box<dyn JournalSink>,
 }
 
-impl Game {
-    pub fn new(config: GameConfig, rng_manager: Box<dyn crate::rng::RngManager>) -> Self {
-        Self::with_stage(config, GameStage::default(), rng_manager)
+pub struct GameBuilder {
+    config: GameConfig,
+    rng: Box<dyn crate::rng::RngManager>,
+    stage: GameStage,
+    restart_team: Option<Team>,
+}
+
+impl GameBuilder {
+    pub fn new(config: GameConfig, rng: Box<dyn crate::rng::RngManager>) -> Self {
+        Self {
+            config,
+            rng,
+            stage: GameStage::default(),
+            restart_team: None,
+        }
     }
 
-    pub fn with_stage(
-        config: GameConfig,
-        stage: GameStage,
-        rng_manager: Box<dyn crate::rng::RngManager>,
-    ) -> Self {
+    pub fn with_stage(mut self, stage: GameStage) -> Self {
+        self.stage = stage;
+        self
+    }
+
+    pub fn with_restart_team(mut self, team: Option<Team>) -> Self {
+        self.restart_team = team;
+        self
+    }
+
+    pub fn build(self) -> Game {
+        let GameBuilder {
+            config,
+            rng,
+            stage,
+            restart_team,
+        } = self;
         let player_states = config
             .players
             .iter()
@@ -354,7 +378,7 @@ impl Game {
             .map(|t| (t, StatSet::default()))
             .collect();
 
-        Self {
+        Game {
             state: GameState {
                 elapsed_time: 0.0,
                 step_count: 0,
@@ -371,14 +395,16 @@ impl Game {
                 team_stats,
                 player_stats: vec![StatSet::default(); config.players.len()],
                 restart_position: None,
-                restart_team: None,
+                restart_team,
             },
             config,
-            rng_manager,
+            rng_manager: rng,
             journal_sink: Box::new(NullJournalSink),
         }
     }
+}
 
+impl Game {
     pub fn rng_manager(&self) -> &dyn crate::rng::RngManager {
         self.rng_manager.as_ref()
     }

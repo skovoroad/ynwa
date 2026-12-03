@@ -8,11 +8,12 @@ use crate::dto::{
 };
 use ynwa_core::field::Field;
 use ynwa_core::game::{
-    BallDef, DecisionTarget, PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    BallDef, DecisionTarget, GameBuilder, PlayerDef, RefereeDef, ScriptingConfig,
+    REGION_START_POSITION,
 };
 use ynwa_core::record::{Record, RecordFooter, RecordHeader};
 use ynwa_core::region::GridCell;
-use ynwa_core::{DefaultRngManager, Game, RngConfig, Score};
+use ynwa_core::{DefaultRngManager, RngConfig, Score};
 
 fn test_config(players: &[(Team, u32)]) -> GameConfig {
     let field = Field::from_meters(68.0, 104.615_38, 26, 40);
@@ -47,11 +48,12 @@ fn test_config(players: &[(Team, u32)]) -> GameConfig {
 
 fn test_state(players: &[(Team, u32)]) -> (GameConfig, GameState) {
     let config = test_config(players);
-    let game = Game::with_stage(
+    let game = GameBuilder::new(
         config.clone(),
-        GameStage::Play,
         Box::new(DefaultRngManager::new(RngConfig::new(0.0, Some(0)))),
-    );
+    )
+    .with_stage(GameStage::Play)
+    .build();
     (config, game.state.clone())
 }
 

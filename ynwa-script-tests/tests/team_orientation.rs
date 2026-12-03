@@ -2,8 +2,8 @@
 /// Tests that Team B decisions are correctly converted from Team B's perspective
 /// (right-to-left) to display orientation (Team A's left-to-right perspective).
 use ynwa_core::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
-    REGION_START_POSITION,
+    BallDef, Decision, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, PlayerDef,
+    RefereeDef, REGION_START_POSITION,
 };
 use ynwa_core::region::GridCell;
 use ynwa_core::system::System;
@@ -53,11 +53,9 @@ fn create_game_with_team_script(team: Team, script: String) -> Game {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(
-        config,
-        ynwa_core::game::GameStage::Play,
-        deterministic_rng(),
-    )
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(ynwa_core::game::GameStage::Play)
+        .build()
 }
 
 #[test]

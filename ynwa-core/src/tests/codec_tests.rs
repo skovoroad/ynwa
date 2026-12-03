@@ -4,7 +4,7 @@ use crate::codec::{FileJournalRecorder, RecordReader, RecordWriter};
 use crate::field::zones::Velocity3D;
 use crate::field::Field;
 use crate::game::{
-    BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, GameState, PlayerDef,
+    BallDef, Decision, DecisionTarget, GameBuilder, GameConfig, GameStage, GameState, PlayerDef,
     RefereeDef, StatSet, REGION_START_POSITION,
 };
 use crate::journal::{JournalEntry, JournalEvent, JournalSink};
@@ -51,13 +51,13 @@ fn test_config() -> GameConfig {
 }
 
 fn test_header() -> RecordHeader {
-    let game = Game::new(test_config(), deterministic_rng());
+    let game = GameBuilder::new(test_config(), deterministic_rng()).build();
     RecordHeader::from_game(&game, TIMESTEP)
 }
 
 /// State a playthrough of `steps` steps ends in; the footer is built from it.
 fn final_state(steps: u64) -> GameState {
-    let mut game = Game::new(test_config(), deterministic_rng());
+    let mut game = GameBuilder::new(test_config(), deterministic_rng()).build();
     for _ in 0..steps {
         game.step(TIMESTEP);
     }

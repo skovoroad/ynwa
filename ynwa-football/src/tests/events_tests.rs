@@ -8,7 +8,9 @@ use uom::si::f32::Length;
 use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Rectangle, ZoneGeometry};
 use ynwa_core::field::{FieldBuilder, Zone};
-use ynwa_core::game::{BallDef, Game, GameConfig, GameStage, PlayerDef, REGION_START_POSITION};
+use ynwa_core::game::{
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, REGION_START_POSITION,
+};
 use ynwa_core::region::{GridCell, Region};
 use ynwa_core::team::Team;
 
@@ -77,7 +79,9 @@ fn create_test_game() -> Game {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 fn set_ball(game: &mut Game, x: f32, z: f32) {

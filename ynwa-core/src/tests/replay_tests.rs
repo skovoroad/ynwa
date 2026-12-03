@@ -6,8 +6,8 @@ use super::ReplayDriver;
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, Decision, DecisionState, DecisionTarget, Game, GameConfig, GameStage, PlayerDef,
-    RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, GameStage,
+    PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
 };
 use crate::journal::{JournalEntry, JournalEvent};
 use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
@@ -53,7 +53,9 @@ fn game() -> Game {
         scripting: ScriptingConfig::empty(),
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 /// Two Team A players and one Team B player, so bursts and indices above zero are covered.
@@ -93,7 +95,9 @@ fn three_player_game() -> Game {
         scripting: ScriptingConfig::empty(),
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 fn entry(timestamp: f32, event: JournalEvent) -> JournalEntry {

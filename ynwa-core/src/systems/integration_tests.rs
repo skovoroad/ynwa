@@ -3,7 +3,7 @@ mod tests {
     use crate::field::zones::Velocity3D;
     use crate::field::Field;
     use crate::game::{
-        BallDef, Decision, DecisionState, DecisionTarget, Game, GameConfig, PlayerDef,
+        BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, PlayerDef,
         REGION_START_POSITION,
     };
     use crate::physics_util::distance;
@@ -110,7 +110,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng())
+        GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build()
     }
 
     #[test]
@@ -407,7 +409,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
 
         // Create ScriptedDecisionMaker
         let scripted_maker =
@@ -480,7 +484,9 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = Game::with_stage(config, crate::game::GameStage::Play, deterministic_rng());
+        let game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
 
         let scripted_maker =
             ScriptedDecisionMaker::new(&game).expect("Failed to create ScriptedDecisionMaker");

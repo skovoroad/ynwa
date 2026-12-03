@@ -19,7 +19,7 @@ use field_builder::create_football_field;
 use game_manager::FootballGameManager;
 use ynwa_core::field::zones::ZoneGeometry;
 use ynwa_core::game::{
-    BallDef, Game, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
     REGION_START_POSITION,
 };
 use ynwa_core::region::Region;
@@ -334,12 +334,15 @@ impl<'a> FootballWorldBuilder<'a> {
             },
         };
 
-        let mut game = Game::with_stage(game_config, stage, rng);
         // The initial kick-off is a standard set piece taken by Team A.
-        if matches!(&game.state.stage, GameStage::Setup(reason) if reason == "kick off") {
-            game.state.restart_team = Some(Team::A);
-        }
-        Ok(game)
+        let restart_team = match &stage {
+            GameStage::Setup(reason) if reason == "kick off" => Some(Team::A),
+            _ => None,
+        };
+        Ok(GameBuilder::new(game_config, rng)
+            .with_stage(stage)
+            .with_restart_team(restart_team)
+            .build())
     }
 }
 
@@ -436,11 +439,9 @@ mod tests {
 
     pub fn create_test_world() -> World {
         let game_config = create_football_game_config();
-        let game = Game::with_stage(
-            game_config,
-            GameStage::Setup("Prepare".to_string()),
-            deterministic_rng(),
-        );
+        let game = GameBuilder::new(game_config, deterministic_rng())
+            .with_stage(GameStage::Setup("Prepare".to_string()))
+            .build();
         let mut world = World::new(game);
         let scripted = ScriptedDecisionMaker::new(world.game())
             .expect("test world decision engine must initialize");

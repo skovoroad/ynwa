@@ -2,8 +2,8 @@ use super::*;
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
-    BallDef, Decision, DecisionState, DecisionTarget, GameConfig, GameStage, PlayerDef,
-    PlayerState, RefereeDef, REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, GameBuilder, GameConfig, GameStage,
+    PlayerDef, PlayerState, RefereeDef, REGION_START_POSITION,
 };
 use crate::journal::JournalEvent;
 use crate::region::GridCell;
@@ -17,16 +17,16 @@ fn create_test_field() -> Field {
 
 // Possession tests need Play stage — the system is a no-op in Setup.
 fn make_play_game(config: GameConfig) -> Game {
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 /// Play-stage game whose RNG draws raw values from `sequence` (repeated cyclically).
 fn make_play_game_with(config: GameConfig, sequence: Vec<f32>) -> Game {
-    Game::with_stage(
-        config,
-        GameStage::Play,
-        Box::new(SequenceRngManager::new(sequence)),
-    )
+    GameBuilder::new(config, Box::new(SequenceRngManager::new(sequence)))
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 fn create_test_player(
@@ -916,11 +916,9 @@ fn test_skipped_during_setup_stage() {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("start".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("start".to_string()))
+        .build();
     game.state.ball_state.position = ball_pos;
     game.state.player_states = vec![player_state];
 
@@ -1082,7 +1080,9 @@ fn possession_game_with_decision(stage: GameStage, decision: DecisionState) -> G
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(config, stage, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(stage)
+        .build();
     game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
     game.state.player_states = vec![player_state];
     game.state.ball_state.possessed_by = None;

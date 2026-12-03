@@ -2,7 +2,7 @@ use super::*;
 use crate::field::zones::Point3D;
 use crate::field::Field;
 use crate::game::{
-    BallDef, DecisionState, DecisionTarget, GameConfig, PlayerDef, RefereeDef,
+    BallDef, DecisionState, DecisionTarget, GameBuilder, GameConfig, PlayerDef, RefereeDef,
     REGION_START_POSITION,
 };
 use crate::journal::JournalEvent;
@@ -71,13 +71,13 @@ fn create_test_game_with_player_stats(
         shot_power,
         shot_accuracy,
     );
-    Game::new(config, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng()).build()
 }
 
 /// Star-player game whose RNG draws raw values from `sequence` (repeated cyclically).
 fn create_test_game_with_rng(shot_power: u32, shot_accuracy: u32, sequence: Vec<f32>) -> Game {
     let config = create_test_game_config(100, 50, 50, shot_power, shot_accuracy);
-    Game::new(config, Box::new(SequenceRngManager::new(sequence)))
+    GameBuilder::new(config, Box::new(SequenceRngManager::new(sequence))).build()
 }
 
 fn create_test_game_with_two_players() -> Game {
@@ -117,7 +117,7 @@ fn create_test_game_with_two_players() -> Game {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    Game::new(config, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng()).build()
 }
 
 #[test]

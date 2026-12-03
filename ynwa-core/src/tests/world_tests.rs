@@ -1,6 +1,6 @@
 use super::*;
 use crate::field::Field;
-use crate::game::{BallDef, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION};
+use crate::game::{BallDef, GameBuilder, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION};
 use crate::record::{Record, RecordHeader};
 use crate::region::GridCell;
 use crate::team::Team;
@@ -33,7 +33,7 @@ fn create_test_game() -> Game {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    Game::new(config, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng()).build()
 }
 
 #[test]

@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::*;
 use crate::dto::JournalMatchDto;
 use ynwa_core::field::Field;
-use ynwa_core::game::{BallDef, PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION};
+use ynwa_core::game::{
+    BallDef, GameBuilder, PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
+};
 use ynwa_core::region::GridCell;
 use ynwa_core::{Point3D, Score, Velocity3D};
 
@@ -40,11 +42,12 @@ fn test_game(players: &[(Team, u32)]) -> Game {
         team_b_display_name: "Team B".to_string(),
         scripting: ScriptingConfig::empty(),
     };
-    Game::with_stage(
+    GameBuilder::new(
         config,
-        GameStage::Play,
         Box::new(DefaultRngManager::new(RngConfig::new(0.0, Some(0)))),
     )
+    .with_stage(GameStage::Play)
+    .build()
 }
 
 fn parse_initial_state(source: &str) -> InitialStateDto {

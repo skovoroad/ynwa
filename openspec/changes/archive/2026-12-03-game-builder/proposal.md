@@ -26,9 +26,9 @@
 
 - `ynwa-core/src/game.rs`: add `GameBuilder`, remove `Game::new` / `Game::with_stage`.
 - Every `Game::new(...)` / `Game::with_stage(...)` call site:
-  - `ynwa-core/src/tests/*.rs` and `ynwa-core/src/systems/**/tests`
-  - `ynwa-football/src/lib.rs` (`create_game`), `ynwa-football/src/replay.rs`
-  - `ynwa-script-tests/src/lib.rs`
+  - `ynwa-core/src/tests/*.rs`, `ynwa-core/src/systems/integration_tests.rs`, and inline tests in `ynwa-core/src/systems/decision/scripted_decision_maker.rs`
+  - `ynwa-football/src/lib.rs` (`create_game`), `ynwa-football/src/replay.rs`, `ynwa-football/src/test_utils.rs`
+  - `ynwa-script-tests/src/lib.rs`, `ynwa-script-tests/tests/team_orientation.rs`
   - `ynwa-integration-testing` (tests)
   - `ynwa-simulator` (if it constructs `Game`)
 - `ynwa-football/src/lib.rs`: `create_game` becomes a single-expression builder call.

@@ -7,8 +7,8 @@ use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Rectangle, ZoneGeometry};
 use ynwa_core::field::{Field, FieldBuilder, Zone};
 use ynwa_core::game::{
-    BallDef, Decision, DecisionState, DecisionTarget, Game, GameConfig, GameStage, PlayerDef,
-    RefereeDef, REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, GameStage,
+    PlayerDef, RefereeDef, REGION_START_POSITION,
 };
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::region::{GridCell, Region};
@@ -59,11 +59,9 @@ fn create_test_game_setup() -> Game {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(
-        config,
-        GameStage::Setup("Prepare".to_string()),
-        deterministic_rng(),
-    )
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("Prepare".to_string()))
+        .build()
 }
 
 #[test]
@@ -174,7 +172,9 @@ fn test_no_updates_in_play_stage() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(config, GameStage::Play, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
     let mut manager = FootballGameManager::new();
 
     let initial_stage = game.state.stage.clone();
@@ -231,7 +231,9 @@ fn test_game_resumes_after_event_triggered_setup() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(config, GameStage::Play, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
     let mut manager = FootballGameManager::new();
 
     assert_eq!(game.state.stage, GameStage::Play);
@@ -323,7 +325,9 @@ fn test_ball_resets_to_initial_position_in_setup() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(config, GameStage::Play, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
 
     game.state.ball_state.position = Point3D::new(
         Length::new::<meter>(10.0),
@@ -436,7 +440,9 @@ fn test_handle_event_resets_decision_to_idle() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(config, GameStage::Play, deterministic_rng());
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
     let mut manager = FootballGameManager::new();
 
     game.state.player_states[0].decision = DecisionState::Active(Decision::Stop);
@@ -510,7 +516,9 @@ fn create_standard_game_with_ball(ball: BallDef) -> Game {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 #[test]
@@ -1124,11 +1132,9 @@ fn test_assign_setup_decisions_sends_non_taker_to_region() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("goal kick".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("goal kick".to_string()))
+        .build();
     game.state.restart_team = Some(Team::B); // Team B takes goal kick → Team A is defender (opp)
     game.state.restart_position = Some(Point3D::new(
         Length::new::<meter>(34.0),
@@ -1187,11 +1193,9 @@ fn test_assign_setup_decisions_sends_taker_to_restart_position() {
         Length::new::<meter>(0.0),
         Length::new::<meter>(5.5),
     );
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("goal kick".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("goal kick".to_string()))
+        .build();
     game.state.restart_team = Some(Team::A); // Team A takes goal kick → own
     game.state.restart_position = Some(restart);
 
@@ -1237,11 +1241,9 @@ fn test_assign_setup_decisions_sets_error_for_missing_region() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("goal kick".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("goal kick".to_string()))
+        .build();
     game.state.restart_team = Some(Team::B); // Team A is opp → needs "goal kick opp" region
 
     let mut manager = FootballGameManager::new();
@@ -1826,11 +1828,9 @@ fn setup_grants_possession_and_requests_only_the_taker_then_enters_restart() {
         scripting: ynwa_core::game::ScriptingConfig::empty(),
     };
 
-    let mut game = Game::with_stage(
-        config,
-        GameStage::Setup("kick off".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("kick off".to_string()))
+        .build();
     game.state.restart_team = Some(Team::A);
     game.state.player_states[0].position = game.config().ball.initial_position;
     for player_state in &mut game.state.player_states {

@@ -1,8 +1,8 @@
 use super::*;
 use crate::field::Field;
 use crate::game::{
-    BallDef, Decision, DecisionState, DecisionTarget, GameConfig, GameStage, PlayerDef, RefereeDef,
-    REGION_START_POSITION,
+    BallDef, Decision, DecisionState, DecisionTarget, GameBuilder, GameConfig, GameStage,
+    PlayerDef, RefereeDef, REGION_START_POSITION,
 };
 use crate::region::GridCell;
 use crate::team::Team;
@@ -56,7 +56,9 @@ fn create_test_game() -> Game {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(config, GameStage::Play, deterministic_rng())
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 fn make_setup_game() -> Game {
@@ -87,11 +89,9 @@ fn make_setup_game() -> Game {
         scripting: crate::game::ScriptingConfig::empty(),
     };
 
-    Game::with_stage(
-        config,
-        GameStage::Setup("start".to_string()),
-        deterministic_rng(),
-    )
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Setup("start".to_string()))
+        .build()
 }
 
 fn decision_states() -> Vec<DecisionState> {

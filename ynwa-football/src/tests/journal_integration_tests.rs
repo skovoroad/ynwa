@@ -7,14 +7,16 @@ use crate::test_utils::{
     attach_journal, build_recording_world, deterministic_rng, single_player_config, STEPS, TIMESTEP,
 };
 use ynwa_core::field::zones::Point3D;
-use ynwa_core::game::{Decision, DecisionState, Game, GameStage};
+use ynwa_core::game::{Decision, DecisionState, Game, GameBuilder, GameStage};
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::record::{Record, RecordHeader};
 use ynwa_core::system::System;
 use ynwa_core::team::Team;
 
 fn play_game() -> Game {
-    Game::with_stage(single_player_config(), GameStage::Play, deterministic_rng())
+    GameBuilder::new(single_player_config(), deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
 }
 
 #[test]
@@ -212,11 +214,9 @@ fn goal_line_records_corner_restart() {
 
 #[test]
 fn setup_decision_and_play_transition_are_recorded() {
-    let mut game = Game::with_stage(
-        single_player_config(),
-        GameStage::Setup("kick off".to_string()),
-        deterministic_rng(),
-    );
+    let mut game = GameBuilder::new(single_player_config(), deterministic_rng())
+        .with_stage(GameStage::Setup("kick off".to_string()))
+        .build();
     let collection = attach_journal(&mut game);
 
     let mut manager = FootballGameManager::new();
