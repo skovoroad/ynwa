@@ -13,7 +13,7 @@
 //! - Free ball: all players within radius can claim it
 //! - Probabilistic selection: Score = `tackle_rate × random_multiplier`, multiplier ∈ [0.5, 1.5]
 //!   at temperature = 1.0; the spread shrinks proportionally at lower temperatures
-//! - Possession change transitions every player to `DecisionState::Requested`
+//! - Possession change transitions only the new owner to `DecisionState::Requested`
 //!
 //! Ball state fields:
 //! - `possessed_by: Option<usize>` - current owner index or None
@@ -152,10 +152,8 @@ impl System for BallPossessionSystem {
         // Sync ball velocity with the winner.
         game.state.ball_state.velocity = game.state.player_states[winner].velocity;
 
-        // Request a fresh decision from every player when possession changes.
-        for player_state in &mut game.state.player_states {
-            player_state.decision = DecisionState::Requested;
-        }
+        // Request a fresh decision only from the new owner when possession changes.
+        game.state.player_states[winner].decision = DecisionState::Requested;
 
         game.assign_possession(winner, timestamp);
     }

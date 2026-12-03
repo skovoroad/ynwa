@@ -596,6 +596,16 @@ fn free_ball_tie_breaks_by_lowest_index() {
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
     assert_eq!(collection.borrow().len(), 1);
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Requested,
+        "only the lowest-index winner must wake"
+    );
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Idle,
+        "the losing tied candidate must keep its prior decision"
+    );
 }
 
 #[test]
@@ -626,6 +636,48 @@ fn strongest_challenger_wins_multi_opponent_contest() {
     assert_eq!(game.state.ball_state.possessed_by, Some(2));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
     assert_eq!(collection.borrow().len(), 1);
+}
+
+#[test]
+fn non_winners_keep_their_decision_state_on_transfer() {
+    let mut game = contest_game(
+        vec![
+            (Team::A, 1, 60),
+            (Team::B, 2, 80),
+            (Team::A, 3, 50),
+            (Team::A, 4, 40),
+        ],
+        Some(0),
+    );
+    game.state.player_states[0].decision = DecisionState::Idle;
+    game.state.player_states[1].decision = DecisionState::Idle;
+    game.state.player_states[2].decision = DecisionState::Requested;
+    game.state.player_states[3].decision = DecisionState::Active(Decision::Stop);
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Requested,
+        "winner must wake"
+    );
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Idle,
+        "idle former owner must keep its decision"
+    );
+    assert_eq!(
+        game.state.player_states[2].decision,
+        DecisionState::Requested,
+        "already-requested non-winner must keep its decision"
+    );
+    assert_eq!(
+        game.state.player_states[3].decision,
+        DecisionState::Active(Decision::Stop),
+        "active non-winner must keep its decision"
+    );
 }
 
 #[test]
@@ -732,7 +784,7 @@ fn test_no_possession_change_updates_timestamp() {
 }
 
 #[test]
-fn test_possession_change_triggers_all_players_decision() {
+fn test_possession_change_wakes_only_winner() {
     let field = create_test_field();
 
     // Ball at center
@@ -787,21 +839,21 @@ fn test_possession_change_triggers_all_players_decision() {
     // First update - possession changes from None to Some
     system.update(&mut game, 0.0);
 
-    // All players should be woken up on possession change
+    // Only the winner is woken up on possession change; non-winners keep their prior state.
     assert_eq!(
         game.state.player_states[0].decision,
         DecisionState::Requested,
-        "Player 0 should request a decision"
+        "winner should request a decision"
     );
     assert_eq!(
         game.state.player_states[1].decision,
-        DecisionState::Requested,
-        "Player 1 should request a decision"
+        DecisionState::Idle,
+        "losing nearby candidate should keep its prior decision"
     );
     assert_eq!(
         game.state.player_states[2].decision,
-        DecisionState::Requested,
-        "Player 2 (far away) should request a decision"
+        DecisionState::Idle,
+        "distant non-winner should keep its prior decision"
     );
 }
 
@@ -868,7 +920,7 @@ fn test_no_possession_change_no_decision_trigger() {
 }
 
 #[test]
-fn test_possession_transfer_triggers_decision() {
+fn test_possession_transfer_wakes_only_challenger() {
     let field = create_test_field();
 
     // Ball at center
@@ -915,16 +967,16 @@ fn test_possession_transfer_triggers_decision() {
     system.update(&mut game, 1.5);
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
 
-    // Both players should request a decision after transfer
-    assert_eq!(
-        game.state.player_states[0].decision,
-        DecisionState::Requested,
-        "Player 0 should request a decision after losing the ball"
-    );
+    // Only the challenger is woken up; the former owner keeps its prior decision.
     assert_eq!(
         game.state.player_states[1].decision,
         DecisionState::Requested,
-        "Player 1 should request a decision after gaining the ball"
+        "challenger should request a decision after gaining the ball"
+    );
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Idle,
+        "former owner should keep its prior decision after losing the ball"
     );
 }
 
