@@ -1,0 +1,26 @@
+[run]
+timestep = 0.02
+
+# The ball must change hands exactly once: any possession change back to the original carrier
+# would mean the won tackle was reversed.
+[[run.stop]]
+when = "journal"
+type = "possession_change"
+possessed_by = { team = "B", number = 1 }
+
+# Ten one-second cooldown cycles after the tackle, so a late bounce-back is caught too.
+[[run.stop]]
+when = "time"
+time = 10.0
+
+[expect]
+journal_match = "subsequence"
+
+[expect.stop]
+when = "time"
+time = 10.0
+
+[[expect.journal]]
+type = "possession_change"
+possessed_by = { team = "A", number = 1 }
+last_possessing_team = "A"

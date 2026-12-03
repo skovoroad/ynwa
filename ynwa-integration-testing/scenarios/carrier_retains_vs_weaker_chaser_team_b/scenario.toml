@@ -1,0 +1,26 @@
+[run]
+timestep = 0.02
+
+# The weaker chaser must never win the ball: a possession change to it fails the scenario.
+[[run.stop]]
+when = "journal"
+type = "possession_change"
+possessed_by = { team = "A", number = 1 }
+
+# Ten one-second contests with the carrier defending.
+[[run.stop]]
+when = "time"
+time = 10.0
+
+[expect]
+journal_match = "subsequence"
+
+[expect.stop]
+when = "time"
+time = 10.0
+
+[[expect.journal]]
+type = "decision_assigned"
+player = { team = "A", number = 1 }
+decision = "Run"
+reason = "chase_ball"

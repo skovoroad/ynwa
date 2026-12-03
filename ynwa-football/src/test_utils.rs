@@ -216,13 +216,6 @@ pub(crate) fn assert_equivalent(expected: &GameState, actual: &GameState) {
         "last_possessing_team"
     );
     assert!(
-        close(
-            expected.ball_state.last_possession_change_time,
-            actual.ball_state.last_possession_change_time
-        ),
-        "last_possession_change_time"
-    );
-    assert!(
         close_optional_point(expected.restart_position, actual.restart_position),
         "restart_position"
     );

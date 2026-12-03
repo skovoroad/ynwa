@@ -198,10 +198,6 @@ fn assert_same_physical_state(expected: &Game, actual: &Game) {
         expected_ball.last_possessing_team, actual_ball.last_possessing_team,
         "last_possessing_team"
     );
-    assert_eq!(
-        expected_ball.last_possession_change_time, actual_ball.last_possession_change_time,
-        "last_possession_change_time"
-    );
     assert_eq!(expected.state.stage, actual.state.stage, "stage");
     assert_eq!(
         expected.state.restart_position, actual.state.restart_position,
@@ -306,7 +302,6 @@ fn possession_change_updates_ball_and_requests_decisions() {
 
         assert_eq!(game.state.ball_state.possessed_by, Some(0));
         assert_eq!(game.state.ball_state.last_possessing_team, Some(Team::A));
-        assert_eq!(game.state.ball_state.last_possession_change_time, 0.2);
         assert_eq!(
             game.state.player_states[0].decision,
             DecisionState::Requested,
@@ -334,7 +329,6 @@ fn kick_outcome_sets_ball_velocity_and_releases_possession() {
 
     assert_eq!(game.state.ball_state.velocity, ball_velocity);
     assert_eq!(game.state.ball_state.possessed_by, None);
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.3);
 }
 
 #[test]
@@ -696,7 +690,6 @@ fn kick_tick_applies_decision_before_outcome() {
     assert_eq!(game.state.player_states[0].velocity, player_velocity);
     assert_eq!(game.state.ball_state.velocity, ball_velocity);
     assert_eq!(game.state.ball_state.possessed_by, None);
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.2);
 }
 
 #[test]
@@ -800,7 +793,6 @@ fn later_possession_change_overwrites_earlier_one() {
 
     assert_eq!(game.state.ball_state.possessed_by, None);
     assert_eq!(game.state.ball_state.last_possessing_team, Some(Team::A));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.2);
 }
 
 #[test]
@@ -833,7 +825,6 @@ fn possession_change_after_kick_restores_ownership() {
     driver.update(&mut game, 0.2);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.last_possessing_team, Some(Team::A));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.2);
 }
 
 #[test]
@@ -947,10 +938,6 @@ fn applied_event_affects_physics_of_the_same_tick() {
     // Ball starts at x = 10; friction turns 1 m/s into 0.65 m/s over the tick, so it moves 0.065 m.
     let x = world.game().state.ball_state.position.x.get::<meter>();
     assert!((x - 10.065).abs() < 1e-4, "ball x after one tick: {x}");
-    assert_eq!(
-        world.game().state.ball_state.last_possession_change_time,
-        0.1
-    );
 }
 
 /// A mixed sequence spanning several ticks: decisions, possession, kick, score, reset, stage.

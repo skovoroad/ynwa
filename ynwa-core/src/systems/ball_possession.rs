@@ -2,12 +2,14 @@
 //!
 //! Key parameters:
 //! - `POSSESSION_RADIUS = 1.0m` - distance to contest the ball
-//! - `POSSESSION_COOLDOWN = 0.2s` - minimum interval between possession changes (prevents bounce)
+//! - `TACKLE_COOLDOWN = 1.0s` - minimum interval between possession contests (prevents bounce
+//!   and per-tick re-rolling of a failed tackle)
 //! - `tackle_rate`: 10-100 - ability to win the ball
 //!
 //! Possession logic:
 //! - Skipped entirely during Setup stage (ball is fixed, possession is meaningless)
-//! - Only opponents can contest ball from current possessor (teammates never steal)
+//! - Only opponents can contest ball from current possessor (teammates never steal); the current
+//!   owner defends possession in the contest whenever at least one opponent is within radius
 //! - Free ball: all players within radius can claim it
 //! - Probabilistic selection: Score = `tackle_rate × random_multiplier`, multiplier ∈ [0.5, 1.5]
 //!   at temperature = 1.0; the spread shrinks proportionally at lower temperatures
@@ -20,7 +22,7 @@
 //!
 //! Design: randomness is delegated to the central `RngManager` via `Game`.
 //! At temperature=0.0 all scores are proportional to `tackle_rate`; ties are broken
-//! in favour of the lower index (stable sort).
+//! in favour of the current owner, then the lower index (stable sort).
 
 use crate::game::{DecisionState, Game};
 use crate::physics_util::distance_length;
@@ -29,13 +31,13 @@ use uom::si::f32::Length;
 use uom::si::length::meter;
 
 const POSSESSION_RADIUS: f32 = 1.0; // meters
-/// Minimum interval between possession changes.
+/// Minimum interval between possession contests.
 ///
-/// Scenario-facing consequence: a `Kick` releases the ball and resets the possession-change
-/// timestamp, so a pass receiver (or interceptor) cannot claim the ball until more than `0.2 s`
-/// after the kick. The cooldown only needs to let the ball clear the ~2 m contest zone; the
-/// shorter value lets short passes (>= ~3.4 m at `PASS_SPEED = 17 m/s`) be received.
-const POSSESSION_COOLDOWN: f32 = 0.2; // seconds - minimum time between possession changes
+/// Scenario-facing consequence: a won tackle or a failed tackle keeps every player away from the
+/// ball for `1.0 s`, which is longer than the `0.6 s` a slow former owner needs to cross the `2 m`
+/// contest zone, so a won tackle is not immediately reversed. Kicks use their own shorter cooldown
+/// (`ActionSystem::KICK_COOLDOWN`) so short passes remain receivable.
+pub(crate) const TACKLE_COOLDOWN: f32 = 1.0; // seconds
 
 /// Ball possession system
 pub struct BallPossessionSystem;
@@ -46,7 +48,14 @@ impl BallPossessionSystem {
     }
 
     /// Select winner based on tackle_rate with probabilistic selection.
-    fn select_winner(&self, game: &Game, candidates: &[usize]) -> usize {
+    /// Ties go to the current owner (so owner defense is symmetric between teams),
+    /// then to the lower player index.
+    fn select_winner(
+        &self,
+        game: &Game,
+        candidates: &[usize],
+        current_owner: Option<usize>,
+    ) -> usize {
         if candidates.len() == 1 {
             return candidates[0];
         }
@@ -60,44 +69,51 @@ impl BallPossessionSystem {
             })
             .collect();
 
-        scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        let is_owner = |index: usize| current_owner == Some(index);
+        scores.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap()
+                .then_with(|| is_owner(b.0).cmp(&is_owner(a.0)))
+                .then_with(|| a.0.cmp(&b.0))
+        });
         scores[0].0
     }
 }
 
-/// Find players within possession radius of the ball.
-/// If ball is possessed, only returns opponents of the current owner.
+/// Collect the players that contest the ball.
+/// A free ball is contested by every player within the radius. A possessed ball is contested by
+/// the current owner plus every nearby opponent; teammates of the owner never contest, and the
+/// owner is included only when at least one opponent is nearby.
 fn find_nearby_players(game: &Game) -> Vec<usize> {
     let ball_pos = &game.state.ball_state.position;
     let radius = Length::new::<meter>(POSSESSION_RADIUS);
+    let owner = game.state.ball_state.possessed_by;
+    let owner_team = owner.map(|owner_idx| game.config().players[owner_idx].team);
 
-    // Determine if we should filter by team
-    let owner_team = game
+    let mut candidates: Vec<usize> = game
         .state
-        .ball_state
-        .possessed_by
-        .map(|owner_idx| game.config().players[owner_idx].team);
-
-    game.state
         .player_states
         .iter()
         .enumerate()
         .filter_map(|(idx, player_state)| {
             let distance = distance_length(&player_state.position, ball_pos);
-            if distance <= radius {
-                // If ball has owner, only include opponents
-                if let Some(owner_team) = owner_team {
-                    let player_team = game.config().players[idx].team;
-                    if player_team == owner_team {
-                        return None; // Skip teammates
-                    }
-                }
-                Some(idx)
-            } else {
-                None
+            if distance > radius {
+                return None;
+            }
+            match owner_team {
+                // Teammates never contest the ball from the current owner
+                Some(owner_team) if game.config().players[idx].team == owner_team => None,
+                _ => Some(idx),
             }
         })
-        .collect()
+        .collect();
+
+    if let Some(owner) = owner.filter(|_| !candidates.is_empty()) {
+        let insert_at = candidates.partition_point(|&idx| idx < owner);
+        candidates.insert(insert_at, owner);
+    }
+
+    candidates
 }
 
 impl System for BallPossessionSystem {
@@ -109,43 +125,39 @@ impl System for BallPossessionSystem {
             return;
         }
 
-        // Check if we're in cooldown period after last possession change
-        let time_since_change = timestamp - game.state.ball_state.last_possession_change_time;
-        if time_since_change < POSSESSION_COOLDOWN {
-            return; // Skip possession determination during cooldown
+        // Skip possession determination while the kick or tackle cooldown is active
+        if timestamp < game.state.ball_state.possession_cooldown_until {
+            return;
         }
 
-        // Find players near the ball (opponents only if ball is possessed)
-        let nearby_players = find_nearby_players(game);
-
-        // Determine new possession
-        let new_possession = match nearby_players.len() {
-            0 => {
-                // No opponents nearby - keep current possession
-                return;
-            }
-            1 => Some(nearby_players[0]), // Single opponent gets possession
-            _ => {
-                // Multiple opponents - probabilistic selection
-                let winner = self.select_winner(game, &nearby_players);
-                Some(winner)
-            }
-        };
-
-        // Update possession if it changed
-        if new_possession != game.state.ball_state.possessed_by {
-            let winner = new_possession.expect("a possession change always names a winner");
-
-            // Sync ball velocity with the winner.
-            game.state.ball_state.velocity = game.state.player_states[winner].velocity;
-
-            // Request a fresh decision from every player when possession changes.
-            for player_state in &mut game.state.player_states {
-                player_state.decision = DecisionState::Requested;
-            }
-
-            game.assign_possession(winner, timestamp);
+        // Find players near the ball: every nearby player for a free ball, otherwise nearby
+        // opponents plus the current owner acting as defender.
+        let candidates = find_nearby_players(game);
+        if candidates.is_empty() {
+            // Nobody can contest - keep current possession and the current cooldown
+            return;
         }
+
+        let current_owner = game.state.ball_state.possessed_by;
+        let winner = self.select_winner(game, &candidates, current_owner);
+
+        // Any tackle contest, won or defended, starts the tackle cooldown.
+        game.state.ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN;
+
+        if Some(winner) == current_owner {
+            // The owner defended possession: no transition side effects.
+            return;
+        }
+
+        // Sync ball velocity with the winner.
+        game.state.ball_state.velocity = game.state.player_states[winner].velocity;
+
+        // Request a fresh decision from every player when possession changes.
+        for player_state in &mut game.state.player_states {
+            player_state.decision = DecisionState::Requested;
+        }
+
+        game.assign_possession(winner, timestamp);
     }
 }
 

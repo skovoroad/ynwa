@@ -7,6 +7,7 @@ use crate::game::{
 };
 use crate::journal::JournalEvent;
 use crate::region::GridCell;
+use crate::rng::RngManager;
 use crate::team::Team;
 use crate::test_utils::{attach_journal, deterministic_rng, SequenceRngManager};
 use std::collections::HashMap;
@@ -390,17 +391,17 @@ fn test_possession_cooldown_prevents_immediate_change() {
     system.update(&mut game, 0.0);
     let first_owner = game.state.ball_state.possessed_by;
     assert!(first_owner.is_some());
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.0);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
 
     // Second update at t=0.1 (within cooldown) - should NOT change
     system.update(&mut game, 0.1);
     assert_eq!(game.state.ball_state.possessed_by, first_owner);
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.0); // Unchanged
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0); // Unchanged
 
-    // Third update at t=0.19 (still within cooldown) - should NOT change
-    system.update(&mut game, 0.19);
+    // Third update at t=0.99 (still within cooldown) - should NOT change
+    system.update(&mut game, 0.99);
     assert_eq!(game.state.ball_state.possessed_by, first_owner);
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.0); // Unchanged
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0); // Unchanged
 }
 
 #[test]
@@ -417,7 +418,7 @@ fn test_possession_cooldown_allows_change_after_timeout() {
     let (player2_def, player2_state) = create_test_player(
         Team::B, // Different team!
         7,
-        70,
+        90,
         Point3D::from_meters(49.5, 30.0, 0.0),
     );
 
@@ -436,22 +437,22 @@ fn test_possession_cooldown_allows_change_after_timeout() {
     let mut game = make_play_game(config);
     game.state.ball_state.position = ball_pos;
     game.state.player_states = vec![player1_state, player2_state];
-    game.state.ball_state.possessed_by = None;
 
-    // First determination: player 0 wins (higher tackle rate, temperature 0)
-    // Second determination: only the opponent is a candidate, so player 1 wins
+    // Team A player 0 owns the ball, the cooldown has already elapsed.
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.possession_cooldown_until = 2.0;
+
     let mut system = BallPossessionSystem::new();
 
-    // First update at t=0.0 - assign to player 0
-    system.update(&mut game, 0.0);
+    // Update just before the cooldown expires - the stronger challenger is blocked.
+    system.update(&mut game, 1.99);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.0);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
 
-    // Update at t=0.21 (after cooldown) - can change now
-    system.update(&mut game, 0.21);
-    // Should change to player 1 due to RNG
+    // Update after the cooldown - the stronger challenger steals.
+    system.update(&mut game, 2.01);
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.21);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 3.01);
 }
 
 #[test]
@@ -462,7 +463,7 @@ fn test_two_player_contest_does_not_bounce_after_change() {
     let (player1_def, player1_state) =
         create_test_player(Team::A, 1, 80, Point3D::from_meters(50.5, 30.0, 0.0));
     let (player2_def, player2_state) =
-        create_test_player(Team::B, 7, 70, Point3D::from_meters(49.5, 30.0, 0.0));
+        create_test_player(Team::B, 7, 90, Point3D::from_meters(49.5, 30.0, 0.0));
 
     let config = GameConfig {
         field,
@@ -479,21 +480,213 @@ fn test_two_player_contest_does_not_bounce_after_change() {
     let mut game = make_play_game(config);
     game.state.ball_state.position = ball_pos;
     game.state.player_states = vec![player1_state, player2_state];
-    game.state.ball_state.possessed_by = None;
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.possession_cooldown_until = 0.0;
 
     let mut system = BallPossessionSystem::new();
 
+    // The stronger challenger wins the first tackle.
     system.update(&mut game, 0.0);
-    assert_eq!(game.state.ball_state.possessed_by, Some(0));
-
-    // The cooldown elapsed, so the contest flips to the opponent once.
-    system.update(&mut game, 0.21);
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
 
     // Immediate next tick is within the cooldown: possession must not bounce back.
-    system.update(&mut game, 0.22);
+    system.update(&mut game, 0.5);
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.21);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
+
+    // The former owner re-contests after the cooldown but is weaker and cannot win back.
+    system.update(&mut game, 1.01);
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.01);
+}
+
+/// Offsets (dx, dz) that place up to four players within `POSSESSION_RADIUS` around the ball.
+const CONTEST_OFFSETS: [(f32, f32); 4] = [(0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)];
+
+/// Play-stage game on a centred ball with `(team, number, tackle_rate)` players around it.
+fn contest_game_with_rng(
+    players: Vec<(Team, u32, u32)>,
+    owner: Option<usize>,
+    rng: Box<dyn RngManager>,
+) -> Game {
+    let mut defs = Vec::new();
+    let mut states = Vec::new();
+    for (index, (team, number, tackle_rate)) in players.into_iter().enumerate() {
+        let (dx, dz) = CONTEST_OFFSETS[index % CONTEST_OFFSETS.len()];
+        let (def, state) = create_test_player(
+            team,
+            number,
+            tackle_rate,
+            Point3D::from_meters(50.0 + dx, 30.0, dz),
+        );
+        defs.push(def);
+        states.push(state);
+    }
+
+    let config = GameConfig {
+        field: create_test_field(),
+        players: defs,
+        ball: BallDef::default(),
+        referees: vec![RefereeDef::default()],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: crate::game::ScriptingConfig::empty(),
+    };
+
+    let mut game = GameBuilder::new(config, rng)
+        .with_stage(GameStage::Play)
+        .build();
+    game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
+    game.state.player_states = states;
+    game.state.ball_state.possessed_by = owner;
+    game.state.ball_state.possession_cooldown_until = 0.0;
+    game
+}
+
+fn contest_game(players: Vec<(Team, u32, u32)>, owner: Option<usize>) -> Game {
+    contest_game_with_rng(players, owner, deterministic_rng())
+}
+
+#[test]
+fn owner_retains_against_weaker_challenger() {
+    let mut game = contest_game(vec![(Team::A, 1, 100), (Team::B, 2, 10)], Some(0));
+    let collection = attach_journal(&mut game);
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+    assert!(
+        collection.borrow().is_empty(),
+        "a retained possession must not be recorded"
+    );
+}
+
+#[test]
+fn equal_tackle_rate_tie_favours_current_owner() {
+    for owner in [0, 1] {
+        let mut game = contest_game(vec![(Team::A, 1, 70), (Team::B, 2, 70)], Some(owner));
+        let collection = attach_journal(&mut game);
+
+        let mut system = BallPossessionSystem::new();
+        system.update(&mut game, 1.0);
+
+        assert_eq!(
+            game.state.ball_state.possessed_by,
+            Some(owner),
+            "owner {owner} must retain possession on an equal-rate tie"
+        );
+        assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+        assert!(collection.borrow().is_empty());
+    }
+}
+
+#[test]
+fn free_ball_tie_breaks_by_lowest_index() {
+    let mut game = contest_game(vec![(Team::A, 1, 70), (Team::B, 2, 70)], None);
+    let collection = attach_journal(&mut game);
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+    assert_eq!(collection.borrow().len(), 1);
+}
+
+#[test]
+fn owner_retains_against_multiple_weaker_challengers() {
+    let mut game = contest_game(
+        vec![(Team::A, 1, 90), (Team::B, 2, 50), (Team::B, 3, 60)],
+        Some(0),
+    );
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+}
+
+#[test]
+fn strongest_challenger_wins_multi_opponent_contest() {
+    let mut game = contest_game(
+        vec![(Team::A, 1, 40), (Team::B, 2, 50), (Team::B, 3, 80)],
+        Some(0),
+    );
+    let collection = attach_journal(&mut game);
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(2));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+    assert_eq!(collection.borrow().len(), 1);
+}
+
+#[test]
+fn weaker_challenger_can_win_probabilistic_upset() {
+    let mut game = contest_game_with_rng(
+        vec![(Team::A, 1, 60), (Team::B, 2, 30)],
+        Some(0),
+        Box::new(SequenceRngManager::new(vec![0.0, 1.0])),
+    );
+
+    let mut system = BallPossessionSystem::new();
+    system.update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+}
+
+#[test]
+fn failed_tackle_sets_cooldown_without_transition() {
+    let mut game = contest_game(
+        vec![(Team::A, 1, 90), (Team::B, 2, 40), (Team::B, 3, 100)],
+        Some(0),
+    );
+    // The strongest challenger starts outside the contest radius.
+    game.state.player_states[2].position = Point3D::from_meters(60.0, 30.0, 0.0);
+    game.state.player_states[0].decision = DecisionState::Idle;
+    game.state.player_states[1].decision = DecisionState::Active(Decision::Stop);
+    game.state.player_states[2].decision = DecisionState::Requested;
+    let collection = attach_journal(&mut game);
+    let mut system = BallPossessionSystem::new();
+
+    // The weaker challenger loses, so the owner retains and the tackle cooldown starts.
+    system.update(&mut game, 1.0);
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+    assert!(
+        collection.borrow().is_empty(),
+        "a failed tackle must not record a possession change"
+    );
+    assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
+    assert_eq!(
+        game.state.player_states[1].decision,
+        DecisionState::Active(Decision::Stop)
+    );
+    assert_eq!(
+        game.state.player_states[2].decision,
+        DecisionState::Requested
+    );
+
+    // The strongest challenger closes in, but the cooldown still blocks the contest.
+    game.state.player_states[2].position = Point3D::from_meters(49.5, 30.0, 0.5);
+    system.update(&mut game, 1.9);
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
+    assert!(collection.borrow().is_empty());
+
+    // Once the cooldown expires, the stronger challenger steals the ball.
+    system.update(&mut game, 2.01);
+    assert_eq!(game.state.ball_state.possessed_by, Some(2));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 3.01);
+    assert_eq!(collection.borrow().len(), 1);
 }
 
 #[test]
@@ -529,13 +722,13 @@ fn test_no_possession_change_updates_timestamp() {
     // First update - gets possession
     system.update(&mut game, 0.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.0);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
 
     // Second update - same player, no change
     system.update(&mut game, 2.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
-    // Timestamp should NOT update because possession didn't change
-    assert_eq!(game.state.ball_state.last_possession_change_time, 0.0);
+    // Cooldown should NOT update because no opponent contested the ball
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
 }
 
 #[test]
@@ -683,12 +876,12 @@ fn test_possession_transfer_triggers_decision() {
 
     // Two players near ball
     let (player1_def, player1_state) =
-        create_test_player(Team::A, 1, 80, Point3D::from_meters(50.5, 30.0, 0.0));
+        create_test_player(Team::A, 1, 70, Point3D::from_meters(50.5, 30.0, 0.0));
 
     let (player2_def, player2_state) = create_test_player(
         Team::B, // Different team!
         2,
-        70,
+        80,
         Point3D::from_meters(49.5, 30.0, 0.0),
     );
 
@@ -707,21 +900,18 @@ fn test_possession_transfer_triggers_decision() {
     let mut game = make_play_game(config);
     game.state.ball_state.position = ball_pos;
     game.state.player_states = vec![player1_state, player2_state];
-    game.state.ball_state.possessed_by = None;
 
-    // First: player 0 wins (higher tackle rate, temperature 0), then only the
-    // opponent remains a candidate, so player 1 wins
+    // Player 0 (Team A) owns the ball, the stronger opponent is in contact.
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.possession_cooldown_until = 0.0;
+
     let mut system = BallPossessionSystem::new();
-
-    // First update - player 0 gets possession
-    system.update(&mut game, 0.0);
-    assert_eq!(game.state.ball_state.possessed_by, Some(0));
 
     // Reset decisions
     game.state.player_states[0].decision = DecisionState::Idle;
     game.state.player_states[1].decision = DecisionState::Idle;
 
-    // Second update after cooldown - possession transfers to player 1
+    // Update - the stronger challenger wins the tackle
     system.update(&mut game, 1.5);
     assert_eq!(game.state.ball_state.possessed_by, Some(1));
 
@@ -781,15 +971,16 @@ fn test_teammates_dont_steal_from_each_other() {
 
     // Player 0 already has possession
     game.state.ball_state.possessed_by = Some(0);
-    game.state.ball_state.last_possession_change_time = 0.0;
+    game.state.ball_state.possession_cooldown_until = 0.0;
 
     let mut system = BallPossessionSystem::new();
 
     // Update after cooldown - should NOT change (all teammates)
     system.update(&mut game, 2.0);
 
-    // Player 0 should still have possession
+    // Player 0 should still have possession and no contest should have started
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 0.0);
 }
 
 #[test]
@@ -828,7 +1019,7 @@ fn test_opponents_can_steal_from_owner() {
 
     // Player 0 (Team A) has possession
     game.state.ball_state.possessed_by = Some(0);
-    game.state.ball_state.last_possession_change_time = 0.0;
+    game.state.ball_state.possession_cooldown_until = 0.0;
 
     let mut system = BallPossessionSystem::new();
 
@@ -879,7 +1070,7 @@ fn test_teammates_nearby_opponent_far_keeps_possession() {
 
     // Player 0 has possession
     game.state.ball_state.possessed_by = Some(0);
-    game.state.ball_state.last_possession_change_time = 0.0;
+    game.state.ball_state.possession_cooldown_until = 0.0;
 
     let mut system = BallPossessionSystem::new();
 
@@ -967,7 +1158,7 @@ fn test_last_possessing_team_tracks_during_pass() {
 
     // Initial state: ball is neutral, no owner
     game.state.ball_state.possessed_by = None;
-    game.state.ball_state.last_possession_change_time = -2.0;
+    game.state.ball_state.possession_cooldown_until = 0.0;
     assert_eq!(game.state.ball_state.last_possessing_team, None);
 
     let mut system = BallPossessionSystem::new();
@@ -1018,7 +1209,7 @@ fn test_last_possessing_team_changes_on_interception() {
     player1_state.decision = DecisionState::Idle;
     game.state.player_states = vec![player1_state, player2_state];
     game.state.ball_state.possessed_by = Some(0);
-    game.state.ball_state.last_possession_change_time = 0.0;
+    game.state.ball_state.possession_cooldown_until = 0.0;
     game.state.ball_state.last_possessing_team = Some(Team::A);
 
     let mut system = BallPossessionSystem::new();

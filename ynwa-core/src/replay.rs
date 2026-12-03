@@ -61,7 +61,6 @@ impl ReplayDriver {
             } => {
                 game.state.ball_state.possessed_by = *possessed_by;
                 game.state.ball_state.last_possessing_team = *last_possessing_team;
-                game.state.ball_state.last_possession_change_time = timestamp;
                 for player_state in &mut game.state.player_states {
                     player_state.decision = DecisionState::Requested;
                 }
@@ -69,7 +68,6 @@ impl ReplayDriver {
             JournalEvent::KickOutcome { ball_velocity, .. } => {
                 game.state.ball_state.velocity = *ball_velocity;
                 game.state.ball_state.possessed_by = None;
-                game.state.ball_state.last_possession_change_time = timestamp;
             }
             JournalEvent::StageChange { stage } => {
                 game.state.stage = stage.clone();

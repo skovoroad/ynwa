@@ -31,6 +31,18 @@ fn game_builder_with_stage_play_requests_decisions() {
 }
 
 #[test]
+fn game_builder_allows_immediate_ball_pickup() {
+    for game in [
+        GameBuilder::new(create_test_config(), deterministic_rng()).build(),
+        GameBuilder::new(create_test_config(), deterministic_rng())
+            .with_stage(GameStage::Play)
+            .build(),
+    ] {
+        assert_eq!(game.state().ball_state.possession_cooldown_until, 0.0);
+    }
+}
+
+#[test]
 fn game_builder_with_restart_team_sets_state() {
     let game = GameBuilder::new(create_test_config(), deterministic_rng())
         .with_restart_team(Some(Team::A))

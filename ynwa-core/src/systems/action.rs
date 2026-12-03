@@ -15,6 +15,13 @@ use uom::si::velocity::meter_per_second;
 // Design: ActionSystem translates decisions into physical actions (velocity changes).
 // Separates high-level decision-making from low-level physics.
 
+/// Minimum interval between a kick and the next possession contest.
+///
+/// Short enough that a receiver can claim a pass that cleared the `2 m` contest zone
+/// (`>= ~3.4 m` at `PASS_SPEED = 17 m/s`), long enough that the kicker cannot instantly
+/// reclaim the ball he just kicked.
+const KICK_COOLDOWN: f32 = 0.2; // seconds
+
 pub struct ActionSystem;
 
 impl ActionSystem {
@@ -76,11 +83,11 @@ impl System for ActionSystem {
                         game.state.ball_state.velocity =
                             Velocity3D::from_meters_per_second(dx * speed, 0.0, dz * speed);
 
-                        // Release possession and reset cooldown timer so
+                        // Release possession and start the kick cooldown so
                         // BallPossessionSystem won't immediately re-assign
                         // the ball back to the kicker on the next tick.
                         game.state.ball_state.possessed_by = None;
-                        game.state.ball_state.last_possession_change_time = timestamp;
+                        game.state.ball_state.possession_cooldown_until = timestamp + KICK_COOLDOWN;
 
                         let (team, number) = {
                             let player_def = &game.config().players[player_index];

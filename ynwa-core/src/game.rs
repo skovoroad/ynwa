@@ -3,6 +3,7 @@ use crate::field::Field;
 use crate::journal::{JournalEvent, JournalSink, NullJournalSink};
 use crate::region::{GridCell, Region};
 use crate::state_spec::{PartialBallSpec, PartialStateSpec};
+use crate::systems::ball_possession::TACKLE_COOLDOWN;
 use crate::team::Team;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -188,8 +189,8 @@ pub struct BallState {
     pub velocity: Velocity3D,
     /// Index of player possessing the ball, or None if ball is free
     pub possessed_by: Option<usize>,
-    /// Timestamp of last possession change (for anti-bounce)
-    pub last_possession_change_time: f32,
+    /// Earliest timestamp at which a possession contest may run again
+    pub possession_cooldown_until: f32,
     /// Team that last possessed the ball, or None if ball was never possessed
     pub last_possessing_team: Option<Team>,
 }
@@ -200,7 +201,7 @@ impl Default for BallState {
             position: Point3D::default(),
             velocity: Velocity3D::default(),
             possessed_by: None,
-            last_possession_change_time: 0.0,
+            possession_cooldown_until: 0.0,
             last_possessing_team: None,
         }
     }
@@ -388,8 +389,8 @@ impl GameBuilder {
                     position: config.ball.initial_position,
                     velocity: Velocity3D::default(),
                     possessed_by: None,
-                    last_possession_change_time: -1.0, // Set to negative so first change is allowed
-                    last_possessing_team: None,        // Neutral at game start
+                    possession_cooldown_until: 0.0, // Pickup is allowed from the first tick
+                    last_possessing_team: None,     // Neutral at game start
                 },
                 referee_states,
                 team_stats,
@@ -421,7 +422,7 @@ impl Game {
         let number = self.config.players[owner].number;
         self.state.ball_state.possessed_by = Some(owner);
         self.state.ball_state.last_possessing_team = Some(team);
-        self.state.ball_state.last_possession_change_time = timestamp;
+        self.state.ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN;
         self.record(
             timestamp,
             JournalEvent::PossessionChange {

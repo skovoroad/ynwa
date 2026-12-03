@@ -218,8 +218,12 @@ impl DecisionMaker for ChaseBall {
 /// step, and the recording must show repeated possession changes across both teams.
 #[test]
 fn replay_reproduces_a_multi_player_ball_contest() {
-    let (mut original, collection) =
-        build_recording_world_with(contest_config(), GameStage::Play, Box::new(ChaseBall));
+    let (mut original, collection) = build_recording_world_with_rng(
+        contest_config(),
+        GameStage::Play,
+        Box::new(ChaseBall),
+        rng_with(1.0, 42),
+    );
     let header = RecordHeader::from_game(original.game(), TIMESTEP);
 
     let (original_before, _) = run_lockstep(&mut original, CONTEST_STEPS);
@@ -237,8 +241,8 @@ fn replay_reproduces_a_multi_player_ball_contest() {
         .collect();
     assert_eq!(
         changes.len(),
-        65,
-        "with a 0.2 s possession cooldown a stationary two-player contest flips ~5x/s: {changes:?}"
+        12,
+        "a 1.0 s tackle cooldown limits a stationary contest to at most one flip per second: {changes:?}"
     );
 
     let mut owners = HashSet::new();

@@ -1,0 +1,3 @@
+[ball]
+possessed_by = { team = "B", number = 1 }
+last_possessing_team = "B"
