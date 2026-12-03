@@ -1,0 +1,4 @@
+At set pieces the team spreads wide along the pitch length:
+1. Defenders stay low, close to their own goal (row 5).
+2. Forwards stay high, close to the opponent's goal (row 35).
+3. Midfielders hold their kick-off positions (row 13).
