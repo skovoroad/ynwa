@@ -20,46 +20,6 @@ pub fn deterministic_rng() -> Box<dyn ynwa_core::rng::RngManager> {
     ))
 }
 
-/// Create a simple test game with one player using the given script
-pub fn create_test_game_with_script(script: &str) -> Game {
-    create_test_game_with_script_and_stage(script, GameStage::Play)
-}
-
-/// Create a simple test game with one player using the given script and specific stage
-pub fn create_test_game_with_script_and_stage(script: &str, stage: GameStage) -> Game {
-    let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
-
-    let config = GameConfig {
-        field,
-        players: vec![PlayerDef::new(
-            Team::A,
-            1,
-            "Test Player".to_string(),
-            script.to_string(),
-            start_regions(start_region),
-        )],
-        ball: BallDef::default(),
-        referees: vec![RefereeDef::default()],
-        team_a_id: "team_a".to_string(),
-        team_b_id: "team_b".to_string(),
-        team_a_display_name: "Team A".to_string(),
-        team_b_display_name: "Team B".to_string(),
-        scripting: ynwa_core::game::ScriptingConfig::empty(),
-    };
-
-    GameBuilder::new(config, deterministic_rng())
-        .with_stage(stage)
-        .build()
-}
-
 /// Sets `DecisionState::Requested` for all players, bypassing PlayerReactionSystem timing logic.
 pub fn request_decisions_for_all(game: &mut ynwa_core::game::Game) {
     for state in game.state.player_states.iter_mut() {

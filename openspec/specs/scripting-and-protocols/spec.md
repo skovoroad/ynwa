@@ -251,11 +251,11 @@ Team-owned scripts — Layer 3 `teams/<id>/preamble.lua` (`team_play` default ha
 
 ### Requirement: Script Testing Infrastructure (`ynwa-script-tests`)
 
-`ynwa-script-tests` SHALL provide deterministic mini-game harnesses (forcing immediate decisions without waiting for `PlayerReactionSystem` timers) to verify `core.lua`, `stdlib.lua`, `make_decision()` dispatch, and `Team::A`/`Team::B` script symmetry, alongside self-contained team sets (`scenarios/<name>/teams/`) for visual verification in `ynwa-player`.
+`ynwa-script-tests` SHALL provide deterministic mini-game harnesses (forcing immediate decisions without waiting for `PlayerReactionSystem` timers) that execute the real `core.lua` and `stdlib.lua` against the Lua engine and assert the exact `Decision` and `reason` they produce, including `make_decision()` dispatch routing, the per-function standard-library coverage required of `stdlib.lua`, and the `Team::A`/`Team::B` symmetry of stdlib actions and helpers. It MUST NOT re-test decision JSON parsing or Rust-side team coordinate orientation (covered by `ynwa-core` unit tests and `ynwa-integration-testing` scenarios), and MUST NOT contain a `scenarios/` directory of team sets.
 
-#### Scenario: Timer-bypassed decision assertions and visual scenario sets
-- **WHEN** script integration tests run or a developer inspects a tactical scenario visually
-- **THEN** automated tests evaluate player scripts deterministically in a single `DecisionSystem` step without reaction-timer delays, and `ynwa-script-tests/scenarios/<name>/teams/` directories load directly into `ynwa-player` for visual match/replay review
+#### Scenario: Timer-bypassed decision assertions
+- **WHEN** `ynwa-script-tests` integration tests run
+- **THEN** they evaluate the real `core.lua` and `stdlib.lua` deterministically in a single `DecisionSystem` step without reaction-timer delays, and assert exact `Decision`/`reason` outputs, per-function standard-library coverage, and `Team::A`/`Team::B` symmetry of stdlib actions and helpers
 
 ### Requirement: Standard Library Test Coverage
 

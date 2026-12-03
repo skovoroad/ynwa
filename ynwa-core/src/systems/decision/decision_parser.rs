@@ -268,6 +268,16 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_unknown_target_type_is_rejected() {
+        let json = json!({"action": "run", "target_type": "ball"});
+        let err = parse_decision(&json).unwrap_err();
+        assert!(
+            err.to_string().contains("Unknown target_type: ball"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
     fn test_parse_region_target() {
         let json = json!({
             "action": "run",

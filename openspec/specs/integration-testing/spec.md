@@ -48,3 +48,11 @@ Scenario execution SHALL build the world strictly (without placeholder fallback)
 #### Scenario: Stop satisfaction, comparison tolerances, accumulated diffs, and replay artifact
 - **WHEN** a scenario finishes stepping and compares expectations
 - **THEN** `steps` stop triggers at `steps >= limit` and `time` stop triggers at `elapsed_time >= limit`, positions/velocities/stat deltas compare within `1e-4` tolerance, non-empty `expect.journal` requires `1:1` parity in `"exact"` mode or ordered inclusion in `"subsequence"` mode, all mismatches are accumulated into a single readable diff report, and `<home>/.ynwa/scenarios/<name>.jsonl` remains on disk for `./tools/replay.sh` even on failure
+
+### Requirement: Scenario Team Sets as Canonical Visual Review Data
+
+`ynwa-integration-testing/scenarios/<name>/teams/` SHALL be the canonical on-disk team sets for visual review. Each scenario's `teams/` tree (standard `team_a`/`team_b` layout) MUST load directly into `ynwa-player` via its positional `<teams_path>` and `<preambles_path>` arguments (defaults `teams` and `ynwa-scripts/preambles`), replacing the former `ynwa-script-tests/scenarios/` team sets.
+
+#### Scenario: Visual review of a scenario's team sets
+- **WHEN** a developer wants to visually inspect a scenario
+- **THEN** they point `ynwa-player` at the scenario's `teams/` directory and the shared `<workspace>/ynwa-scripts/preambles/`, and the match loads for visual review

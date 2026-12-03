@@ -476,6 +476,97 @@ mod tests {
     }
 
     #[test]
+    fn test_context_schema_exposes_full_field_set() {
+        let field = Field::from_meters(100.0, 60.0, 26, 44);
+        let grid_dims = field.grid_dimensions();
+        let start_region = grid_dims
+            .create_region(
+                GridCell::new(10, 10).unwrap(),
+                GridCell::new(11, 11).unwrap(),
+            )
+            .unwrap();
+
+        let player = |team: Team, number: u32| {
+            PlayerDef::new(
+                team,
+                number,
+                format!("Player {number}"),
+                "function make_decision() return {action='stop'} end".to_string(),
+                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            )
+        };
+
+        let config = GameConfig {
+            field,
+            players: vec![player(Team::A, 1), player(Team::A, 2), player(Team::B, 1)],
+            ball: BallDef::default(),
+            referees: vec![RefereeDef::default()],
+            team_a_id: "team_a".to_string(),
+            team_b_id: "team_b".to_string(),
+            team_a_display_name: "Team A".to_string(),
+            team_b_display_name: "Team B".to_string(),
+            scripting: crate::game::ScriptingConfig::empty(),
+        };
+        let game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(crate::game::GameStage::Play)
+            .build();
+
+        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
+
+        let keys = |value: &serde_json::Value| -> Vec<String> {
+            let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+            keys.sort();
+            keys
+        };
+        let numbers = |value: &serde_json::Value| -> Vec<u64> {
+            value
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["number"].as_u64().unwrap())
+                .collect()
+        };
+
+        assert_eq!(
+            keys(&context),
+            vec!["ball", "game", "me", "opponents", "teammates"]
+        );
+
+        let me = &context["me"];
+        assert_eq!(
+            keys(me),
+            vec!["index", "number", "position", "regions", "team", "velocity"]
+        );
+        assert_eq!(keys(&me["position"]), vec!["x", "y", "z"]);
+        assert_eq!(keys(&me["velocity"]), vec!["x", "z"]);
+
+        for array in ["teammates", "opponents"] {
+            let entries = context[array].as_array().unwrap();
+            assert!(!entries.is_empty(), "{array} must not be empty");
+            for entry in entries {
+                assert_eq!(keys(entry), vec!["index", "number", "position", "velocity"]);
+                assert_eq!(keys(&entry["position"]), vec!["x", "y", "z"]);
+                assert_eq!(keys(&entry["velocity"]), vec!["x", "z"]);
+            }
+        }
+        assert_eq!(numbers(&context["teammates"]), vec![1, 2]);
+        assert_eq!(numbers(&context["opponents"]), vec![1]);
+
+        let ball = &context["ball"];
+        assert_eq!(
+            keys(ball),
+            vec!["owner_index", "owner_team", "position", "velocity"]
+        );
+        assert_eq!(keys(&ball["position"]), vec!["x", "y", "z"]);
+        assert_eq!(keys(&ball["velocity"]), vec!["x", "z"]);
+
+        assert_eq!(
+            keys(&context["game"]),
+            vec!["elapsed_time", "restart_team", "stage", "stage_reason"]
+        );
+    }
+
+    #[test]
     fn test_scripted_decision_maker_executes_in_setup() {
         let game = create_test_game_with_script_and_stage(
             r#"
