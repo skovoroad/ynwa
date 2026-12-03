@@ -1,0 +1,22 @@
+stage = "Play"
+
+[ball]
+position = { x = 31.32844908, y = 0, z = 64 }
+velocity = { x = 0, y = 0, z = 0 }
+possessed_by = { team = "A", number = 1 }
+last_possessing_team = "A"
+
+[[players]]
+team = "A"
+number = 1
+position = { x = 31.32844908, y = 0, z = 64 }
+
+[[players]]
+team = "A"
+number = 2
+position = { x = 34, y = 0, z = 52 }
+
+[[players]]
+team = "B"
+number = 1
+position = { x = 5, y = 0, z = 5 }

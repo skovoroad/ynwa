@@ -5,8 +5,9 @@ use ynwa_core::systems::decision::{DecisionSystem, ScriptedDecisionMaker};
 use ynwa_core::System;
 use ynwa_script_tests::{
     create_test_game_football_field_with_preambles, create_test_game_with_all_preambles,
-    create_test_game_with_full_preambles_and_stage, create_test_game_with_preambles,
-    create_test_game_with_preambles_and_stage, request_decisions_for_all,
+    create_test_game_with_all_preambles_and_stage, create_test_game_with_full_preambles_and_stage,
+    create_test_game_with_preambles, create_test_game_with_preambles_and_stage,
+    request_decisions_for_all,
 };
 
 // Stub make_decision() that does nothing - required by game engine
@@ -678,8 +679,8 @@ fn run_chase_ball_with_owner(
     run_caller(game)
 }
 
-/// Runs `pass_to(2, reason)` for a team A player with teammate 2 in the given state.
-fn run_pass_to(
+/// Runs the given pass script for a team A player with teammate 2 in the given state.
+fn run_pass(
     caller: (f32, f32),
     teammate: (f32, f32),
     teammate_vel: (f32, f32),
@@ -1367,7 +1368,7 @@ fn test_chase_ball_clamps_to_field() {
 
 #[test]
 fn test_pass_to_stationary_teammate() {
-    let state = run_pass_to(
+    let state = run_pass(
         (10.0, 10.0),
         (30.0, 10.0),
         (0.0, 0.0),
@@ -1387,7 +1388,7 @@ fn test_pass_to_stationary_teammate() {
 #[test]
 fn test_pass_to_leads_moving_teammate() {
     // 20 m away: friction-aware average speed ≈ 14.60 m/s → 20 / 14.60 ≈ 1.37 s → 6.85 m ahead.
-    let state = run_pass_to(
+    let state = run_pass(
         (10.0, 10.0),
         (30.0, 10.0),
         (5.0, 0.0),
@@ -1413,7 +1414,7 @@ fn test_pass_to_leads_diagonal_velocity() {
     ];
 
     for (caller, teammate, teammate_vel, expected) in cases {
-        let state = run_pass_to(
+        let state = run_pass(
             caller,
             teammate,
             teammate_vel,
@@ -1430,7 +1431,7 @@ fn test_pass_to_leads_diagonal_velocity() {
 
 #[test]
 fn test_pass_to_clamps_to_field_with_margin() {
-    let state = run_pass_to(
+    let state = run_pass(
         (60.0, 100.0),
         (67.0, 104.0),
         (10.0, 10.0),
@@ -1447,7 +1448,7 @@ fn test_pass_to_clamps_to_field_with_margin() {
 
 #[test]
 fn test_pass_to_custom_reason() {
-    let state = run_pass_to(
+    let state = run_pass(
         (10.0, 10.0),
         (30.0, 10.0),
         (0.0, 0.0),
@@ -1465,6 +1466,162 @@ fn test_pass_to_unknown_teammate_raises() {
     let script = r#"
 function make_decision()
     assert(not pcall(pass_to, 99), "unknown teammate number must raise")
+    return {action = "stop"}
+end
+"#;
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+// --- directional lead passes ---
+
+/// `(direction, unit offset)` for the four directional lead-pass actions.
+const DIRECTIONAL_PASSES: [(&str, (f32, f32)); 4] = [
+    ("ahead", (0.0, 1.0)),
+    ("behind", (0.0, -1.0)),
+    ("left", (-1.0, 0.0)),
+    ("right", (1.0, 0.0)),
+];
+
+fn directional_pass_script(direction: &str) -> String {
+    format!("function make_decision() return pass_{direction}_to(2) end")
+}
+
+fn assert_kick_at(state: &ynwa_core::game::PlayerState, expected: (f32, f32), builtin: &str) {
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let Some(Decision::Kick { target, speed }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
+    };
+    use uom::si::length::meter;
+    let x = target.x.get::<meter>();
+    let z = target.z.get::<meter>();
+    assert!(
+        (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+        "expected target {expected:?}, got ({x}, {z})"
+    );
+    assert!((speed - 17.0).abs() < 0.01, "pass speed must be 17 m/s");
+    assert_eq!(state.decision_reason.as_deref(), Some(builtin));
+}
+
+#[test]
+fn test_directional_pass_leads_stationary_teammate() {
+    // Caller (30, 40), teammate (40, 52): 15.62 m at a friction-aware average speed of
+    // 15.20 m/s → t_est ≈ 1.028 s → 6.977 m of lead at AVG_PLAYER_SPEED = 6.79 m/s.
+    let teammate = (40.0, 52.0);
+    let lead = 6.977;
+
+    for (direction, (dx, dz)) in DIRECTIONAL_PASSES {
+        let state = run_pass(
+            (30.0, 40.0),
+            teammate,
+            (0.0, 0.0),
+            &directional_pass_script(direction),
+        );
+        let expected = (teammate.0 + dx * lead, teammate.1 + dz * lead);
+        assert_kick_at(&state, expected, &format!("pass_{direction}_to_#2"));
+    }
+}
+
+#[test]
+fn test_directional_pass_ignores_teammate_velocity() {
+    let caller = (30.0, 40.0);
+    let teammate = (40.0, 52.0);
+
+    for (direction, _) in DIRECTIONAL_PASSES {
+        let script = directional_pass_script(direction);
+        let stationary = run_pass(caller, teammate, (0.0, 0.0), &script);
+        let moving = run_pass(caller, teammate, (5.0, -2.0), &script);
+        assert_eq!(
+            kick_target(&stationary),
+            kick_target(&moving),
+            "{direction}: teammate velocity must not change the lead target"
+        );
+    }
+}
+
+#[test]
+fn test_directional_pass_caps_lead_time() {
+    // 72.3 m apart: the flight estimate exceeds MAX_LEAD_TIME, so the lead caps at
+    // AVG_PLAYER_SPEED * 1.5 s = 10.185 m.
+    let caller = (10.0, 10.0);
+    let teammate = (40.0, 80.0);
+    let cases = [
+        ("ahead", (40.0, 90.185)),
+        ("behind", (40.0, 69.815)),
+        ("left", (29.815, 80.0)),
+        ("right", (50.185, 80.0)),
+    ];
+
+    for (direction, expected) in cases {
+        let state = run_pass(
+            caller,
+            teammate,
+            (0.0, 0.0),
+            &directional_pass_script(direction),
+        );
+        assert_kick_at(&state, expected, &format!("pass_{direction}_to_#2"));
+    }
+}
+
+#[test]
+fn test_directional_pass_clamps_to_field_with_margin() {
+    let cases = [
+        // Caller (10, 90), teammate (10, 103.5): the lead crosses the far goal line.
+        ("ahead", (10.0, 90.0), (10.0, 103.5), (10.0, 103.615_38)),
+        // Caller (10, 12), teammate (10, 1.5): the lead crosses the own goal line.
+        ("behind", (10.0, 12.0), (10.0, 1.5), (10.0, 1.0)),
+        // Caller (10, 40), teammate (1, 40): the lead crosses the left touchline.
+        ("left", (10.0, 40.0), (1.0, 40.0), (1.0, 40.0)),
+        // Caller (57, 40), teammate (67, 40): the lead crosses the right touchline.
+        ("right", (57.0, 40.0), (67.0, 40.0), (67.0, 40.0)),
+    ];
+
+    for (direction, caller, teammate, expected) in cases {
+        let state = run_pass(
+            caller,
+            teammate,
+            (0.0, 0.0),
+            &directional_pass_script(direction),
+        );
+        assert_kick_at(&state, expected, &format!("pass_{direction}_to_#2"));
+    }
+}
+
+#[test]
+fn test_directional_pass_custom_reason() {
+    let teammate = (40.0, 52.0);
+
+    for (direction, _) in DIRECTIONAL_PASSES {
+        let script =
+            format!("function make_decision() return pass_{direction}_to(2, \"build_up\") end");
+        let state = run_pass((30.0, 40.0), teammate, (0.0, 0.0), &script);
+        assert!(state.last_error.is_none(), "{:?}", state.last_error);
+        assert_eq!(
+            state.decision_reason.as_deref(),
+            Some(format!("build_up | pass_{direction}_to_#2").as_str())
+        );
+    }
+}
+
+#[test]
+fn test_directional_pass_unknown_teammate_raises() {
+    let script = r#"
+function make_decision()
+    for _, pass in ipairs({pass_ahead_to, pass_behind_to, pass_left_to, pass_right_to}) do
+        assert(not pcall(pass, 99), "unknown teammate number must raise")
+    end
+    return {action = "stop"}
+end
+"#;
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_internal_pass_helper_is_not_public() {
+    let script = r#"
+function make_decision()
+    assert(pass_to_with_velocity == nil, "the shared pass helper must stay local")
     return {action = "stop"}
 end
 "#;
@@ -1788,6 +1945,128 @@ fn test_restart_make_decision_defaults_to_set_piece_kick() {
     };
     use uom::si::length::meter;
     assert!((target.z.get::<meter>() - 16.0).abs() < 0.01);
+}
+
+// --- default_set_piece_kick restart dispatch ---
+
+/// Runs a default action for a team A taker at (30, 40) with teammate 2 at `teammate`.
+fn run_default_in_stage(
+    stage: GameStage,
+    script: &str,
+    teammate: (f32, f32),
+) -> ynwa_core::game::PlayerState {
+    use ynwa_core::team::Team;
+    let players = vec![make_player(Team::A, 1, script), make_player(Team::A, 2, "")];
+    let mut game = create_test_game_with_all_preambles_and_stage(players, stage);
+    place_player(&mut game, 0, 30.0, 40.0);
+    place_player(&mut game, 1, teammate.0, teammate.1);
+    run_caller(game)
+}
+
+#[test]
+fn test_default_set_piece_kick_leads_forward_on_kick_off_and_goal_kick() {
+    // Teammate 2 is 15.62 m away → 6.977 m of forward lead at AVG_PLAYER_SPEED = 6.79 m/s.
+    let cases = [
+        ("kick off", "pass_ahead_to_#2"),
+        ("goal kick", "pass_ahead_to_#2"),
+        ("corner", "pass_to_#2"),
+        ("throw in", "pass_to_#2"),
+    ];
+
+    for (stage_reason, expected_reason) in cases {
+        let stage = GameStage::Restart(stage_reason.to_string());
+        let script = "function make_decision() return default_set_piece_kick() end";
+        let state = run_default_in_stage(stage, script, (40.0, 52.0));
+        let expected = if expected_reason.starts_with("pass_ahead") {
+            (40.0, 58.977)
+        } else {
+            (40.0, 52.0)
+        };
+        assert_kick_at(&state, expected, expected_reason);
+    }
+}
+
+#[test]
+fn test_default_set_piece_kick_composes_custom_reason() {
+    let cases = [
+        ("kick off", "restart | pass_ahead_to_#2"),
+        ("goal kick", "restart | pass_ahead_to_#2"),
+        ("corner", "restart | pass_to_#2"),
+        ("throw in", "restart | pass_to_#2"),
+    ];
+
+    for (stage_reason, expected_reason) in cases {
+        let stage = GameStage::Restart(stage_reason.to_string());
+        let script = "function make_decision() return default_set_piece_kick(\"restart\") end";
+        let state = run_default_in_stage(stage, script, (40.0, 52.0));
+        let expected = if expected_reason.contains("pass_ahead") {
+            (40.0, 58.977)
+        } else {
+            (40.0, 52.0)
+        };
+        assert_kick_at(&state, expected, expected_reason);
+    }
+}
+
+// --- default_goalkeeper_with_ball restart dispatch ---
+
+#[test]
+fn test_default_goalkeeper_with_ball_leads_forward_on_kick_off_and_goal_kick() {
+    // Teammate 2 is 16 m away → 7.17 m of forward lead at AVG_PLAYER_SPEED = 6.79 m/s.
+    let cases = [
+        (
+            GameStage::Restart("goal kick".to_string()),
+            "pass_ahead_to_#2",
+        ),
+        (
+            GameStage::Restart("kick off".to_string()),
+            "pass_ahead_to_#2",
+        ),
+        (GameStage::Play, "pass_to_#2"),
+        (GameStage::Restart("corner".to_string()), "pass_to_#2"),
+    ];
+
+    for (stage, expected_reason) in cases {
+        let script = "function make_decision() return default_goalkeeper_with_ball() end";
+        let state = run_default_in_stage(stage, script, (30.0, 56.0));
+        let expected = if expected_reason.starts_with("pass_ahead") {
+            (30.0, 63.17)
+        } else {
+            (30.0, 56.0)
+        };
+        assert_kick_at(&state, expected, expected_reason);
+    }
+}
+
+#[test]
+fn test_default_goalkeeper_with_ball_composes_custom_reason() {
+    let cases = [
+        (
+            GameStage::Restart("goal kick".to_string()),
+            "build_up | pass_ahead_to_#2",
+        ),
+        (
+            GameStage::Restart("kick off".to_string()),
+            "build_up | pass_ahead_to_#2",
+        ),
+        (GameStage::Play, "build_up | pass_to_#2"),
+        (
+            GameStage::Restart("corner".to_string()),
+            "build_up | pass_to_#2",
+        ),
+    ];
+
+    for (stage, expected_reason) in cases {
+        let script =
+            "function make_decision() return default_goalkeeper_with_ball(\"build_up\") end";
+        let state = run_default_in_stage(stage, script, (30.0, 56.0));
+        let expected = if expected_reason.contains("pass_ahead") {
+            (30.0, 63.17)
+        } else {
+            (30.0, 56.0)
+        };
+        assert_kick_at(&state, expected, expected_reason);
+    }
 }
 
 // --- is_in_opponent_penalty_area (covers the internal is_in_region_obj) ---

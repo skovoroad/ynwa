@@ -121,11 +121,24 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `run_to_opponent_penalty_area(reason?)` | reason | run to the center of the opponent's penalty area |
 | `kick_to_position(pos, speed, reason?)` | opaque position, speed (m/s), reason | kick to that position |
 | `kick_to_region(from, to, reason?)` | corner notations, reason | kick to the center of the region at the pass reference speed (17 m/s) |
-| `pass_to(number, reason?)` | squad number, reason | lead a teammate and pass to them |
+| `pass_to(number, reason?)` | squad number, reason | lead a teammate by their current velocity and pass to them |
+| `pass_ahead_to(number, reason?)` | squad number, reason | pass one average player speed ahead of the teammate's position |
+| `pass_behind_to(number, reason?)` | squad number, reason | pass one average player speed behind the teammate's position |
+| `pass_left_to(number, reason?)` | squad number, reason | pass one average player speed to the teammate's left |
+| `pass_right_to(number, reason?)` | squad number, reason | pass one average player speed to the teammate's right |
 | `kick_to_opponent_goal(reason?)` | reason | kick at the opponent's goal |
-| `default_set_piece_kick(reason?)` | reason | pass to the nearest teammate excluding me |
+| `default_set_piece_kick(reason?)` | reason | pass to the nearest teammate excluding me; leads forward on `kick off` and `goal kick`, otherwise leads by velocity |
 | `default_goalkeeper_cover_position(reason?)` | reason | take a position on the goal line: Z from the `defence` region, X follows the ball clamped by the goal width |
-| `default_goalkeeper_with_ball(reason?)` | reason | pass to the nearest teammate at least 15 m away, otherwise kick at the opponent's goal |
+| `default_goalkeeper_with_ball(reason?)` | reason | pass to the nearest teammate at least 15 m away (leading forward on `kick off` and `goal kick`), otherwise kick at the opponent's goal |
+
+All directional lead passes use the same friction-aware flight-time estimate and 17 m/s reference
+speed as `pass_to`: the lead distance is `avg_player_speed * t_est`, capped at 1.5 s and clamped
+inside the field. `pass_to` follows the teammate's observed velocity, while
+the `pass_{ahead,behind,left,right}_to` variants always lead in their cardinal direction
+(team orientation) and ignore the teammate's velocity, which is useful when a teammate is still
+stationary — for example on a restart — but about to sprint. The default set-piece handlers use
+`pass_ahead_to` for `kick off` and `goal kick` because teammates start deep and run forward when
+`Play` begins; `corner`, `throw in`, and regular `Play` keep the velocity-based `pass_to`.
 
 ### 3.5 Iterators ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
 

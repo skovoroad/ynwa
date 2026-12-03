@@ -80,6 +80,18 @@ do
         return {x = shifted.x, y = 0, z = shifted.z}
     end
 
+    -- Kick decision leading teammate `number` by `vel` (m/s) during the estimated flight time.
+    local function pass_to_with_velocity(number, vel, builtin_prefix, reason)
+        local tm_pos = teammate_position(number)
+        local d = distance(my_position(), tm_pos)
+        local t_est = math.min(d / pass_estimate_speed(d), MAX_LEAD_TIME)
+        local target = clamp_to_field({
+            x = tm_pos.x + vel.x * t_est,
+            z = tm_pos.z + vel.z * t_est,
+        }, PASS_FIELD_MARGIN)
+        return kick_to_position(target, PASS_SPEED, compose_reason(reason, builtin_prefix .. number))
+    end
+
     -- Returns the teammate object with the given number, or nil if not found.
     local function get_teammate_by_number(n)
         for _, tm in ipairs(get_teammates()) do
@@ -453,15 +465,27 @@ do
 
     -- Returns a Kick decision leading the teammate to where they will be when the ball arrives.
     function pass_to(number, reason)
-        local tm_pos = teammate_position(number)
-        local tm_vel = teammate_velocity(number)
-        local d = distance(my_position(), tm_pos)
-        local t_est = math.min(d / pass_estimate_speed(d), MAX_LEAD_TIME)
-        local target = clamp_to_field({
-            x = tm_pos.x + tm_vel.x * t_est,
-            z = tm_pos.z + tm_vel.z * t_est,
-        }, PASS_FIELD_MARGIN)
-        return kick_to_position(target, PASS_SPEED, compose_reason(reason, "pass_to_#" .. number))
+        return pass_to_with_velocity(number, teammate_velocity(number), "pass_to_#", reason)
+    end
+
+    -- Returns a Kick decision leading the teammate one average player speed ahead of their position.
+    function pass_ahead_to(number, reason)
+        return pass_to_with_velocity(number, {x = 0.0, z = AVG_PLAYER_SPEED}, "pass_ahead_to_#", reason)
+    end
+
+    -- Returns a Kick decision leading the teammate one average player speed behind their position.
+    function pass_behind_to(number, reason)
+        return pass_to_with_velocity(number, {x = 0.0, z = -AVG_PLAYER_SPEED}, "pass_behind_to_#", reason)
+    end
+
+    -- Returns a Kick decision leading the teammate one average player speed to their left.
+    function pass_left_to(number, reason)
+        return pass_to_with_velocity(number, {x = -AVG_PLAYER_SPEED, z = 0.0}, "pass_left_to_#", reason)
+    end
+
+    -- Returns a Kick decision leading the teammate one average player speed to their right.
+    function pass_right_to(number, reason)
+        return pass_to_with_velocity(number, {x = AVG_PLAYER_SPEED, z = 0.0}, "pass_right_to_#", reason)
     end
 
     -- Returns a Kick decision aimed at the center of the opponent's goal.
@@ -538,6 +562,9 @@ do
         if best_number == nil then
             return kick_to_opponent_goal()
         end
+        if is_kick_off() or is_goal_kick() then
+            return pass_ahead_to(best_number, reason)
+        end
         return pass_to(best_number, reason)
     end
 
@@ -550,6 +577,9 @@ do
         end
         if nearest_number == nil then
             error("default_set_piece_kick: no teammates to pass to")
+        end
+        if is_kick_off() or is_goal_kick() then
+            return pass_ahead_to(nearest_number, reason)
         end
         return pass_to(nearest_number, reason)
     end

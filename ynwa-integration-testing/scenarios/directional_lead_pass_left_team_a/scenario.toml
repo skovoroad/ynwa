@@ -1,0 +1,35 @@
+[run]
+timestep = 0.02
+
+[[run.stop]]
+when = "journal"
+type = "possession_change"
+possessed_by = { team = "A", number = 2 }
+
+[[run.stop]]
+when = "time"
+time = 4.0
+
+[expect]
+journal_match = "subsequence"
+
+[expect.stop]
+when = "journal"
+type = "possession_change"
+possessed_by = { team = "A", number = 2 }
+
+[[expect.journal]]
+type = "decision_assigned"
+player = { team = "A", number = 1 }
+decision = "Kick"
+reason = "pass_left_to_#2"
+target = { kind = "point", point = { x = 28.65689816, y = 0, z = 52 } }
+
+[[expect.journal]]
+type = "kick_outcome"
+player = { team = "A", number = 1 }
+
+[[expect.journal]]
+type = "possession_change"
+possessed_by = { team = "A", number = 2 }
+last_possessing_team = "A"

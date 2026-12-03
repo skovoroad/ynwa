@@ -78,7 +78,7 @@ setup_reason = "kick off"
 type = "decision_assigned"
 player = { team = "A", number = 1 }
 decision = "Kick"
-reason = "pass_to_#2"
+reason = "pass_ahead_to_#2"
 
 [[expect.journal]]
 type = "kick_outcome"
