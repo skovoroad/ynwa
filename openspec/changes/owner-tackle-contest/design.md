@@ -28,11 +28,11 @@ See `proposal.md` for full motivation.
 
 In `ynwa-core/src/game.rs`:
 - Replace `BallState::last_possession_change_time: f32` with `BallState::possession_cooldown_until: f32`.
-- Initialize `possession_cooldown_until: 0.0` in both `BallState::default()` and `Game::with_stage` (eliminating the `-1.0` sentinel, since `timestamp < 0.0` is false for all `t >= 0.0`).
+- Initialize `possession_cooldown_until: 0.0` in both `BallState::default()` and `GameBuilder::build()` (eliminating the `-1.0` sentinel currently set in `GameBuilder::build`, since `timestamp < 0.0` is false for all `t >= 0.0`).
 
 Split the cooldown constants by physical mechanism:
 - `ActionSystem` (`ynwa-core/src/systems/action.rs`): `const KICK_COOLDOWN: f32 = 0.2;` — on `Decision::Kick`, set `ball_state.possession_cooldown_until = timestamp + KICK_COOLDOWN`.
-- `BallPossessionSystem` (`ynwa-core/src/systems/ball_possession.rs`): `const TACKLE_COOLDOWN: f32 = 1.0;` — check `if timestamp < game.state.ball_state.possession_cooldown_until { return; }`, and set `ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN` on every tackle contest and free-ball pickup.
+- `BallPossessionSystem` (`ynwa-core/src/systems/ball_possession.rs`): `const TACKLE_COOLDOWN: f32 = 1.0;` — keep the existing `Setup(_)`/`Restart(_)` early return, then check `if timestamp < game.state.ball_state.possession_cooldown_until { return; }`, and set `ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN` on every tackle contest and free-ball pickup.
 
 Rationale: storing the deadline (`possession_cooldown_until`) keeps `BallState` to a single `f32` field while allowing `ActionSystem` and `BallPossessionSystem` to apply different cooldown durations cleanly without coupling them to each other's constants. `1.0` s comfortably exceeds the worst-case `2.0 / 3.333 = 0.60` s crossing time for `speed_rate = 10` and restores the pre-recalibration anti-jitter feel.
 
@@ -65,7 +65,7 @@ When a contest runs and `new_possession == game.state.ball_state.possessed_by` (
 - Do **not** transition players to `DecisionState::Requested`, do **not** emit `JournalEvent::PossessionChange`.
 
 When `new_possession != game.state.ball_state.possessed_by` (ownership changed or free ball claimed):
-- Update `possessed_by`, set `possession_cooldown_until = timestamp + TACKLE_COOLDOWN`, sync `ball_state.velocity` to the winner's velocity and `last_possessing_team` to the winner's team (when `Some`), transition all players to `DecisionState::Requested`, and emit `JournalEvent::PossessionChange`.
+- Sync `ball_state.velocity` to the winner's velocity and transition all players to `DecisionState::Requested`, then call `Game::assign_possession(winner, timestamp)`, which updates `possessed_by` and `last_possessing_team`, sets `possession_cooldown_until = timestamp + TACKLE_COOLDOWN` (replacing its current `last_possession_change_time = timestamp`), and emits `JournalEvent::PossessionChange`.
 
 Rationale: without updating the cooldown on a failed tackle, a defender staying within `1.0` m would re-roll `select_winner` every tick (`~50–60` Hz), making even a weak defender steal with near-100% probability.
 
@@ -84,7 +84,7 @@ Alternative considered: update `possession_cooldown_until` in `ReplayDriver` on 
 
 - [Existing unit tests expecting automatic 1v1 steals or `0.2` s tackle cooldown] Tests in `ynwa-core/src/tests/ball_possession_tests.rs` (e.g. `test_two_player_contest_does_not_bounce_after_change`, cooldown boundary tests) relied on `last_possession_change_time`, `0.2` s tackle cooldown, and automatic steals. → Update them to `possession_cooldown_until`, `1.0` s tackle cooldown, and challenger-wins-contest setups; add dedicated tests for owner retention, failed-tackle cooldown, and kick (`0.2` s) vs tackle (`1.0` s) cooldown separation.
 - [Ball-contest serialization test expectation] `ynwa-football/src/tests/serialization_tests.rs` (`replay_reproduces_a_multi_player_ball_contest`) currently asserts `65` possession changes calibrated for `0.2` s automatic flips. → Re-derive the expected count under `TACKLE_COOLDOWN = 1.0` s and owner-participating contests during implementation.
-- [Existing `ynwa-integration-testing` scenarios] Scenarios where all players have `tackle_rate = 50` and an opponent steals from a carrier at `temperature = 0.0` would now have the owner retain possession. → Verify `cargo test -p ynwa-integration-testing` during implementation; note that `chase_ball_carrier_*` already uses `tackle_rate = 100` on the chaser vs `10` on the carrier.
+- [Existing `ynwa-integration-testing` scenarios] Scenarios where all players have `tackle_rate = 50` and an opponent steals from a carrier at `temperature = 0.0` would now have the owner retain possession. → Verify `cargo test -p ynwa-integration-testing` during implementation; note that `chase_ball_carrier_*` already uses `tackle_rate = 100` on the chaser vs `10` on the carrier. Add two new scenarios (`tackle_no_bounce_back`, `carrier_retains_vs_weaker_chaser`) to pin the time-stepped end-to-end behaviors that unit tests cannot express.
 
 ## Migration Plan
 
@@ -103,3 +103,5 @@ None (no backward compatibility required for recordings or internal `BallState` 
 | `ball_possession_tests.rs` — multi-opponent contest (`[owner, opp1, opp2]`) | owner with highest `tackle_rate` retains against two weaker opponents; strongest opponent wins when exceeding owner | `Ball Possession Candidate Selection and Cooldown`, `Ball Possession Tackle Contest and Transition Side Effects` |
 | `ball_possession_tests.rs` — free-ball tie-break & teammate exclusion | free ball ties break by lowest `player_index` and set `possession_cooldown_until = timestamp + 1.0`; teammates within `1.0` m with no opponents neither run RNG nor update cooldown | `Teammates never steal from current ball owner`, `Deterministic tie-breaking and global wake-up on possession change` |
 | `replay_tests.rs`, `ynwa-football/src/tests/serialization_tests.rs`, `ynwa-integration-testing/tests/replay.rs` | lockstep replay passes including runs with failed tackles; observable `BallState` fields (`position`, `velocity`, `possessed_by`, `last_possessing_team`) match within `1e-4` while `possession_cooldown_until` is excluded | `Replay Pipeline and Observable State Equivalence Contract` |
+| `ynwa-integration-testing/scenarios/tackle_no_bounce_back_{team_a,team_b}` | a stronger chaser (`100` vs `10`) wins a head-on tackle and the ball changes hands exactly once — the former owner does not re-steal within the following second (`final_state.possessed_by == chaser`) | `Won tackle is not immediately reversed by the former owner` |
+| `ynwa-integration-testing/scenarios/carrier_retains_vs_weaker_chaser_{team_a,team_b}` | a weaker chaser (`10` vs `100`) stays in contact over several seconds but never steals (`final_state.possessed_by == carrier`) | `Weaker challenger cannot steal through repeated contests` |

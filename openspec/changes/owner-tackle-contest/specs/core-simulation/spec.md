@@ -4,7 +4,7 @@
 
 ### Requirement: Game Initialization and Partial State Merging
 
-`Game::new` (defaulting to `Setup("kick off")`) and `Game::with_stage` SHALL initialize `GameState` deterministically at `elapsed_time = 0.0` and `step_count = 0`. Players start off-field at `(-5.0, 0.0, field_length / 2.0)` with `DecisionState::Idle` in `Setup(_)` or at `regions["start"].center()` (panicking if `"start"` is missing) with `DecisionState::Requested` in `Play`. `Game::apply_state_spec` MUST merge only `Some` fields from `PartialStateSpec` and reject out-of-bounds `player_index`.
+`GameBuilder::new(config, rng)` (defaulting to `Setup("kick off")`) and `GameBuilder::with_stage(stage)` SHALL initialize `GameState` deterministically via `build()` at `elapsed_time = 0.0` and `step_count = 0`. Players start off-field at `(-5.0, 0.0, field_length / 2.0)` with `DecisionState::Idle` in `Setup(_)` or at `regions["start"].center()` (panicking if `"start"` is missing) with `DecisionState::Requested` in `Play`. `Game::apply_state_spec` MUST merge only `Some` fields from `PartialStateSpec` and reject out-of-bounds `player_index`.
 
 #### Scenario: Immediate initial ball pickup readiness and selective spec override
 - **WHEN** `Game` is initialized and an optional `PartialStateSpec` is applied
@@ -12,7 +12,7 @@
 
 ### Requirement: Ball Possession Candidate Selection and Cooldown
 
-`BallPossessionSystem` SHALL return immediately in `Setup(_)` or while `timestamp < ball_state.possession_cooldown_until`. Otherwise, it SHALL collect players within 3D distance `<= 1.0` m (`POSSESSION_RADIUS`): for a free ball, all nearby players are candidates; for a possessed ball (`Some(owner)`), nearby opponents (`team != owner_team`) are collected and, if non-empty, `owner` is included alongside them (teammates stay excluded). Empty lists MUST leave state unchanged.
+`BallPossessionSystem` SHALL return immediately in `Setup(_)`, in `Restart(_)`, or while `timestamp < ball_state.possession_cooldown_until`. Otherwise, it SHALL collect players within 3D distance `<= 1.0` m (`POSSESSION_RADIUS`): for a free ball, all nearby players are candidates; for a possessed ball (`Some(owner)`), nearby opponents (`team != owner_team`) are collected and, if non-empty, `owner` is included alongside them (teammates stay excluded). Empty lists MUST leave state unchanged.
 
 #### Scenario: Teammates never steal from current ball owner
 - **WHEN** a player possesses the ball while teammates are within the `1.0` m radius and all opponents are beyond `1.0` m
@@ -21,6 +21,10 @@
 #### Scenario: Failed tackle activates cooldown without possession transition
 - **WHEN** an opponent enters `<= 1.0` m of a possessed ball at `timestamp >= ball_state.possession_cooldown_until` and loses the `tackle_rate` contest to the current owner
 - **THEN** `ball_state.possessed_by` remains unchanged, `ball_state.possession_cooldown_until` is set to `timestamp + 1.0` (`TACKLE_COOLDOWN`), player `DecisionState` values are unchanged, and no `PossessionChange` event is emitted
+
+#### Scenario: Weaker challenger cannot steal through repeated contests
+- **WHEN** a ball owner (`tackle_rate = 100`) is challenged within `1.0` m by an opponent (`tackle_rate = 10`) at `temperature = 0.0`, and the opponent remains within the `1.0` m radius across several seconds
+- **THEN** each contest re-gates the cooldown to `timestamp + 1.0` while the owner retains, so `ball_state.possessed_by` stays with the owner and no `PossessionChange` to the challenger is emitted
 
 ### Requirement: Ball Possession Tackle Contest and Transition Side Effects
 
@@ -37,6 +41,10 @@ A single candidate wins without RNG; multiple candidates are scored in ascending
 #### Scenario: Stronger challenger steals possession from owner
 - **WHEN** a ball owner (`tackle_rate = 60`) is challenged within `1.0` m by an opponent with strictly higher `tackle_rate` (`80`) at `temperature = 0.0` (or wins an RNG upset at `temperature > 0.0`)
 - **THEN** the challenger wins possession, `possessed_by`, `ball_state.velocity`, and `last_possessing_team` update to the challenger, `ball_state.possession_cooldown_until` becomes `timestamp + 1.0`, all players transition to `DecisionState::Requested`, and `JournalEvent::PossessionChange` is recorded
+
+#### Scenario: Won tackle is not immediately reversed by the former owner
+- **WHEN** a contest at `timestamp = t` changes ownership to a stronger challenger and the former owner remains within `1.0` m of the ball during the following second
+- **THEN** `BallPossessionSystem` runs no further contest until `t + 1.0`, so `possessed_by` stays with the challenger and no `PossessionChange` is emitted before `t + 1.0`
 
 ### Requirement: Action System Kick Mechanics
 

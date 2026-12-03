@@ -11,7 +11,7 @@ Two closely related issues in `BallPossessionSystem` break live-match tackling:
 
 - **Split kick vs tackle cooldowns via `BallState::possession_cooldown_until` (`ynwa-core`)** (**BREAKING**):
   - Replace `BallState::last_possession_change_time: f32` with `BallState::possession_cooldown_until: f32` (initialized to `0.0` so pickup is immediately allowed at `t >= 0.0`).
-  - `BallPossessionSystem` skips possession resolution while `timestamp < ball_state.possession_cooldown_until` and sets `possession_cooldown_until = timestamp + TACKLE_COOLDOWN` (`1.0` s) on every tackle contest (won or defended) and free-ball claim.
+  - `BallPossessionSystem` keeps its existing `Setup(_)`/`Restart(_)` early return and otherwise skips possession resolution while `timestamp < ball_state.possession_cooldown_until`; it sets `possession_cooldown_until = timestamp + TACKLE_COOLDOWN` (`1.0` s) on every tackle contest (won or defended) and free-ball claim.
   - `ActionSystem` sets `possession_cooldown_until = timestamp + KICK_COOLDOWN` (`0.2` s) on `Decision::Kick`, preserving short-pass reception (`>= 3.4` m) without reintroducing tackle jitter.
 - **Owner participation in tackle contests (`ynwa-core`)**:
   - When `ball_state.possessed_by == Some(owner)` and at least one opponent is within `POSSESSION_RADIUS` (`1.0` m), include `owner` alongside the nearby opponents in the `tackle_rate` contest (`select_winner`). Teammates of `owner` remain excluded, and if no opponents are within `1.0` m no contest occurs.
@@ -23,6 +23,7 @@ Two closely related issues in `BallPossessionSystem` break live-match tackling:
   - Update `core-simulation` (`Game Initialization and Partial State Merging`, `Ball Possession Candidate Selection and Cooldown`, `Ball Possession Tackle Contest and Transition Side Effects`, `Action System Kick Mechanics`).
   - Update `recording-and-replay` (`Replay Pipeline and Observable State Equivalence Contract`).
   - Update unit and replay tests across `ynwa-core`, `ynwa-football`, and `ynwa-integration-testing`.
+  - Add two integration scenarios (`tackle_no_bounce_back`, `carrier_retains_vs_weaker_chaser`, each mirrored `_team_a`/`_team_b`) in `ynwa-integration-testing/scenarios/`.
 
 ## Capabilities
 
@@ -34,7 +35,7 @@ None.
 
 - `core-simulation`:
   - `Game Initialization and Partial State Merging`: `BallState` initializes `possession_cooldown_until = 0.0` instead of `last_possession_change_time = -1.0`.
-  - `Ball Possession Candidate Selection and Cooldown`: guard on `timestamp < possession_cooldown_until`; when `possessed_by == Some(owner)` and opponents are within `1.0` m, `owner` participates in the contest alongside nearby opponents; failed tackle activates the `1.0` s tackle cooldown without possession transition.
+  - `Ball Possession Candidate Selection and Cooldown`: return immediately in `Setup(_)`/`Restart(_)` or while `timestamp < possession_cooldown_until`; when `possessed_by == Some(owner)` and opponents are within `1.0` m, `owner` participates in the contest alongside nearby opponents; failed tackle activates the `1.0` s tackle cooldown without possession transition.
   - `Ball Possession Tackle Contest and Transition Side Effects`: `tackle_rate` contest resolves owner-vs-challenger duels with owner-favored tie-breaking, sets `possession_cooldown_until = timestamp + 1.0` on every contest (and free-ball claim), while transition side effects (`ball_state.velocity` sync, `DecisionState::Requested`, `PossessionChange`) still fire only when ownership actually changes.
   - `Action System Kick Mechanics`: `Decision::Kick` sets `possession_cooldown_until = timestamp + 0.2` (`KICK_COOLDOWN`) instead of `last_possession_change_time = timestamp`.
 - `recording-and-replay`:
@@ -44,5 +45,5 @@ None.
 
 - `ynwa-core`: `game.rs`, `systems/ball_possession.rs`, `systems/action.rs`, `replay.rs`, and their tests (`ball_possession_tests.rs`, `action_tests.rs`, `replay_tests.rs`).
 - `ynwa-football`: lockstep helper in `test_utils.rs` and contest expectation in `tests/serialization_tests.rs`.
-- `ynwa-integration-testing`: lockstep helper in `tests/replay.rs`.
+- `ynwa-integration-testing`: lockstep helper in `tests/replay.rs`, plus two new scenarios (`tackle_no_bounce_back`, `carrier_retains_vs_weaker_chaser`) with mirrored `_team_a`/`_team_b` variants.
 - No Lua preamble, journal event schema, or `ynwa-football` rule changes.
