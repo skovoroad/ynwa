@@ -1215,6 +1215,28 @@ fn test_directional_positions_clamp_to_field_edges() {
     }
 }
 
+// --- stop ---
+
+#[test]
+fn test_stop_returns_stop_with_the_given_reason() {
+    let cases = [
+        ("stop()", None),
+        ("stop(\"holding_shape\")", Some("holding_shape")),
+    ];
+
+    for (call, expected_reason) in cases {
+        let script = format!("function make_decision() return {call} end");
+        let state = run_caller(create_test_game_with_preambles(&script));
+        assert!(state.last_error.is_none(), "{call}: {:?}", state.last_error);
+        assert!(
+            matches!(state.current_decision(), Some(Decision::Stop)),
+            "{call}: expected Stop, got {:?}",
+            state.current_decision()
+        );
+        assert_eq!(state.decision_reason.as_deref(), expected_reason, "{call}");
+    }
+}
+
 // --- chase_ball ---
 
 #[test]
@@ -1520,6 +1542,83 @@ end
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     assert!(matches!(state.current_decision(), Some(Decision::Stop)));
     assert_eq!(state.decision_reason.as_deref(), Some("no_attack_position"));
+}
+
+#[test]
+fn test_run_to_attack_position_targets_region_center() {
+    let script = r#"
+function make_decision()
+    context.me.regions["attack"] = {min_x = 10.0, max_x = 20.0, min_z = 30.0, max_z = 50.0}
+    return run_to_attack_position()
+end
+"#;
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 15.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected the attack region center (15, 40), got ({x}, {z})"
+    );
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("run_to_attack_position")
+    );
+}
+
+#[test]
+fn test_run_to_defence_position_targets_region_center() {
+    let script = r#"
+function make_decision()
+    context.me.regions["defence"] = {min_x = 5.0, max_x = 25.0, min_z = 20.0, max_z = 40.0}
+    return run_to_defence_position()
+end
+"#;
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - 15.0).abs() < 0.01 && (z - 30.0).abs() < 0.01,
+        "expected the defence region center (15, 30), got ({x}, {z})"
+    );
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("run_to_defence_position")
+    );
+}
+
+#[test]
+fn test_run_to_opponent_penalty_area_targets_penalty_area_center() {
+    use uom::si::length::meter;
+    use ynwa_core::field::zones::ZoneGeometry;
+    use ynwa_core::team::Team;
+
+    let script = r#"
+function make_decision()
+    return run_to_opponent_penalty_area()
+end
+"#;
+    let state = run_caller(create_test_game_football_field_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let zone = field
+        .get_zone("penalty_area", Some(Team::B))
+        .expect("penalty_area_b must exist");
+    let ZoneGeometry::Rectangle(ref rect) = zone.geometry else {
+        panic!("penalty area must be a Rectangle");
+    };
+    let center_x = (rect.min.x.get::<meter>() + rect.max.x.get::<meter>()) / 2.0;
+    let center_z = (rect.min.z.get::<meter>() + rect.max.z.get::<meter>()) / 2.0;
+
+    let (x, z) = point_target(&state);
+    assert!(
+        (x - center_x).abs() < 0.01 && (z - center_z).abs() < 0.01,
+        "expected the opponent penalty-area center ({center_x}, {center_z}), got ({x}, {z})"
+    );
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("run_to_opponent_penalty_area")
+    );
 }
 
 // --- default_goalkeeper_with_ball ---
