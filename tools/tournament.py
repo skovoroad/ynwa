@@ -20,7 +20,16 @@ DEFAULT_DURATION = 120.0
 DEFAULT_TIMESTEP = 1.0 / 60.0
 DEFAULT_TEMPERATURE = 0.7
 
-RESULTS_HEADER = ("round", "home", "away", "home_score", "away_score", "seed")
+RESULTS_HEADER = (
+    "round",
+    "home",
+    "away",
+    "home_score",
+    "away_score",
+    "seed",
+    "recording",
+)
+NO_RECORDING = "-"
 STANDINGS_HEADER = (
     "team",
     "played",
@@ -51,6 +60,7 @@ class MatchResult:
     home_score: int
     away_score: int
     seed: int
+    recording: str
 
 
 @dataclass
@@ -305,17 +315,19 @@ def play_tournament(args, schedule, seeds, run_dir):
             recording_path = (
                 matches_dir / f"{index:04d}_{match.home}_vs_{match.away}.jsonl"
             )
+            recording = f"matches/{recording_path.name}"
             home_score, away_score = play_match(
                 args, match, match_seed, recording_path
             )
         else:
+            recording = NO_RECORDING
             with tempfile.TemporaryDirectory() as temporary_dir:
                 recording_path = Path(temporary_dir) / "match.jsonl"
                 home_score, away_score = play_match(
                     args, match, match_seed, recording_path
                 )
 
-        result = MatchResult(match, home_score, away_score, match_seed)
+        result = MatchResult(match, home_score, away_score, match_seed, recording)
         results.append(result)
         print(
             f"Round {match.round}: {match.home} {home_score}-{away_score} "
@@ -367,6 +379,7 @@ def write_reports(run_dir, results, standings):
             result.home_score,
             result.away_score,
             result.seed,
+            result.recording,
         )
         for result in results
     ]

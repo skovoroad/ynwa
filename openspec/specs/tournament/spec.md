@@ -67,11 +67,12 @@ The runner SHALL accumulate, per team, matches played, wins, draws, losses, goal
 
 ### Requirement: Result File Output
 
-The runner SHALL write two human-readable, space-aligned files under `<output>/<run>/`: `results.txt` (one row per match, listing round, home team, away team, home score, away score, and seed) and `standings.txt` (team identifier, played, wins, draws, losses, goals for, goals against, goal difference, and points). Team identifiers SHALL be the `teams/` folder names.
+The runner SHALL write two human-readable, space-aligned files under `<output>/<run>/`: `results.txt` (one row per match, listing round, home team, away team, home score, away score, seed, and recording file) and `standings.txt` (team identifier, played, wins, draws, losses, goals for, goals against, goal difference, and points). The recording column SHALL hold the match recording path relative to the run directory (`matches/<file>.jsonl`) when recordings are retained, and `-` when the recording has been discarded. Team identifiers SHALL be the `teams/` folder names.
 
 #### Scenario: Two aligned text reports
 - **WHEN** a tournament completes
 - **THEN** `results.txt` and `standings.txt` are written under `<output>/<run>/` with space-aligned columns, and team identifiers are the folder names rather than display names
+- **AND** every `results.txt` row ends with the recording file reference for that match
 
 ### Requirement: Recording Retention
 
