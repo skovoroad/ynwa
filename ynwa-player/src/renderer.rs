@@ -1,5 +1,6 @@
 use macroquad::prelude::*;
 use uom::si::length::meter;
+use ynwa_core::ball_control::{ball_control_sector, BallControlSector};
 use ynwa_core::field::zones::ZoneGeometry;
 
 pub fn render_field(
@@ -7,6 +8,7 @@ pub fn render_field(
     game_state: &ynwa_core::game::GameState,
     field_area_width: f32,
     screen_h: f32,
+    show_ball_control_sector: bool,
 ) {
     let field = &game_config.field;
     let field_length = field.length().get::<meter>();
@@ -47,8 +49,53 @@ pub fn render_field(
         field_length,
         game_state.elapsed_time,
     );
+    if show_ball_control_sector {
+        draw_ball_control_sector(&to_screen_x, &to_screen_y, game_state);
+    }
     draw_players(&to_screen_x, &to_screen_y, game_config, game_state);
     draw_ball(&to_screen_x, &to_screen_y, game_state);
+}
+
+/// Closed field-space polyline of a ball-control sector: apex, arc from one edge to the other,
+/// then back to the apex. Points are `(x, z)` in meters.
+fn sector_outline(sector: &BallControlSector, segments: usize) -> Vec<(f32, f32)> {
+    let base_angle = sector.dir_z.atan2(sector.dir_x);
+    let start_angle = base_angle - sector.half_angle;
+    let span = 2.0 * sector.half_angle;
+
+    let mut points = Vec::with_capacity(segments + 3);
+    points.push((sector.apex_x, sector.apex_z));
+    for i in 0..=segments {
+        let angle = start_angle + span * i as f32 / segments as f32;
+        points.push((
+            sector.apex_x + sector.radius * angle.cos(),
+            sector.apex_z + sector.radius * angle.sin(),
+        ));
+    }
+    points.push((sector.apex_x, sector.apex_z));
+    points
+}
+
+fn draw_ball_control_sector(
+    to_screen_x: &dyn Fn(f32) -> f32,
+    to_screen_y: &dyn Fn(f32) -> f32,
+    game_state: &ynwa_core::game::GameState,
+) {
+    let Some(sector) = ball_control_sector(&game_state.ball_state) else {
+        return;
+    };
+    let color = Color::new(0.75, 0.75, 0.75, 0.6);
+    let outline = sector_outline(&sector, 24);
+    for pair in outline.windows(2) {
+        draw_line(
+            to_screen_x(pair[0].0),
+            to_screen_y(pair[0].1),
+            to_screen_x(pair[1].0),
+            to_screen_y(pair[1].1),
+            1.0,
+            color,
+        );
+    }
 }
 
 fn draw_field_boundary(
@@ -619,3 +666,7 @@ fn draw_ball(
 
     draw_football_ball(to_screen_x(bx), to_screen_y(bz), 4.5);
 }
+
+#[cfg(test)]
+#[path = "renderer_tests.rs"]
+mod tests;

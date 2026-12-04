@@ -20,6 +20,7 @@ pub struct Cli {
     pub team_b_id: String,
     pub out_dir: Option<PathBuf>,
     pub duration: f32,
+    pub show_ball_control_sector: bool,
 }
 
 pub fn parse(args: &[String]) -> Result<Cli, String> {
@@ -29,6 +30,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
     let mut duration: Option<f32> = None;
     let mut team_a_id: Option<String> = None;
     let mut team_b_id: Option<String> = None;
+    let mut show_ball_control_sector = false;
     let mut positionals: Vec<String> = Vec::new();
 
     let mut index = 0;
@@ -75,6 +77,12 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 }
                 index += 1;
                 team_b_id = Some(option_value(args, index, "--team-b")?.to_string());
+            }
+            "--show-ball-control-sector" => {
+                if show_ball_control_sector {
+                    return Err("--show-ball-control-sector specified more than once".to_string());
+                }
+                show_ball_control_sector = true;
             }
             other if other.starts_with("--") => {
                 return Err(format!("unknown flag: {}", other));
@@ -126,6 +134,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
         team_b_id: team_b_id.unwrap_or_else(|| DEFAULT_TEAM_B_ID.to_string()),
         out_dir,
         duration: duration.unwrap_or(DEFAULT_MATCH_DURATION),
+        show_ball_control_sector,
     })
 }
 

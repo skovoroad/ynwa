@@ -6,7 +6,6 @@ mod ui;
 
 use macroquad::prelude::*;
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use uom::si::length::meter;
 use ynwa_core::{
@@ -53,7 +52,7 @@ async fn main() {
     match cli.mode {
         Mode::Play => run_play(&cli, &mut is_fullscreen).await,
         Mode::Record => run_record(&cli, &mut is_fullscreen).await,
-        Mode::Replay(path) => run_replay(path, &mut is_fullscreen).await,
+        Mode::Replay(_) => run_replay(&cli, &mut is_fullscreen).await,
     }
 }
 
@@ -89,6 +88,7 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
             &world,
             &simulation,
             field_ratio,
+            cli.show_ball_control_sector,
             &events.borrow(),
             event_scroll.offset(),
         );
@@ -155,6 +155,7 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
             &world,
             &simulation,
             field_ratio,
+            cli.show_ball_control_sector,
             &events.borrow(),
             event_scroll.offset(),
         );
@@ -163,8 +164,12 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
     }
 }
 
-async fn run_replay(path: PathBuf, is_fullscreen: &mut bool) {
-    let mut reader = load_or_exit(json_journal_file_reader(&path), "open recording");
+async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
+    let path = match &cli.mode {
+        Mode::Replay(path) => path,
+        Mode::Play | Mode::Record => unreachable!("run_replay only handles Replay mode"),
+    };
+    let mut reader = load_or_exit(json_journal_file_reader(path), "open recording");
     let record = load_or_exit(reader.read(), "read recording");
 
     let timestep = record.header.timestep;
@@ -238,6 +243,7 @@ async fn run_replay(path: PathBuf, is_fullscreen: &mut bool) {
             &world,
             &simulation,
             field_ratio,
+            cli.show_ball_control_sector,
             &record.journal[..event_cursor],
             event_scroll.offset(),
         );
@@ -386,6 +392,7 @@ fn render_scene(
     world: &World,
     simulation: &SimulationControl,
     field_width_ratio: f32,
+    show_ball_control_sector: bool,
     events: &[JournalEntry],
     event_scroll: usize,
 ) {
@@ -415,6 +422,7 @@ fn render_scene(
         world.game().state(),
         field_area_width,
         screen_h,
+        show_ball_control_sector,
     );
 
     draw_separator(field_area_width, screen_h);

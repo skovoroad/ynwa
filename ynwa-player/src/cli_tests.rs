@@ -113,3 +113,42 @@ fn duration_flag_conflicts_are_rejected() {
         );
     }
 }
+
+#[test]
+fn ball_control_sector_overlay_is_off_by_default() {
+    assert!(!parse(&args(&[])).unwrap().show_ball_control_sector);
+    assert!(
+        !parse(&args(&["--record"]))
+            .unwrap()
+            .show_ball_control_sector
+    );
+    assert!(
+        !parse(&args(&["--replay", "game.jsonl"]))
+            .unwrap()
+            .show_ball_control_sector
+    );
+}
+
+#[test]
+fn ball_control_sector_flag_is_accepted_in_every_mode() {
+    for values in [
+        &["--show-ball-control-sector"][..],
+        &["--record", "--show-ball-control-sector"][..],
+        &["--replay", "game.jsonl", "--show-ball-control-sector"][..],
+    ] {
+        let cli = parse(&args(values)).unwrap();
+        assert!(
+            cli.show_ball_control_sector,
+            "{values:?} should enable the overlay"
+        );
+    }
+}
+
+#[test]
+fn duplicate_ball_control_sector_flag_is_rejected() {
+    let error = parse_error(&["--show-ball-control-sector", "--show-ball-control-sector"]);
+    assert!(
+        error.contains("more than once"),
+        "unexpected error: {error}"
+    );
+}

@@ -9,7 +9,7 @@ use crate::region::GridCell;
 use crate::team::Team;
 use crate::test_utils::deterministic_rng;
 use std::collections::HashMap;
-use uom::si::angle::degree;
+use uom::si::angle::{degree, radian};
 
 fn test_field() -> Field {
     Field::from_meters(100.0, 60.0, 26, 44)
@@ -269,4 +269,87 @@ fn ball_speed_uses_planar_velocity_only() {
     game.state.ball_state.possessed_by = None;
     game.state.ball_state.last_possessing_team = Some(Team::A);
     assert_eq!(ball_control_team(&game), None);
+}
+
+fn ball_state(
+    position: Point3D,
+    velocity: (f32, f32),
+    possessed_by: Option<usize>,
+    last_possessing_team: Option<Team>,
+) -> crate::game::BallState {
+    crate::game::BallState {
+        position,
+        velocity: crate::field::zones::Velocity3D::from_meters_per_second(
+            velocity.0, 0.0, velocity.1,
+        ),
+        possessed_by,
+        possession_cooldown_until: 0.0,
+        last_possessing_team,
+    }
+}
+
+#[test]
+fn ball_control_sector_is_absent_for_possessed_ball() {
+    for team in [Team::A, Team::B] {
+        let state = ball_state(
+            Point3D::from_meters(50.0, 0.0, 30.0),
+            (10.0, 0.0),
+            Some(0),
+            Some(team),
+        );
+        assert_eq!(ball_control_sector(&state), None);
+    }
+}
+
+#[test]
+fn ball_control_sector_is_absent_without_last_possessing_team() {
+    let state = ball_state(
+        Point3D::from_meters(50.0, 0.0, 30.0),
+        (10.0, 0.0),
+        None,
+        None,
+    );
+    assert_eq!(ball_control_sector(&state), None);
+}
+
+#[test]
+fn ball_control_sector_is_absent_below_min_speed() {
+    for velocity in [(0.0, 0.0), (0.0, 0.99)] {
+        let state = ball_state(
+            Point3D::from_meters(50.0, 0.0, 30.0),
+            velocity,
+            None,
+            Some(Team::A),
+        );
+        assert_eq!(ball_control_sector(&state), None, "velocity {velocity:?}");
+    }
+}
+
+#[test]
+fn ball_control_sector_geometry_matches_ball_motion() {
+    let position = Point3D::from_meters(50.0, 0.0, 30.0);
+    for (velocity, team) in [((0.0, 10.0), Team::A), ((3.0, 4.0), Team::B)] {
+        let state = ball_state(position, velocity, None, Some(team));
+        let sector = ball_control_sector(&state).expect("free moving ball has a sector");
+        let speed = ball_speed(velocity);
+
+        assert_eq!(sector.apex_x, 50.0);
+        assert_eq!(sector.apex_z, 30.0);
+        assert!((sector.dir_x - velocity.0 / speed).abs() < 1e-6);
+        assert!((sector.dir_z - velocity.1 / speed).abs() < 1e-6);
+        assert!(
+            (sector.half_angle
+                - max_kick_deviation(BALL_CONTROL_REFERENCE_ACCURACY).get::<radian>())
+            .abs()
+                < 1e-6
+        );
+        assert!(
+            (sector.radius
+                - (speed * speed / (2.0 * BALL_FRICTION_DECELERATION)
+                    + BALL_CONTROL_EXTRA_REACH_METERS))
+                .abs()
+                < 1e-6
+        );
+        assert_eq!(sector.team, team);
+    }
 }
