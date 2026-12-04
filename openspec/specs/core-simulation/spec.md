@@ -14,7 +14,7 @@ Live-match step dataflow (`rules -> intent -> action -> physics`) and coordinati
 
 Key domain concepts:
 - **`temperature` (`RngConfig::temperature`, `0.0..=1.0`)**: continuous stochasticity scale controlling random spread across tackle contests and kicks — `0.0` disables all randomness for deterministic tests, `1.0` gives full variance, and live matches use `0.7`.
-- **`possessed_by` vs `last_possessing_team` (`BallState`)**: `possessed_by` is the current physical ball carrier (cleared to `None` immediately when kicked), whereas `last_possessing_team` retains team control while a pass or shot travels freely (cleared only on `Setup`), allowing scripts and boundary rules to distinguish an in-flight team ball from a neutral ball.
+- **`possessed_by` vs `last_possessing_team` (`BallState`)**: `possessed_by` is the current physical ball carrier (cleared to `None` immediately when kicked), whereas `last_possessing_team` is refereeing attribution for boundary rules and journal/replay (cleared only on `Setup`). Scripts observe tactical control through `ball_control_team(game)` instead (see `Tactical Ball Control Team Computation`).
 
 ## Requirements
 
@@ -169,3 +169,27 @@ When `player_state.decision` is `DecisionState::Requested`, `DecisionSystem` SHA
 #### Scenario: Semi-implicit free-ball friction integration without direction reversal
 - **WHEN** `PhysicsSystem` advances a moving free ball over `dt > 0.0`
 - **THEN** ball speed is first reduced by `3.5 * dt` m/s (clamped to `>= 0.0` so friction never reverses velocity) and the updated velocity is then multiplied by `dt` to advance `ball.position`
+
+### Requirement: Tactical Ball Control Team Computation
+
+`ynwa-core` SHALL provide a pure `ball_control_team(game: &Game) -> Option<Team>` separate from refereeing `BallState::last_possessing_team`. A possessed ball MUST return its owner's team. A free ball MUST return `None` when `last_possessing_team` is `None` or planar speed `< 1.0` m/s; otherwise it MUST return `last_possessing_team` iff at least one player of that team lies ahead (`proj > 0`) in the forward sector of half-angle `max_kick_deviation(50)` and radius `v² / (2 · BALL_FRICTION_DECELERATION) + 5.0` m.
+
+#### Scenario: Possessed ball gives control to owner's team
+- **WHEN** `ball_state.possessed_by` is `Some(owner_index)`
+- **THEN** `ball_control_team(game)` returns `Some(config.players[owner_index].team)` regardless of ball velocity or other players' positions
+
+#### Scenario: Stopped or neutral free ball has no controlling team
+- **WHEN** `ball_state.possessed_by` is `None` and either `ball_state.last_possessing_team` is `None` or planar ball speed is `< 1.0` m/s
+- **THEN** `ball_control_team(game)` returns `None` even if a player of `last_possessing_team` stands near the ball
+
+#### Scenario: Moving free ball retains control when at least one passing-team player is in forward sector
+- **WHEN** `ball_state.possessed_by` is `None`, `last_possessing_team` is `Some(team)`, planar ball speed is `>= 1.0` m/s, and at least one player of `team` lies strictly ahead (`proj > 0`) inside the forward sector of half-angle `max_kick_deviation(50)` and radius `v² / (2 · BALL_FRICTION_DECELERATION) + 5.0` m (even if an opponent also stands inside the sector closer to the ball)
+- **THEN** `ball_control_team(game)` returns `Some(team)`
+
+#### Scenario: Moving free ball becomes free when no passing-team player lies in forward sector
+- **WHEN** `ball_state.possessed_by` is `None`, `last_possessing_team` is `Some(team)`, planar ball speed is `>= 1.0` m/s, and no player of `team` lies strictly ahead (`proj > 0`) inside the forward sector (including when only opponents lie in the sector, or `team` players stand behind the ball or outside the angular/distance bounds)
+- **THEN** `ball_control_team(game)` returns `None`
+
+#### Scenario: Extra reach beyond stopping point preserves control on slightly underhit passes
+- **WHEN** a free ball rolls toward a `last_possessing_team` receiver who stands strictly ahead inside half-angle `max_kick_deviation(50)` at a distance between `v² / (2 · BALL_FRICTION_DECELERATION)` and `v² / (2 · BALL_FRICTION_DECELERATION) + 5.0` m
+- **THEN** `ball_control_team(game)` returns `Some(team)`, while a receiver beyond `v² / (2 · BALL_FRICTION_DECELERATION) + 5.0` m falls outside the sector and yields `None`

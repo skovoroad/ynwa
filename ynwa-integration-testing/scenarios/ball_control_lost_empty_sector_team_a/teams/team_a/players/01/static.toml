@@ -1,0 +1,6 @@
+name = "Kicker"
+reaction_rate = 10
+speed_rate = 50
+tackle_rate = 50
+shot_power = 94
+shot_accuracy = 100

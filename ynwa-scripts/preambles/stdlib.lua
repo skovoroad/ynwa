@@ -179,8 +179,9 @@ do
     end
 
     -- Squad number of the player who possesses the ball, or nil when nobody possesses it.
-    -- An in-flight pass reports no owner even though get_ball_owner_team() still names the
-    -- passing team. The DSL type list has no "nothing" value; revisit with the DSL "player" type.
+    -- An in-flight pass reports no owner; get_ball_owner_team() still names the passing team
+    -- only while a teammate is ahead in the forward sector. The DSL type list has no "nothing"
+    -- value; revisit with the DSL "player" type.
     function ball_owner_number()
         local owner_index = ball_owner()
         if owner_index == nil then

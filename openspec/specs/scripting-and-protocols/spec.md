@@ -50,11 +50,15 @@ Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "play
 
 ### Requirement: Per-Decision `context` JSON Schema and Semantics
 
-Per-tick `context` SHALL be constructed in the caller's team orientation with `me`, `teammates` (all `me.team` players in ascending `index` order, including `me`), `opponents`, `ball` (`owner_index = possessed_by`, `owner_team = last_possessing_team`), and `game` (`elapsed_time`, `stage` in `"play" | "setup" | "restart"`, `stage_reason` in `string | null`, `restart_team` in `"A" | "B" | null`). Positions and `velocity: {x, z}` vectors MUST be transformed into the caller's team orientation.
+Per-tick `context` SHALL be constructed in the caller's team orientation with `me`, `teammates` (ascending `index`, including `me`), `opponents`, `ball` (`owner_index = possessed_by`, `owner_team = ball_control_team(game)` as `"A" | "B" | "None"`), and `game` (`elapsed_time`, `stage` in `"play" | "setup" | "restart"`, `stage_reason`, `restart_team`). Positions and `velocity: {x, z}` vectors MUST be transformed into the caller's team orientation.
 
 #### Scenario: Exact `context` fields, `display_notation`, and kick ownership retention
-- **WHEN** a player kicks the ball so physical `possessed_by` becomes `None` while `last_possessing_team` remains with that player's team
+- **WHEN** a player kicks the ball toward a teammate inside the forward control sector so physical `possessed_by` becomes `None` while `ball_control_team(game)` remains with that player's team
 - **THEN** `context` provides `me: {team, number, index, position: {x, y, z}, velocity: {x, z}, regions: {<key>: {min_x, max_x, min_z, max_z, display_notation}}}` (where `display_notation` is `"<display>"` for `Team::A` and `"<display> (<team_b>)"` for `Team::B`), `teammates: [{index, number, position, velocity}, ...]` (including `me.index`), `opponents: [{index, number, position, velocity}, ...]`, `ball: {position: {x, y, z}, velocity: {x, z}, owner_index: null, owner_team: "<me.team>"}`, and `game: {elapsed_time, stage: "play", stage_reason: null, restart_team}`
+
+#### Scenario: Loose free ball with no teammate in sector reports `owner_team = "None"`
+- **WHEN** `ball_state.possessed_by` is `None` and `ball_control_team(game)` returns `None` (stopped ball or no `last_possessing_team` player inside the forward sector), even while `ball_state.last_possessing_team` remains `Some(team)` for out-of-bounds refereeing
+- **THEN** `context.ball.owner_team` is `"None"` for players of both teams, causing `stdlib.lua`'s `make_decision()` to dispatch `"ball_is_free"`
 
 #### Scenario: Team B velocity orientation flip
 - **WHEN** `context` is constructed for a `Team::B` player while a player or the ball has display-orientation velocity `(vx, vz)`
@@ -93,7 +97,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
   - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `kick_to_region(from, to, reason?)`, `pass_to(number, reason?)`, `pass_ahead_to(number, reason?)`, `pass_behind_to(number, reason?)`, `pass_left_to(number, reason?)`, `pass_right_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes to the nearest teammate excluding me via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()`, and via `pass_to(nearest_number, reason)` otherwise), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes to the nearest teammate at least 15 m away via `pass_ahead_to(best_number, reason)` when `is_kick_off() or is_goal_kick()`, via `pass_to(best_number, reason)` otherwise, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
 - **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, and `kick_to_cell` do not exist
-- **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; does NOT trigger on an in-flight pass because `owner_team` stays `"A"`/`"B"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
+- **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; triggers when the ball is stopped or no passing-team player lies ahead in the forward sector, including during an in-flight pass into empty space) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
 
 #### Scenario: Lead-targeted `chase_ball`
 - **WHEN** a script calls `chase_ball(reason?)` while the ball is moving (`ball_speed > 0`)
@@ -138,7 +142,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 #### Scenario: Ball owner number
 - **WHEN** a script calls `ball_owner_number()`
-- **THEN** it returns the squad number of the player of either team who possesses the ball, or `nil` when nobody possesses it (including during an in-flight pass, while `get_ball_owner_team()` still reports the passing team)
+- **THEN** it returns the squad number of the player of either team who possesses the ball, or `nil` when nobody possesses it (including during an in-flight pass; `get_ball_owner_team()` then reports the passing team only while a teammate is ahead in the forward sector)
 
 #### Scenario: Kick to an opaque position
 - **WHEN** a script calls `kick_to_position(pos, speed, reason)`

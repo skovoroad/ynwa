@@ -1,22 +1,47 @@
 // Integration tests: verify the event-driven dispatch mechanism for Play and Setup stages
 
-use ynwa_core::game::{Decision, GameStage};
+use std::collections::HashMap;
+
+use ynwa_core::game::{Decision, GameStage, PlayerDef, REGION_START_POSITION};
+use ynwa_core::region::GridCell;
 use ynwa_core::systems::decision::{DecisionSystem, ScriptedDecisionMaker};
 use ynwa_core::team::Team;
 use ynwa_core::System;
 use ynwa_script_tests::{
-    create_test_game_for_set_piece_dispatch, create_test_game_with_full_preambles_and_stage,
+    create_test_game_for_set_piece_dispatch, create_test_game_with_all_preambles_and_stage,
     load_test_script, request_decisions_for_all,
 };
 
+fn spy_player(team: Team, number: u32, script: &str) -> PlayerDef {
+    let field = ynwa_football::field_builder::create_football_field();
+    let grid_dims = field.grid_dimensions();
+    let start_region = grid_dims
+        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
+        .unwrap();
+    PlayerDef::new(
+        team,
+        number,
+        format!("Player {team:?} {number}"),
+        script.to_string(),
+        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+    )
+}
+
 /// Run the spy script under given ball state configuration and return (decision, reason).
+/// The caller is index 0 (Team A #1); indices 1 and 2 are a teammate and an opponent used to
+/// drive `team_has_ball` and `opponent_has_ball` via a possessed ball.
 fn run_spy(
     stage: GameStage,
     possessed_by: Option<usize>, // global player index owning the ball
     last_possessing_team: Option<Team>, // team last owning the ball
 ) -> (Option<Decision>, Option<String>) {
     let script = load_test_script("dispatch_spy.lua");
-    let mut game = create_test_game_with_full_preambles_and_stage(&script, stage);
+    let players = vec![
+        spy_player(Team::A, 1, &script),
+        spy_player(Team::A, 2, &script),
+        spy_player(Team::B, 1, &script),
+    ];
+    let mut game = create_test_game_with_all_preambles_and_stage(players, stage);
     game.state.ball_state.possessed_by = possessed_by;
     game.state.ball_state.last_possessing_team = last_possessing_team;
     request_decisions_for_all(&mut game);
@@ -55,15 +80,15 @@ fn test_dispatch_ball_is_free() {
 
 #[test]
 fn test_dispatch_team_has_ball() {
-    // Ball last owned by Team A, player is Team A, no current holder → team_has_ball handler
-    let (_, reason) = run_spy(GameStage::Play, None, Some(Team::A));
+    // Ball possessed by another Team A player → team_has_ball handler
+    let (_, reason) = run_spy(GameStage::Play, Some(1), Some(Team::A));
     assert_eq!(reason.as_deref(), Some("spy:team_has_ball"));
 }
 
 #[test]
 fn test_dispatch_opponent_has_ball() {
-    // Ball last owned by Team B, player is Team A → opponent_has_ball handler
-    let (_, reason) = run_spy(GameStage::Play, None, Some(Team::B));
+    // Ball possessed by a Team B player → opponent_has_ball handler
+    let (_, reason) = run_spy(GameStage::Play, Some(2), Some(Team::B));
     assert_eq!(reason.as_deref(), Some("spy:opponent_has_ball"));
 }
 
@@ -71,12 +96,19 @@ fn test_dispatch_opponent_has_ball() {
 
 #[test]
 fn test_dispatch_player_play_overrides_team_play() {
+    let spy = load_test_script("dispatch_spy.lua");
     let player_script = format!(
         "{}\nplayer_play = {{ opponent_has_ball = function() return {{action = \"stop\", reason = \"player:override\"}} end }}",
-        load_test_script("dispatch_spy.lua")
+        spy
     );
-    let mut game = create_test_game_with_full_preambles_and_stage(&player_script, GameStage::Play);
-    // Ball owned by Team B → opponent_has_ball state
+    let players = vec![
+        spy_player(Team::A, 1, &player_script),
+        spy_player(Team::A, 2, &spy),
+        spy_player(Team::B, 1, &spy),
+    ];
+    let mut game = create_test_game_with_all_preambles_and_stage(players, GameStage::Play);
+    // Ball possessed by Team B → opponent_has_ball state for the Team A caller
+    game.state.ball_state.possessed_by = Some(2);
     game.state.ball_state.last_possessing_team = Some(Team::B);
     request_decisions_for_all(&mut game);
     let decision_maker = ScriptedDecisionMaker::new(&game).expect("ScriptedDecisionMaker");

@@ -870,6 +870,8 @@ end
     let mut game = create_test_game_with_all_preambles(players);
     game.state.ball_state.possessed_by = None;
     game.state.ball_state.last_possessing_team = Some(Team::A);
+    set_ball(&mut game, (34.0, 52.0), (0.0, 10.0));
+    place_player(&mut game, 1, 34.0, 62.0);
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }

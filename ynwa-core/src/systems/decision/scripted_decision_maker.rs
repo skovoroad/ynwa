@@ -323,7 +323,7 @@ impl ScriptedDecisionMaker {
                 "position": Self::position_to_json(&state.ball_state.position, player_team, field_width, field_length),
                 "velocity": Self::velocity_to_json(&state.ball_state.velocity, player_team),
                 "owner_index": state.ball_state.possessed_by,
-                "owner_team": match state.ball_state.last_possessing_team {
+                "owner_team": match crate::ball_control::ball_control_team(game) {
                     Some(team) => format!("{:?}", team),
                     None => "None".to_string(),
                 }
@@ -1171,15 +1171,19 @@ mod tests {
         "#
         .to_string();
 
+        let player = |team: Team, number: u32| {
+            PlayerDef::new(
+                team,
+                number,
+                format!("Player {team:?} {number}"),
+                script.clone(),
+                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            )
+        };
+
         let config = GameConfig {
             field,
-            players: vec![PlayerDef::new(
-                Team::A,
-                1,
-                "Test Player".to_string(),
-                script,
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
-            )],
+            players: vec![player(Team::A, 1), player(Team::A, 2), player(Team::B, 1)],
             ball: BallDef::default(),
             referees: vec![RefereeDef::default()],
             team_a_id: "team_a".to_string(),
@@ -1193,58 +1197,44 @@ mod tests {
             .with_stage(crate::game::GameStage::Play)
             .build();
 
-        // Test 1: Neutral ball (None)
-        game.state.ball_state.last_possessing_team = None;
+        let assert_owner_team = |game: &Game, expected: &str| {
+            let context = ScriptedDecisionMaker::build_context(game, 0).unwrap();
+            let owner_team_value = context
+                .get("ball")
+                .and_then(|b| b.get("owner_team"))
+                .and_then(|v| v.as_str());
+            assert_eq!(owner_team_value, Some(expected));
+        };
 
-        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let owner_team_value = context
-            .get("ball")
-            .and_then(|b| b.get("owner_team"))
-            .and_then(|v| v.as_str());
+        game.state.player_states[0].position = Point3D::from_meters(30.0, 0.0, 30.0);
+        game.state.player_states[1].position = Point3D::from_meters(30.0, 0.0, 40.0);
+        game.state.player_states[2].position = Point3D::from_meters(10.0, 0.0, 10.0);
+        game.state.ball_state.position = Point3D::from_meters(30.0, 0.0, 30.0);
 
-        assert_eq!(
-            owner_team_value,
-            Some("None"),
-            "Neutral ball should have owner_team='None'"
-        );
-
-        // Test 2: Team A owns ball
+        // Possessed ball reports the owner's team.
+        game.state.ball_state.velocity = Velocity3D::zero();
+        game.state.ball_state.possessed_by = Some(0);
         game.state.ball_state.last_possessing_team = Some(Team::A);
+        assert_owner_team(&game, "A");
 
-        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let owner_team_value = context
-            .get("ball")
-            .and_then(|b| b.get("owner_team"))
-            .and_then(|v| v.as_str());
-
-        assert_eq!(
-            owner_team_value,
-            Some("A"),
-            "Team A ball should have owner_team='A'"
-        );
-
-        // Test 3: Team B owns ball
+        game.state.ball_state.possessed_by = Some(2);
         game.state.ball_state.last_possessing_team = Some(Team::B);
+        assert_owner_team(&game, "B");
 
-        let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let owner_team_value = context
-            .get("ball")
-            .and_then(|b| b.get("owner_team"))
-            .and_then(|v| v.as_str());
-
-        assert_eq!(
-            owner_team_value,
-            Some("B"),
-            "Team B ball should have owner_team='B'"
-        );
-
-        // Test 4: Verify Lua script can access owner_team
+        // Moving free ball with a teammate ahead inside the forward sector.
+        game.state.ball_state.possessed_by = None;
         game.state.ball_state.last_possessing_team = Some(Team::A);
+        game.state.ball_state.velocity = Velocity3D::from_meters_per_second(0.0, 0.0, 10.0);
+        assert_owner_team(&game, "A");
 
-        let mut maker = ScriptedDecisionMaker::new(&game).unwrap();
-        let decision = maker.make_decision(&game, 0);
+        // Stopped free ball keeps no controlling team even with a teammate ahead.
+        game.state.ball_state.velocity = Velocity3D::zero();
+        assert_owner_team(&game, "None");
 
-        assert!(decision.is_ok(), "Decision should succeed");
+        // Moving free ball with an empty forward sector.
+        game.state.ball_state.velocity = Velocity3D::from_meters_per_second(0.0, 0.0, 10.0);
+        game.state.player_states[1].position = Point3D::from_meters(30.0, 0.0, 20.0);
+        assert_owner_team(&game, "None");
     }
 
     #[test]

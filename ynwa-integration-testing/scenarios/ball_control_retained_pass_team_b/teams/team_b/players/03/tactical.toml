@@ -1,0 +1,15 @@
+number = 3
+
+[play_positions]
+attack = "L30"
+defence = "L15"
+
+[set_piece_positions]
+"kick off own" = "L28"
+"kick off opp" = "L12"
+"goal kick own" = "L6"
+"goal kick opp" = "L12"
+"corner own left" = "L30"
+"corner own right" = "L30"
+"corner opp left" = "L8"
+"corner opp right" = "L8"

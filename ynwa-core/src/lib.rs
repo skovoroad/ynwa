@@ -1,5 +1,6 @@
 //! YNWA Football Manager - Core Library
 
+pub mod ball_control;
 pub mod codec;
 pub mod field;
 pub mod game;
