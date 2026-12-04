@@ -20,13 +20,18 @@ Match recording SHALL store `Record { header: RecordHeader { config, initial_sta
 - **WHEN** simulation systems mutate `game.state.team_stats` and `game.state.player_stats` across steps and `game.finish_journal()` is called
 - **THEN** the finalized `Record.footer` and trailing `footer` line contain the exact final `step_count` (`total_steps`), `elapsed_time`, `team_stats`, and `player_stats` from `game.state` even for statistics that do not emit `JournalEvent::StatUpdate`
 
-### Requirement: Complete 8-Variant JournalEvent Wire Contract
+### Requirement: Complete 9-Variant JournalEvent Wire Contract
 
-`JournalEvent` SHALL record all non-recomputable decisions (in Display Orientation), stochastic outcomes, stage/restart changes, stat deltas, and sport markers across 8 variants: `DecisionAssigned`, `PossessionChange`, `KickOutcome`, `StageChange`, `RestartSet`, `DecisionsReset`, `StatUpdate`, and `External`. `ynwa-core` MUST treat `External { kind, data }` as opaque; sport layers decode their own `kind` (e.g., `"football_event"`).
+`JournalEvent` SHALL record decisions (Display Orientation), stochastic outcomes, possession contests, stage/restart changes, stat deltas, and opaque `External` sport markers across 9 variants: `DecisionAssigned`, `PossessionChange`, `PossessionContest`, `KickOutcome`, `StageChange`, `RestartSet`, `DecisionsReset`, `StatUpdate`, and `External`. Physics-only replay MUST ignore `PossessionContest` without altering kinematics or possession state.
 
 #### Scenario: Separating player kick intent from post-RNG ball trajectory and opaque sport events
 - **WHEN** a player kicks the ball or a sport-specific event occurs during a recorded run
 - **THEN** `DecisionAssigned` records the player's Display-Orientation `Kick` decision and `reason` (for UI/telemetry) while `KickOutcome` separately records the post-RNG `ball_velocity` so replay reproduces exact ball flight without RNG, and `External` stores sport events for UI/test decoding without affecting replay kinematics
+
+#### Scenario: Possession contest event is serialized and ignored by physics-only replay
+- **WHEN** a `JournalEvent::PossessionContest` entry is written via `JsonRecordWriter`, read back via `JsonRecordReader`, and replayed
+- **THEN** the entry round-trips identically with `previous_owner`, `candidates`, and `winner`
+- **AND** replay does not modify `ball_state` or `player_states` in response to `PossessionContest` (ownership transitions remain driven exclusively by `PossessionChange`)
 
 ### Requirement: Player-referencing journal events are self-identifying
 
@@ -43,6 +48,11 @@ Every `JournalEvent` variant that references a player SHALL record that player's
 #### Scenario: Kick outcome names the kicker
 - **WHEN** a `KickOutcome` event is recorded for global player index `i`
 - **THEN** the serialized event contains `player_index = i` together with `team` and `number` equal to `config.players[i].team` and `config.players[i].number`
+
+#### Scenario: Possession contest names its participants, previous owner, and winner
+- **WHEN** a `PossessionContest` event is recorded
+- **THEN** `winner` and every entry in `candidates` (ordered by ascending `player_index`) carry `{ player_index, team, number }` matching `config.players[i]`
+- **AND** `previous_owner` is `Some({ player_index, team, number })` for a tackle against a current owner or `None` for a contested free-ball duel
 
 ### Requirement: Deterministic Serialization, Codec Traits, and Crash-Resilient JSON Lines
 
