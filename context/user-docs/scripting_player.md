@@ -164,7 +164,7 @@ stationary — for example on a restart — but about to sprint. The default set
 
 ## 4. Team Preamble and `team_play`
 
-[`preamble.lua`](../../teams/team_a/preamble.lua) — team tactics. Defines the `team_play` table
+[`preamble.lua`](../../teams/arsenal/preamble.lua) — team tactics. Defines the `team_play` table
 (default behavior for all players) and common tables (e.g., `goalkeeper_play`).
 
 `team_play` is a table keyed by decision state. Live-play states:
@@ -199,7 +199,7 @@ The `make_decision()` dispatcher is defined in stdlib and calls the handler in t
 
 ## 5. Player Script and `player_play`
 
-[`script.lua`](../../teams/team_a/players/10/script.lua) — the optional player script. Defines
+[`script.lua`](../../teams/arsenal/players/10/script.lua) — the optional player script. Defines
 the `player_play` table — a partial override: specified states replace `team_play`,
 unspecified ones fall back to `team_play`.
 

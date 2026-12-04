@@ -15,8 +15,8 @@ fn cli_with(out: PathBuf, timestep: f32, duration: f32) -> Cli {
     Cli {
         teams_path: workspace_path("../teams"),
         preambles_path: workspace_path("../ynwa-scripts/preambles"),
-        team_a_id: "team_a".to_string(),
-        team_b_id: "team_b".to_string(),
+        team_a_id: "arsenal".to_string(),
+        team_b_id: "bournemouth".to_string(),
         out: Some(out),
         seed: Some(11),
         temperature: 0.7,
@@ -89,7 +89,7 @@ fn a_directory_out_receives_a_descriptive_filename() {
     assert_eq!(path.parent().unwrap(), dir.path());
     let name = path.file_name().unwrap().to_str().unwrap();
     assert!(
-        name.starts_with("team_a_vs_team_b_") && name.ends_with(".jsonl"),
+        name.starts_with("arsenal_vs_bournemouth_") && name.ends_with(".jsonl"),
         "unexpected recording name: {name}"
     );
 }

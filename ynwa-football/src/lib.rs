@@ -502,6 +502,7 @@ mod tests {
 
         let repo = ynwa_repository::FsTeamRepository::new(teams_path);
         let world = FootballWorldBuilder::new(&repo, preambles_path)
+            .with_teams("arsenal", "bournemouth")
             .with_placeholder_fallback()
             .build()
             .expect("Failed to create world from repository");

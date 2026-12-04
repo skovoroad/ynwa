@@ -4,7 +4,7 @@
 
 # Проблема: почему отказ от циклов не сработал
 
-Изначально предполагалось обойтись без циклов и контейнеров (см. [dsl.md](dsl.md)), чтобы не усложнять язык для непрограммистов. Однако практика написания тактик на Lua (`team_a`, `team_b`, `team_c`, `team_d`) показала, что без циклов приходится дублировать однотипные проверки для каждого номера игрока и плодить функции под разную арность (`nearest_teammate_number(n1, n2, n3)` vs `(n1, n2, n3, n4)`, `center_back_with_ball`, `pass_to_first_free_ahead`, `nearest_teammate_ahead_number`, `pass_to_free_or_nearest`, `nonforward_with_ball`).
+Изначально предполагалось обойтись без циклов и контейнеров (см. [dsl.md](dsl.md)), чтобы не усложнять язык для непрограммистов. Однако практика написания тактик на Lua (`arsenal`, `bournemouth`, `coventry`, `derby`) показала, что без циклов приходится дублировать однотипные проверки для каждого номера игрока и плодить функции под разную арность (`nearest_teammate_number(n1, n2, n3)` vs `(n1, n2, n3, n4)`, `center_back_with_ball`, `pass_to_first_free_ahead`, `nearest_teammate_ahead_number`, `pass_to_free_or_nearest`, `nonforward_with_ball`).
 
 Все проблемные случаи сводились к двум паттернам:
 1. **Первый подходящий** (`pass_to_first_free_ahead`, `nonforward_with_ball`) — перебор заданных игроков в порядке приоритета до первого `decision:`.

@@ -1,4 +1,4 @@
--- Team C: target tactic roles implemented through the public stdlib API
+-- Coventry: target tactic roles implemented through the public stdlib API
 
 local function am_i_top3_closest_to_ball()
     local ball = ball_position()

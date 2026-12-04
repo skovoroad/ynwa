@@ -22,7 +22,7 @@ impl TeamRepository for BrokenPreambleRepository<'_> {
     }
 }
 
-/// Serves the real `team_a` data for any requested id, deriving a display name from that id and
+/// Serves the real `arsenal` data for any requested id, deriving a display name from that id and
 /// recording every request so tests can assert which identifiers were loaded.
 struct RecordingRepository<'a> {
     inner: &'a FsTeamRepository,
@@ -33,7 +33,7 @@ struct RecordingRepository<'a> {
 impl TeamRepository for RecordingRepository<'_> {
     fn load_team(&self, team_id: &str) -> Result<TeamRecord, String> {
         self.requested.borrow_mut().push(team_id.to_string());
-        let mut record = self.inner.load_team("team_a")?;
+        let mut record = self.inner.load_team("arsenal")?;
         record.display_name = format!("Display {}", team_id);
         if self.strip_set_piece_positions {
             for player in &mut record.players {
@@ -71,12 +71,23 @@ fn preambles_path() -> &'static std::path::Path {
     std::path::Path::new("../ynwa-scripts/preambles")
 }
 
+/// Canonical roster ids of the workspace `teams/` folder.
+const REAL_TEAM_A: &str = "arsenal";
+const REAL_TEAM_B: &str = "bournemouth";
+
+fn builder<'a>(
+    repo: &'a dyn TeamRepository,
+    preambles: &'a std::path::Path,
+) -> FootballWorldBuilder<'a> {
+    FootballWorldBuilder::new(repo, preambles).with_teams(REAL_TEAM_A, REAL_TEAM_B)
+}
+
 #[test]
 fn strict_build_fails_on_broken_preamble() {
     let repo = real_repository();
     let broken = BrokenPreambleRepository { inner: &repo };
 
-    let error = FootballWorldBuilder::new(&broken, preambles_path())
+    let error = builder(&broken, preambles_path())
         .with_rng(deterministic_rng())
         .build()
         .map(|_| ())
@@ -97,14 +108,14 @@ fn placeholder_fallback_builds_on_broken_preamble() {
     // The same broken repository must fail the strict build, proving that the successful build
     // below goes through the placeholder fallback branch rather than the scripted engine.
     assert!(
-        FootballWorldBuilder::new(&broken, preambles_path())
+        builder(&broken, preambles_path())
             .with_rng(deterministic_rng())
             .build()
             .is_err(),
         "strict build must fail on a broken preamble"
     );
 
-    let world = FootballWorldBuilder::new(&broken, preambles_path())
+    let world = builder(&broken, preambles_path())
         .with_rng(deterministic_rng())
         .with_placeholder_fallback()
         .build()
@@ -118,7 +129,7 @@ fn strict_build_fails_on_missing_preamble() {
     let repo = real_repository();
     let missing = std::path::Path::new("../ynwa-scripts/absent");
 
-    let error = FootballWorldBuilder::new(&repo, missing)
+    let error = builder(&repo, missing)
         .with_rng(deterministic_rng())
         .build()
         .map(|_| ())
@@ -132,7 +143,7 @@ fn placeholder_fallback_does_not_hide_missing_preamble() {
     let repo = real_repository();
     let missing = std::path::Path::new("../ynwa-scripts/absent");
 
-    let error = FootballWorldBuilder::new(&repo, missing)
+    let error = builder(&repo, missing)
         .with_rng(deterministic_rng())
         .with_placeholder_fallback()
         .build()
@@ -211,7 +222,7 @@ fn validation_errors_reference_custom_team_ids() {
 fn build_applies_requested_stage() {
     let repo = real_repository();
 
-    let world = FootballWorldBuilder::new(&repo, preambles_path())
+    let world = builder(&repo, preambles_path())
         .with_rng(deterministic_rng())
         .with_stage(GameStage::Play)
         .build()
@@ -225,7 +236,7 @@ fn build_applies_requested_stage() {
 fn build_sets_restart_team_for_initial_kick_off() {
     let repo = real_repository();
 
-    let world = FootballWorldBuilder::new(&repo, preambles_path())
+    let world = builder(&repo, preambles_path())
         .with_rng(deterministic_rng())
         .build()
         .expect("valid repository must build");

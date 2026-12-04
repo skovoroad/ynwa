@@ -26,7 +26,7 @@ mod tests {
     #[test]
     fn loads_both_teams() {
         let repo = repo();
-        for team_id in ["team_a", "team_b"] {
+        for team_id in ["arsenal", "bournemouth"] {
             let team = repo.load_team(team_id).expect(team_id);
             assert!(!team.players.is_empty(), "{team_id}: no players");
             assert!(!team.preamble.is_empty(), "{team_id}: empty preamble");
@@ -36,7 +36,7 @@ mod tests {
     #[test]
     fn player_fields_are_valid() {
         let repo = repo();
-        for team_id in ["team_a", "team_b"] {
+        for team_id in ["arsenal", "bournemouth"] {
             let team = repo.load_team(team_id).expect(team_id);
             for p in &team.players {
                 let s = &p.static_data;
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn player_numbers_form_contiguous_sequence() {
         let repo = repo();
-        for team_id in ["team_a", "team_b"] {
+        for team_id in ["arsenal", "bournemouth"] {
             let team = repo.load_team(team_id).expect(team_id);
             let mut numbers: Vec<u32> = team.players.iter().map(|p| p.tactical.number).collect();
             numbers.sort();
