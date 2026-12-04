@@ -5,7 +5,7 @@ use crate::game::{
     BallDef, Decision, DecisionState, DecisionTarget, GameBuilder, GameConfig, GameStage,
     PlayerDef, PlayerState, RefereeDef, REGION_START_POSITION,
 };
-use crate::journal::JournalEvent;
+use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef};
 use crate::region::GridCell;
 use crate::rng::RngManager;
 use crate::team::Team;
@@ -550,6 +550,123 @@ fn contest_game(players: Vec<(Team, u32, u32)>, owner: Option<usize>) -> Game {
     contest_game_with_rng(players, owner, deterministic_rng())
 }
 
+fn player_ref(game: &Game, index: usize) -> JournalPlayerRef {
+    let player = &game.config().players[index];
+    JournalPlayerRef {
+        player_index: index,
+        team: player.team,
+        number: player.number,
+    }
+}
+
+#[test]
+fn defended_tackle_records_contest_without_possession_change() {
+    let mut game = contest_game(vec![(Team::A, 1, 90), (Team::B, 2, 40)], Some(0));
+    let collection = attach_journal(&mut game);
+
+    BallPossessionSystem::new().update(&mut game, 1.0);
+
+    assert_eq!(
+        collection.borrow().as_slice(),
+        &[JournalEntry {
+            timestamp: 1.0,
+            event: JournalEvent::PossessionContest {
+                previous_owner: Some(player_ref(&game, 0)),
+                candidates: vec![player_ref(&game, 0), player_ref(&game, 1)],
+                winner: player_ref(&game, 0),
+            },
+        }]
+    );
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+}
+
+#[test]
+fn won_tackle_records_contest_before_possession_change() {
+    let mut game = contest_game(vec![(Team::A, 1, 60), (Team::B, 2, 80)], Some(0));
+    let collection = attach_journal(&mut game);
+
+    BallPossessionSystem::new().update(&mut game, 1.0);
+
+    let entries = collection.borrow();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[0].event,
+        JournalEvent::PossessionContest {
+            previous_owner: Some(player_ref(&game, 0)),
+            candidates: vec![player_ref(&game, 0), player_ref(&game, 1)],
+            winner: player_ref(&game, 1),
+        }
+    );
+    assert_eq!(
+        entries[1].event,
+        JournalEvent::PossessionChange {
+            possessed_by: Some(1),
+            possessed_by_team: Some(Team::B),
+            possessed_by_number: Some(2),
+            last_possessing_team: Some(Team::B),
+        }
+    );
+    assert_eq!(entries[0].timestamp, entries[1].timestamp);
+}
+
+#[test]
+fn contested_free_ball_records_contest_before_possession_change() {
+    let mut game = contest_game(vec![(Team::A, 1, 70), (Team::B, 2, 70)], None);
+    let collection = attach_journal(&mut game);
+
+    BallPossessionSystem::new().update(&mut game, 1.0);
+
+    let entries = collection.borrow();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[0].event,
+        JournalEvent::PossessionContest {
+            previous_owner: None,
+            candidates: vec![player_ref(&game, 0), player_ref(&game, 1)],
+            winner: player_ref(&game, 0),
+        }
+    );
+    assert_eq!(
+        entries[1].event,
+        JournalEvent::PossessionChange {
+            possessed_by: Some(0),
+            possessed_by_team: Some(Team::A),
+            possessed_by_number: Some(1),
+            last_possessing_team: Some(Team::A),
+        }
+    );
+    assert_eq!(entries[0].timestamp, entries[1].timestamp);
+}
+
+#[test]
+fn uncontested_free_ball_pickup_records_no_contest() {
+    let mut game = possession_game(
+        Point3D::from_meters(50.0, 30.0, 0.0),
+        Point3D::from_meters(50.5, 30.0, 0.0),
+    );
+    let collection = attach_journal(&mut game);
+
+    BallPossessionSystem::new().update(&mut game, 1.0);
+
+    let entries = collection.borrow().to_vec();
+    assert_eq!(entries.len(), 1);
+    assert!(matches!(
+        entries[0].event,
+        JournalEvent::PossessionChange { .. }
+    ));
+}
+
+#[test]
+fn teammates_only_proximity_records_no_contest() {
+    let mut game = contest_game(vec![(Team::A, 1, 70), (Team::A, 2, 70)], Some(0));
+    let collection = attach_journal(&mut game);
+
+    BallPossessionSystem::new().update(&mut game, 1.0);
+
+    assert!(collection.borrow().is_empty());
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+}
+
 #[test]
 fn owner_retains_against_weaker_challenger() {
     let mut game = contest_game(vec![(Team::A, 1, 100), (Team::B, 2, 10)], Some(0));
@@ -560,10 +677,16 @@ fn owner_retains_against_weaker_challenger() {
 
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
-    assert!(
-        collection.borrow().is_empty(),
-        "a retained possession must not be recorded"
+    let entries = collection.borrow();
+    assert_eq!(
+        entries.len(),
+        1,
+        "a defended tackle must record exactly one contest"
     );
+    assert!(matches!(
+        entries[0].event,
+        JournalEvent::PossessionContest { .. }
+    ));
 }
 
 #[test]
@@ -581,7 +704,18 @@ fn equal_tackle_rate_tie_favours_current_owner() {
             "owner {owner} must retain possession on an equal-rate tie"
         );
         assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
-        assert!(collection.borrow().is_empty());
+        let entries = collection.borrow();
+        assert_eq!(
+            entries.as_slice(),
+            &[JournalEntry {
+                timestamp: 1.0,
+                event: JournalEvent::PossessionContest {
+                    previous_owner: Some(player_ref(&game, owner)),
+                    candidates: vec![player_ref(&game, 0), player_ref(&game, 1)],
+                    winner: player_ref(&game, owner),
+                },
+            }]
+        );
     }
 }
 
@@ -595,7 +729,7 @@ fn free_ball_tie_breaks_by_lowest_index() {
 
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
-    assert_eq!(collection.borrow().len(), 1);
+    assert_eq!(collection.borrow().len(), 2);
     assert_eq!(
         game.state.player_states[0].decision,
         DecisionState::Requested,
@@ -635,7 +769,114 @@ fn strongest_challenger_wins_multi_opponent_contest() {
 
     assert_eq!(game.state.ball_state.possessed_by, Some(2));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
-    assert_eq!(collection.borrow().len(), 1);
+    let entries = collection.borrow();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[0].event,
+        JournalEvent::PossessionContest {
+            previous_owner: Some(player_ref(&game, 0)),
+            candidates: vec![
+                player_ref(&game, 0),
+                player_ref(&game, 1),
+                player_ref(&game, 2),
+            ],
+            winner: player_ref(&game, 2),
+        }
+    );
+    assert_eq!(
+        entries[1].event,
+        JournalEvent::PossessionChange {
+            possessed_by: Some(2),
+            possessed_by_team: Some(Team::B),
+            possessed_by_number: Some(3),
+            last_possessing_team: Some(Team::B),
+        }
+    );
+}
+
+#[test]
+fn candidates_are_listed_in_ascending_player_index_order() {
+    let mut game = contest_game(
+        vec![
+            (Team::B, 1, 10),
+            (Team::B, 2, 10),
+            (Team::A, 1, 100),
+            (Team::B, 3, 10),
+        ],
+        Some(2),
+    );
+    let collection = attach_journal(&mut game);
+
+    BallPossessionSystem::new().update(&mut game, 1.0);
+
+    let entries = collection.borrow();
+    let JournalEvent::PossessionContest {
+        previous_owner,
+        candidates,
+        winner,
+    } = &entries[0].event
+    else {
+        panic!("expected a possession contest, got {:?}", entries[0].event);
+    };
+    assert_eq!(*previous_owner, Some(player_ref(&game, 2)));
+    assert_eq!(*winner, player_ref(&game, 2));
+    assert_eq!(
+        candidates,
+        &vec![
+            player_ref(&game, 0),
+            player_ref(&game, 1),
+            player_ref(&game, 2),
+            player_ref(&game, 3),
+        ]
+    );
+}
+
+#[test]
+fn repeated_contests_each_record_a_contest() {
+    let mut game = contest_game(vec![(Team::A, 1, 100), (Team::B, 2, 10)], Some(0));
+    let collection = attach_journal(&mut game);
+    let mut system = BallPossessionSystem::new();
+
+    let timestamps = [1.0, 2.5, 4.0];
+    for timestamp in timestamps {
+        system.update(&mut game, timestamp);
+    }
+
+    let entries = collection.borrow();
+    assert_eq!(entries.len(), timestamps.len());
+    for (entry, timestamp) in entries.iter().zip(timestamps) {
+        assert_eq!(entry.timestamp, timestamp);
+        assert_eq!(
+            entry.event,
+            JournalEvent::PossessionContest {
+                previous_owner: Some(player_ref(&game, 0)),
+                candidates: vec![player_ref(&game, 0), player_ref(&game, 1)],
+                winner: player_ref(&game, 0),
+            }
+        );
+    }
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 5.0);
+}
+
+#[test]
+fn setup_and_restart_stages_record_no_contest() {
+    for stage in [
+        GameStage::Setup("test".to_string()),
+        GameStage::Restart("test".to_string()),
+    ] {
+        let mut game = contest_game(vec![(Team::A, 1, 100), (Team::B, 2, 10)], Some(0));
+        game.state.stage = stage;
+        let collection = attach_journal(&mut game);
+
+        BallPossessionSystem::new().update(&mut game, 1.0);
+
+        assert!(
+            collection.borrow().is_empty(),
+            "Setup/Restart must not record a contest"
+        );
+        assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    }
 }
 
 #[test]
@@ -713,10 +954,17 @@ fn failed_tackle_sets_cooldown_without_transition() {
     system.update(&mut game, 1.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
-    assert!(
-        collection.borrow().is_empty(),
-        "a failed tackle must not record a possession change"
+    let entries = collection.borrow();
+    assert_eq!(
+        entries.len(),
+        1,
+        "a failed tackle must record only the contest"
     );
+    assert!(matches!(
+        entries[0].event,
+        JournalEvent::PossessionContest { .. }
+    ));
+    drop(entries);
     assert_eq!(game.state.player_states[0].decision, DecisionState::Idle);
     assert_eq!(
         game.state.player_states[1].decision,
@@ -732,13 +980,13 @@ fn failed_tackle_sets_cooldown_without_transition() {
     system.update(&mut game, 1.9);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 2.0);
-    assert!(collection.borrow().is_empty());
+    assert_eq!(collection.borrow().len(), 1);
 
     // Once the cooldown expires, the stronger challenger steals the ball.
     system.update(&mut game, 2.01);
     assert_eq!(game.state.ball_state.possessed_by, Some(2));
     assert_eq!(game.state.ball_state.possession_cooldown_until, 3.01);
-    assert_eq!(collection.borrow().len(), 1);
+    assert_eq!(collection.borrow().len(), 3);
 }
 
 #[test]

@@ -25,6 +25,7 @@
 //! in favour of the current owner, then the lower index (stable sort).
 
 use crate::game::{DecisionState, Game};
+use crate::journal::{JournalEvent, JournalPlayerRef};
 use crate::physics_util::distance_length;
 use crate::system::System;
 use uom::si::f32::Length;
@@ -116,6 +117,15 @@ fn find_nearby_players(game: &Game) -> Vec<usize> {
     candidates
 }
 
+fn journal_player_ref(game: &Game, index: usize) -> JournalPlayerRef {
+    let player = &game.config().players[index];
+    JournalPlayerRef {
+        player_index: index,
+        team: player.team,
+        number: player.number,
+    }
+}
+
 impl System for BallPossessionSystem {
     fn update(&mut self, game: &mut Game, timestamp: f32) {
         if matches!(
@@ -143,6 +153,18 @@ impl System for BallPossessionSystem {
 
         // Any tackle contest, won or defended, starts the tackle cooldown.
         game.state.ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN;
+
+        if candidates.len() >= 2 {
+            let event = JournalEvent::PossessionContest {
+                previous_owner: current_owner.map(|index| journal_player_ref(game, index)),
+                candidates: candidates
+                    .iter()
+                    .map(|&index| journal_player_ref(game, index))
+                    .collect(),
+                winner: journal_player_ref(game, winner),
+            };
+            game.record(timestamp, event);
+        }
 
         if Some(winner) == current_owner {
             // The owner defended possession: no transition side effects.

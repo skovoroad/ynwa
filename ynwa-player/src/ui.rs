@@ -197,6 +197,29 @@ fn event_text(event: &JournalEvent) -> String {
             let last_team = last_possessing_team.map_or("none", team_label);
             format!("Possession: {} (last team {})", possessor, last_team)
         }
+        JournalEvent::PossessionContest {
+            previous_owner,
+            candidates,
+            winner,
+        } => {
+            let winner_label = player_label(winner.team, winner.number);
+            match previous_owner {
+                Some(owner) if owner == winner => {
+                    let challengers = candidates
+                        .iter()
+                        .filter(|candidate| *candidate != owner)
+                        .map(|candidate| player_label(candidate.team, candidate.number))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("Contest: {winner_label} kept ball vs {challengers}")
+                }
+                Some(owner) => format!(
+                    "Contest: {winner_label} tackled {}",
+                    player_label(owner.team, owner.number)
+                ),
+                None => format!("Contest: {winner_label} won loose ball"),
+            }
+        }
         JournalEvent::KickOutcome { team, number, .. } => {
             format!("Kick by {}", player_label(*team, *number))
         }

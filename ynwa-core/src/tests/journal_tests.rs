@@ -7,8 +7,8 @@ use crate::game::{
     PlayerDef, RefereeDef, REGION_START_POSITION,
 };
 use crate::journal::{
-    CollectJournalRecorder, JournalEntry, JournalEvent, JournalSink, NullJournalSink,
-    TeeJournalSink,
+    CollectJournalRecorder, JournalEntry, JournalEvent, JournalPlayerRef, JournalSink,
+    NullJournalSink, TeeJournalSink,
 };
 use crate::region::GridCell;
 use crate::team::Team;
@@ -233,6 +233,50 @@ fn journal_entries_round_trip_through_json() {
             possessed_by_team: None,
             possessed_by_number: None,
             last_possessing_team: Some(Team::A),
+        },
+        JournalEvent::PossessionContest {
+            previous_owner: Some(JournalPlayerRef {
+                player_index: 4,
+                team: Team::B,
+                number: 4,
+            }),
+            candidates: vec![
+                JournalPlayerRef {
+                    player_index: 2,
+                    team: Team::A,
+                    number: 2,
+                },
+                JournalPlayerRef {
+                    player_index: 4,
+                    team: Team::B,
+                    number: 4,
+                },
+            ],
+            winner: JournalPlayerRef {
+                player_index: 4,
+                team: Team::B,
+                number: 4,
+            },
+        },
+        JournalEvent::PossessionContest {
+            previous_owner: None,
+            candidates: vec![
+                JournalPlayerRef {
+                    player_index: 2,
+                    team: Team::A,
+                    number: 2,
+                },
+                JournalPlayerRef {
+                    player_index: 4,
+                    team: Team::B,
+                    number: 4,
+                },
+            ],
+            winner: JournalPlayerRef {
+                player_index: 2,
+                team: Team::A,
+                number: 2,
+            },
         },
         JournalEvent::KickOutcome {
             player_index: 7,

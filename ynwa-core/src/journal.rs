@@ -19,6 +19,15 @@ pub struct JournalEntry {
     pub event: JournalEvent,
 }
 
+/// Self-identifying reference to a player: the replay key plus the display fields that let a
+/// journal reader resolve the player without the config.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JournalPlayerRef {
+    pub player_index: usize,
+    pub team: Team,
+    pub number: u32,
+}
+
 /// Events sufficient to reproduce a playthrough by re-simulating physics only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum JournalEvent {
@@ -34,6 +43,11 @@ pub enum JournalEvent {
         possessed_by_team: Option<Team>,
         possessed_by_number: Option<u32>,
         last_possessing_team: Option<Team>,
+    },
+    PossessionContest {
+        previous_owner: Option<JournalPlayerRef>,
+        candidates: Vec<JournalPlayerRef>,
+        winner: JournalPlayerRef,
     },
     KickOutcome {
         player_index: usize,

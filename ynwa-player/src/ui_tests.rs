@@ -2,7 +2,7 @@ use super::{event_text, score_text};
 use serde_json::json;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::{Decision, GameStage};
-use ynwa_core::journal::JournalEvent;
+use ynwa_core::journal::{JournalEvent, JournalPlayerRef};
 use ynwa_core::team::Team;
 use ynwa_football::events::FootballEvent;
 
@@ -190,6 +190,51 @@ fn football_external_events_keep_their_labels() {
     for (event, expected) in cases {
         assert_eq!(event_text(&football_external(event)), expected);
     }
+}
+
+fn player_ref(player_index: usize, team: Team, number: u32) -> JournalPlayerRef {
+    JournalPlayerRef {
+        player_index,
+        team,
+        number,
+    }
+}
+
+#[test]
+fn possession_contest_renders_defended_tackle() {
+    let event = JournalEvent::PossessionContest {
+        previous_owner: Some(player_ref(0, Team::A, 1)),
+        candidates: vec![
+            player_ref(0, Team::A, 1),
+            player_ref(1, Team::B, 2),
+            player_ref(2, Team::B, 3),
+        ],
+        winner: player_ref(0, Team::A, 1),
+    };
+
+    assert_eq!(event_text(&event), "Contest: A#1 kept ball vs B#2, B#3");
+}
+
+#[test]
+fn possession_contest_renders_won_tackle() {
+    let event = JournalEvent::PossessionContest {
+        previous_owner: Some(player_ref(0, Team::A, 1)),
+        candidates: vec![player_ref(0, Team::A, 1), player_ref(1, Team::B, 2)],
+        winner: player_ref(1, Team::B, 2),
+    };
+
+    assert_eq!(event_text(&event), "Contest: B#2 tackled A#1");
+}
+
+#[test]
+fn possession_contest_renders_contested_loose_ball() {
+    let event = JournalEvent::PossessionContest {
+        previous_owner: None,
+        candidates: vec![player_ref(0, Team::A, 1), player_ref(1, Team::B, 2)],
+        winner: player_ref(1, Team::B, 2),
+    };
+
+    assert_eq!(event_text(&event), "Contest: B#2 won loose ball");
 }
 
 #[test]

@@ -65,6 +65,7 @@ impl ReplayDriver {
                     player_state.decision = DecisionState::Requested;
                 }
             }
+            JournalEvent::PossessionContest { .. } => {}
             JournalEvent::KickOutcome { ball_velocity, .. } => {
                 game.state.ball_state.velocity = *ball_velocity;
                 game.state.ball_state.possessed_by = None;

@@ -9,7 +9,7 @@ use crate::game::{
     BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, GameStage,
     PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
 };
-use crate::journal::{JournalEntry, JournalEvent};
+use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef};
 use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
 use crate::region::GridCell;
 use crate::system::System;
@@ -102,6 +102,14 @@ fn three_player_game() -> Game {
 
 fn entry(timestamp: f32, event: JournalEvent) -> JournalEntry {
     JournalEntry { timestamp, event }
+}
+
+fn player_ref(player_index: usize, team: Team, number: u32) -> JournalPlayerRef {
+    JournalPlayerRef {
+        player_index,
+        team,
+        number,
+    }
 }
 
 fn run_decision(player_index: usize, target: Point3D, reason: Option<&str>) -> JournalEvent {
@@ -485,6 +493,29 @@ fn external_event_is_ignored() {
 
     assert_eq!(game.state.stage, stage);
     assert!(game.state.ball_state.possessed_by.is_none());
+}
+
+#[test]
+fn possession_contest_event_is_ignored() {
+    let mut game = three_player_game();
+    game.state.ball_state.possessed_by = Some(0);
+    game.state.ball_state.last_possessing_team = Some(Team::A);
+    let ball_state = game.state.ball_state.clone();
+    let player_states = game.state.player_states.clone();
+
+    let mut driver = ReplayDriver::new(vec![entry(
+        0.1,
+        JournalEvent::PossessionContest {
+            previous_owner: Some(player_ref(0, Team::A, 1)),
+            candidates: vec![player_ref(0, Team::A, 1), player_ref(2, Team::B, 1)],
+            winner: player_ref(2, Team::B, 1),
+        },
+    )]);
+
+    driver.update(&mut game, 0.1);
+
+    assert_eq!(game.state.ball_state, ball_state);
+    assert_eq!(game.state.player_states, player_states);
 }
 
 #[test]

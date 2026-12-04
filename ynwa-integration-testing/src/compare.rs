@@ -219,6 +219,8 @@ fn entry_matches(
             decode_single(actual)
                 .is_some_and(|football_event| matcher.matches_football(&football_event))
         }
+        // Possession contests are diagnostic and have no scenario expectation form yet.
+        (_, JournalEvent::PossessionContest { .. }) => false,
         _ => false,
     };
 

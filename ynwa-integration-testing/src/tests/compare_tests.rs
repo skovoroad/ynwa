@@ -11,6 +11,7 @@ use ynwa_core::game::{
     BallDef, DecisionTarget, GameBuilder, PlayerDef, RefereeDef, ScriptingConfig,
     REGION_START_POSITION,
 };
+use ynwa_core::journal::JournalPlayerRef;
 use ynwa_core::record::{Record, RecordFooter, RecordHeader};
 use ynwa_core::region::GridCell;
 use ynwa_core::{DefaultRngManager, RngConfig, Score};
@@ -181,6 +182,46 @@ fn subsequence_skips_unlisted_events() {
                 stage: GameStage::Setup("throw in".to_string()),
             },
         ),
+    ];
+
+    let diffs = journal_diffs(&expected, &actual, JournalMatchDto::Subsequence, &config);
+
+    assert!(diffs.is_empty(), "{diffs:?}");
+}
+
+#[test]
+fn subsequence_skips_possession_contest() {
+    let config = test_config(&[(Team::A, 1), (Team::B, 2)]);
+    let expected = vec![ExpectedEventDto::DecisionsReset { at: None }];
+    let actual = vec![
+        entry(
+            0.1,
+            JournalEvent::PossessionContest {
+                previous_owner: Some(JournalPlayerRef {
+                    player_index: 0,
+                    team: Team::A,
+                    number: 1,
+                }),
+                candidates: vec![
+                    JournalPlayerRef {
+                        player_index: 0,
+                        team: Team::A,
+                        number: 1,
+                    },
+                    JournalPlayerRef {
+                        player_index: 1,
+                        team: Team::B,
+                        number: 2,
+                    },
+                ],
+                winner: JournalPlayerRef {
+                    player_index: 1,
+                    team: Team::B,
+                    number: 2,
+                },
+            },
+        ),
+        entry(0.2, JournalEvent::DecisionsReset),
     ];
 
     let diffs = journal_diffs(&expected, &actual, JournalMatchDto::Subsequence, &config);

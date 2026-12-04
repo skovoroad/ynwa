@@ -7,7 +7,7 @@ use crate::game::{
     BallDef, Decision, DecisionTarget, GameBuilder, GameConfig, GameStage, GameState, PlayerDef,
     RefereeDef, StatSet, REGION_START_POSITION,
 };
-use crate::journal::{JournalEntry, JournalEvent, JournalSink};
+use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef, JournalSink};
 use crate::record::{Record, RecordFooter, RecordHeader};
 use crate::record_io::{
     json_journal_file_reader, json_journal_file_writer, json_journal_memory_reader,
@@ -87,6 +87,26 @@ fn sample_entries() -> Vec<JournalEntry> {
         },
         JournalEntry {
             timestamp: 0.048,
+            event: JournalEvent::PossessionContest {
+                previous_owner: Some(JournalPlayerRef {
+                    player_index: 0,
+                    team: Team::A,
+                    number: 1,
+                }),
+                candidates: vec![JournalPlayerRef {
+                    player_index: 0,
+                    team: Team::A,
+                    number: 1,
+                }],
+                winner: JournalPlayerRef {
+                    player_index: 0,
+                    team: Team::A,
+                    number: 1,
+                },
+            },
+        },
+        JournalEntry {
+            timestamp: 0.064,
             event: JournalEvent::StageChange {
                 stage: GameStage::Play,
             },
