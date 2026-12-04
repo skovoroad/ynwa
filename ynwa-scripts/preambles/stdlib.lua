@@ -292,6 +292,23 @@ do
         return pos.x >= min_x and pos.x < max_x and pos.z >= min_z and pos.z < max_z
     end
 
+    -- Returns true if the ball is inside the region defined by grid notation (e.g. "A1", "Z44").
+    function ball_is_in_region(from_notation, to_notation)
+        local cell_w = GAME_DATA.field.width / GAME_DATA.field.columns
+        local cell_h = GAME_DATA.field.length / GAME_DATA.field.rows
+
+        local from_col, from_row = parse_notation(from_notation)
+        local to_col,   to_row   = parse_notation(to_notation)
+
+        local min_x = (from_col - 1) * cell_w
+        local max_x = to_col * cell_w
+        local min_z = (from_row - 1) * cell_h
+        local max_z = to_row * cell_h
+
+        local pos = ball_position()
+        return pos.x >= min_x and pos.x < max_x and pos.z >= min_z and pos.z < max_z
+    end
+
     function is_in_opponent_penalty_area()
         return is_in_region_obj(get_opponent_penalty_area())
     end

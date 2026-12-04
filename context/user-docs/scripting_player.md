@@ -107,6 +107,7 @@ teams even though the ball's refereeing `last_possessing_team` is unchanged.
 | Function | Parameters | Returns |
 |---|---|---|
 | `is_in_region(from, to)` | corner notations | `true` if I am inside the region `from:to` |
+| `ball_is_in_region(from, to)` | corner notations | `true` if the ball is inside the region `from:to` |
 | `is_in_opponent_penalty_area()` | — | `true` if I am in the opponent's penalty area |
 | `is_corner()` | — | `true` if the set piece being played is a corner kick |
 | `is_throw_in()` | — | `true` if the set piece being played is a throw-in |
