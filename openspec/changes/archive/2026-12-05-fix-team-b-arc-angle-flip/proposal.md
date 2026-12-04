@@ -28,7 +28,7 @@ _None._
 ## Impact
 
 - Code: `ynwa-core/src/systems/decision/scripted_decision_maker.rs` (arc branch of the per-team zone serialization).
-- Tests: new companion test module for `scripted_decision_maker.rs` in `ynwa-core/src/tests/`.
+- Tests: unit tests added to the existing inline `mod tests` in `ynwa-core/src/systems/decision/scripted_decision_maker.rs`.
 - Lua contract: numeric values of `GAME_DATA.zones.<arc>.start_angle/end_angle` for Team B players. No preamble or team script uses them.
 - Not affected: `ynwa-player` rendering, `ynwa-football` field construction, record/replay format (`GAME_DATA` is not recorded).
 

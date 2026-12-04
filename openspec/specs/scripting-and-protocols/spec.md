@@ -42,7 +42,7 @@ Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "play
 
 #### Scenario: Zone JSON representations in `GAME_DATA.zones`
 - **WHEN** `Field` zones are serialized into `GAME_DATA.zones`
-- **THEN** rectangles serialize as `{"type": "rectangle", "min_x", "max_x", "min_z", "max_z"}`, circles as `{"type": "circle", "center_x", "center_z", "radius"}`, arcs as `{"type": "arc", "center_x", "center_z", "radius", "start_angle", "end_angle"}` in **degrees** (`Team::B` currently emits `[180 - end, 180 - start]`, a known latent defect tracked in `fix-team-b-arc-angle-flip`), and points as `{"type": "point", "x", "z", "tolerance": 0.5}`
+- **THEN** rectangles serialize as `{"type": "rectangle", "min_x", "max_x", "min_z", "max_z"}`, circles as `{"type": "circle", "center_x", "center_z", "radius"}`, arcs as `{"type": "arc", "center_x", "center_z", "radius", "start_angle", "end_angle"}` in **degrees** (`Team::B` rotates arc angles by 180°: `start_angle = start + 180.0`, `end_angle = end + 180.0`, normalized so `start_angle` falls in `[-180, 180)` and the span is preserved), and points as `{"type": "point", "x", "z", "tolerance": 0.5}`
 
 #### Scenario: Physics constants in `GAME_DATA.physics`
 - **WHEN** a player's `GAME_DATA` is initialized

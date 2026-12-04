@@ -41,7 +41,7 @@ All spatial positions and velocities SHALL use a right-handed 3D Cartesian coord
 
 ### Requirement: Involutory 180-Degree Reflection Formulas for Team B
 
-Flipping between Display Orientation and `Team::B` Orientation SHALL apply a 180-degree point reflection around `(field_width / 2, field_length / 2)` preserving `Y` and ordering invariants (`min <= max`, `top_left <= bottom_right`, `start_angle < end_angle`). Applying any flip operation twice MUST return the original value.
+Flipping between Display Orientation and `Team::B` Orientation SHALL apply a 180-degree point reflection around `(field_width / 2, field_length / 2)` preserving `Y` and ordering invariants (`min <= max`, `top_left <= bottom_right`, `start_angle < end_angle`). Applying any flip operation twice MUST return the original value, with arc angles equal to the original modulo 360°.
 
 #### Scenario: Point, circle, point-zone, and rectangle reflection
 - **WHEN** spatial primitives are flipped on a pitch of width `W` and length `L`
@@ -53,7 +53,11 @@ Flipping between Display Orientation and `Team::B` Orientation SHALL apply a 180
 
 #### Scenario: Arc angle reflection in Team B static data
 - **WHEN** an `ArcZone` with Display Orientation degree span `[start_deg, end_deg]` is serialized into `GAME_DATA.zones` for `Team::B`
-- **THEN** `center` maps to `(W - cx, L - cz)` and degree angles currently map to `start_angle = 180.0 - end_deg`, `end_angle = 180.0 - start_deg` (known latent defect: X-only angle reflection instead of 180-degree rotation; tracked in `fix-team-b-arc-angle-flip`)
+- **THEN** `center` maps to `(W - cx, L - cz)` and degree angles map to a 180° rotation `start_angle = start_deg + 180.0`, `end_angle = end_deg + 180.0`, normalized so `start_angle` falls in `[-180, 180)` and the span `end_angle - start_angle` equals `end_deg - start_deg`
+
+#### Scenario: Team B arc angles open toward the field center
+- **WHEN** the penalty arc and corner arcs are serialized into `GAME_DATA.zones` for a `Team::B` player
+- **THEN** each arc's angular span opens into the pitch: `penalty_arc_b` faces the field center and `corner_arc_bottom_a` faces into the field rather than out of it
 
 ### Requirement: Spreadsheet Grid Notation and Region Validation
 

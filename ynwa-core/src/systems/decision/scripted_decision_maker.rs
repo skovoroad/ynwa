@@ -171,12 +171,17 @@ impl ScriptedDecisionMaker {
                         (arc.center.x.get::<meter>(), arc.center.z.get::<meter>())
                     };
 
-                    // For Team B, angles need to be flipped too (reversed)
+                    // For Team B, rotate arc angles by 180° so the arc opens in
+                    // the same direction in the viewer's mirrored frame.
                     let (start_angle, end_angle) = if viewer_team == Team::B {
-                        (
-                            180.0 - arc.end_angle.get::<degree>(),
-                            180.0 - arc.start_angle.get::<degree>(),
-                        )
+                        let start_deg = arc.start_angle.get::<degree>();
+                        let end_deg = arc.end_angle.get::<degree>();
+                        let span = end_deg - start_deg;
+                        let mut rotated_start = start_deg + 180.0;
+                        while rotated_start >= 180.0 {
+                            rotated_start -= 360.0;
+                        }
+                        (rotated_start, rotated_start + span)
                     } else {
                         (
                             arc.start_angle.get::<degree>(),
@@ -1144,6 +1149,131 @@ mod tests {
             decision_json.get("zone_max_z").and_then(|v| v.as_f64()),
             Some(30.0)
         );
+    }
+
+    #[test]
+    fn test_zones_to_json_arc_team_b_rotates_and_normalizes() {
+        use crate::field::zones::{Arc, Point3D, ZoneGeometry};
+        use crate::field::{FieldBuilder, Zone};
+        use uom::si::angle::degree;
+        use uom::si::f32::{Angle, Length};
+        use uom::si::length::meter;
+
+        let field = FieldBuilder::from_meters(100.0, 60.0, 26, 44)
+            .with_zone(Zone::new(
+                "penalty_arc",
+                Some(Team::A),
+                ZoneGeometry::Arc(Arc::new(
+                    Point3D::on_ground(50.0, 11.0),
+                    Length::new::<meter>(9.15),
+                    Angle::new::<degree>(34.0),
+                    Angle::new::<degree>(146.0),
+                )),
+            ))
+            .build();
+
+        let json_a = ScriptedDecisionMaker::zones_to_json_for_team(&field, Team::A, 100.0, 60.0);
+        let json_b = ScriptedDecisionMaker::zones_to_json_for_team(&field, Team::B, 100.0, 60.0);
+
+        let arc_a = &json_a["penalty_arc_a"];
+        assert_eq!(arc_a["start_angle"].as_f64().unwrap(), 34.0);
+        assert_eq!(arc_a["end_angle"].as_f64().unwrap(), 146.0);
+
+        let arc_b = &json_b["penalty_arc_a"];
+        assert_eq!(arc_b["start_angle"].as_f64().unwrap(), -146.0);
+        assert_eq!(arc_b["end_angle"].as_f64().unwrap(), -34.0);
+    }
+
+    #[test]
+    fn test_zones_to_json_arc_wrap_and_team_a_passthrough() {
+        use crate::field::zones::{Arc, Point3D, ZoneGeometry};
+        use crate::field::{FieldBuilder, Zone};
+        use uom::si::angle::degree;
+        use uom::si::f32::{Angle, Length};
+        use uom::si::length::meter;
+
+        let field = FieldBuilder::from_meters(100.0, 60.0, 26, 44)
+            .with_zone(Zone::new(
+                "wrap_arc",
+                Some(Team::A),
+                ZoneGeometry::Arc(Arc::new(
+                    Point3D::on_ground(50.0, 30.0),
+                    Length::new::<meter>(9.15),
+                    Angle::new::<degree>(90.0),
+                    Angle::new::<degree>(180.0),
+                )),
+            ))
+            .build();
+
+        let json_a = ScriptedDecisionMaker::zones_to_json_for_team(&field, Team::A, 100.0, 60.0);
+        let json_b = ScriptedDecisionMaker::zones_to_json_for_team(&field, Team::B, 100.0, 60.0);
+
+        assert_eq!(json_a["wrap_arc_a"]["start_angle"].as_f64().unwrap(), 90.0);
+        assert_eq!(json_a["wrap_arc_a"]["end_angle"].as_f64().unwrap(), 180.0);
+
+        assert_eq!(json_b["wrap_arc_a"]["start_angle"].as_f64().unwrap(), -90.0);
+        assert_eq!(json_b["wrap_arc_a"]["end_angle"].as_f64().unwrap(), 0.0);
+    }
+
+    #[test]
+    fn test_zones_to_json_arc_team_b_opens_toward_field_center() {
+        use crate::field::zones::{Arc, ZoneGeometry};
+        use crate::field::{FieldBuilder, Zone};
+        use std::f32::consts::PI;
+
+        // Regulation football dimensions; mirrors ynwa-football's field geometry.
+        let width = 68.0_f32;
+        let length = 104.615_38_f32;
+        let penalty_area_length = 18.307_69_f32;
+        let penalty_spot_distance = 11.0_f32;
+        let penalty_arc_radius = 9.15_f32;
+
+        let dz = penalty_area_length - penalty_spot_distance;
+        let dx = (penalty_arc_radius * penalty_arc_radius - dz * dz).sqrt();
+        let penalty_start_rad = (-dz).atan2(-dx);
+        let penalty_end_rad = (-dz).atan2(dx);
+
+        let field = FieldBuilder::from_meters(width, length, 26, 40)
+            .with_zone(Zone::new(
+                "penalty_arc",
+                Some(Team::B),
+                ZoneGeometry::Arc(Arc::from_radians(
+                    width / 2.0,
+                    length - penalty_spot_distance,
+                    penalty_arc_radius,
+                    penalty_start_rad,
+                    penalty_end_rad,
+                )),
+            ))
+            .with_zone(Zone::new(
+                "corner_arc_bottom",
+                Some(Team::A),
+                ZoneGeometry::Arc(Arc::from_radians(0.0, 0.0, 1.0, 0.0, PI / 2.0)),
+            ))
+            .build();
+
+        let json = ScriptedDecisionMaker::zones_to_json_for_team(&field, Team::B, width, length);
+
+        // Team B's own penalty arc opens toward the field center (midpoint ≈ +90°).
+        let penalty = &json["penalty_arc_b"];
+        let start = penalty["start_angle"].as_f64().unwrap();
+        let end = penalty["end_angle"].as_f64().unwrap();
+        assert!((start - f64::from(penalty_start_rad.to_degrees()) - 180.0).abs() < 0.01);
+        assert!((end - f64::from(penalty_end_rad.to_degrees()) - 180.0).abs() < 0.01);
+        assert!(
+            start < 90.0 && 90.0 < end,
+            "penalty_arc_b must straddle 90°, got {start}..{end}"
+        );
+
+        // A Team A corner arc viewed by Team B opens into the field (third quadrant).
+        let corner = &json["corner_arc_bottom_a"];
+        let start = corner["start_angle"].as_f64().unwrap();
+        let end = corner["end_angle"].as_f64().unwrap();
+        assert!(
+            (start + 180.0).abs() < 0.01,
+            "expected start -180, got {start}"
+        );
+        assert!((end + 90.0).abs() < 0.01, "expected end -90, got {end}");
     }
 
     #[test]
