@@ -1,4 +1,5 @@
 mod cli;
+mod contest_feedback;
 mod input;
 mod renderer;
 mod simulation;
@@ -17,6 +18,7 @@ use ynwa_football::{create_football_replay_world_from_state, FootballWorldBuilde
 use ynwa_repository::FsTeamRepository;
 
 use cli::{games_dir, next_record_path, parse, Cli, Mode};
+use contest_feedback::contest_pings;
 use input::{handle_input, poll_replay_seek, EventPanelInput, EventPanelScroll, SeekDirection};
 use renderer::render_field;
 use simulation::SimulationControl;
@@ -407,6 +409,9 @@ fn render_scene(
     let control_panel_x = field_area_width;
     let control_panel_width = screen_w - field_area_width;
 
+    let elapsed = world.game().state().elapsed_time;
+    let pings = contest_pings(events, elapsed);
+
     clear_background(Color::new(0.3, 0.3, 0.3, 1.0));
 
     draw_rectangle(
@@ -423,6 +428,7 @@ fn render_scene(
         field_area_width,
         screen_h,
         show_ball_control_sector,
+        &pings,
     );
 
     draw_separator(field_area_width, screen_h);

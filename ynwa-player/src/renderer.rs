@@ -3,12 +3,15 @@ use uom::si::length::meter;
 use ynwa_core::ball_control::{ball_control_sector, BallControlSector};
 use ynwa_core::field::zones::ZoneGeometry;
 
+use crate::contest_feedback::{ping_alpha, ping_radius, ContestPing};
+
 pub fn render_field(
     game_config: &ynwa_core::game::GameConfig,
     game_state: &ynwa_core::game::GameState,
     field_area_width: f32,
     screen_h: f32,
     show_ball_control_sector: bool,
+    pings: &[ContestPing],
 ) {
     let field = &game_config.field;
     let field_length = field.length().get::<meter>();
@@ -52,7 +55,7 @@ pub fn render_field(
     if show_ball_control_sector {
         draw_ball_control_sector(&to_screen_x, &to_screen_y, game_state);
     }
-    draw_players(&to_screen_x, &to_screen_y, game_config, game_state);
+    draw_players(&to_screen_x, &to_screen_y, game_config, game_state, pings);
     draw_ball(&to_screen_x, &to_screen_y, game_state);
 }
 
@@ -424,8 +427,11 @@ fn draw_players(
     to_screen_y: &dyn Fn(f32) -> f32,
     game_config: &ynwa_core::game::GameConfig,
     game_state: &ynwa_core::game::GameState,
+    pings: &[ContestPing],
 ) {
     use uom::si::velocity::meter_per_second;
+
+    draw_contest_pings(to_screen_x, to_screen_y, game_state, pings);
 
     for (i, player_def) in game_config.players.iter().enumerate() {
         let player_state = &game_state.player_states[i];
@@ -462,6 +468,36 @@ fn draw_players(
             anim_frame,
             has_ball,
             player_def.number,
+        );
+    }
+}
+
+/// Draws the expanding ring around each contest winner. Rings belong to a pass of their own so
+/// that the sprites drawn afterwards keep their tactical number and carried ball visible.
+fn draw_contest_pings(
+    to_screen_x: &dyn Fn(f32) -> f32,
+    to_screen_y: &dyn Fn(f32) -> f32,
+    game_state: &ynwa_core::game::GameState,
+    pings: &[ContestPing],
+) {
+    let ring_color = Color::new(0.85, 0.85, 0.85, 1.0);
+
+    for ping in pings {
+        let Some(player_state) = game_state.player_states.get(ping.player_index) else {
+            continue;
+        };
+        let px = player_state.position.x.get::<meter>();
+        let pz = player_state.position.z.get::<meter>();
+
+        draw_circle_lines(
+            to_screen_x(px),
+            to_screen_y(pz),
+            ping_radius(ping.age),
+            2.0,
+            Color {
+                a: ping_alpha(ping.age),
+                ..ring_color
+            },
         );
     }
 }
