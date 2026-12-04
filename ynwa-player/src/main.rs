@@ -1,5 +1,6 @@
 mod cli;
 mod contest_feedback;
+mod goal_feedback;
 mod input;
 mod renderer;
 mod simulation;
@@ -9,18 +10,23 @@ use macroquad::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use uom::si::length::meter;
+use ynwa_core::team::Team;
 use ynwa_core::{
     json_journal_file_reader, json_journal_file_writer, CollectJournalRecorder,
     FileJournalRecorder, GameStage, GameState, JournalEntry, Record, RecordHeader, RecordReader,
     TeeJournalSink, World,
 };
-use ynwa_football::{create_football_replay_world_from_state, FootballWorldBuilder};
+use ynwa_football::events::FootballEvent;
+use ynwa_football::{
+    create_football_replay_world_from_state, decode_football_events, FootballWorldBuilder,
+};
 use ynwa_repository::FsTeamRepository;
 
 use cli::{games_dir, next_record_path, parse, Cli, Mode};
 use contest_feedback::contest_pings;
+use goal_feedback::{celebration_active, crossed_goal, flash_active, goal_team};
 use input::{handle_input, poll_replay_seek, EventPanelInput, EventPanelScroll, SeekDirection};
-use renderer::render_field;
+use renderer::{render_field, GoalNetTint};
 use simulation::SimulationControl;
 use ui::{draw_control_panel, draw_separator, event_panel_visible_rows};
 
@@ -29,6 +35,25 @@ const PLAYBACK_RATE: f32 = 60.0;
 
 /// Wall-clock multiplier applied while the game is in the `Setup` stage.
 const SETUP_SPEEDUP: f32 = 4.0;
+
+/// Wall-clock goal celebration: the scored-into net and the moment the freeze started.
+struct GoalCelebration {
+    team: Team,
+    wall_start: f64,
+}
+
+impl GoalCelebration {
+    fn age(&self) -> f32 {
+        (get_time() - self.wall_start) as f32
+    }
+}
+
+/// Seek length and replay bounds used by the replay seek helpers.
+#[derive(Clone, Copy)]
+struct SeekBounds {
+    seek_steps: u64,
+    total_steps: u64,
+}
 
 fn window_conf() -> Conf {
     Conf {
@@ -71,6 +96,7 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
     let field_ratio = field_width_ratio(&world);
     let mut simulation = SimulationControl::new(PLAYBACK_RATE);
     let mut event_scroll = EventPanelScroll::default();
+    let mut celebration: Option<GoalCelebration> = None;
 
     loop {
         if handle_input(
@@ -85,7 +111,22 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
             break;
         }
 
-        advance(&mut world, &mut simulation, cli.duration);
+        if celebration
+            .as_ref()
+            .is_some_and(|active| !celebration_active(active.age()))
+        {
+            celebration = None;
+        }
+
+        if celebration.is_none() {
+            if let Some(team) = advance(&mut world, &mut simulation, cli.duration, &events) {
+                celebration = Some(GoalCelebration {
+                    team,
+                    wall_start: get_time(),
+                });
+            }
+        }
+
         render_scene(
             &world,
             &simulation,
@@ -93,6 +134,7 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
             cli.show_ball_control_sector,
             &events.borrow(),
             event_scroll.offset(),
+            celebration.as_ref(),
         );
 
         next_frame().await
@@ -126,6 +168,7 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
 
     let mut event_scroll = EventPanelScroll::default();
     let mut finalized = false;
+    let mut celebration: Option<GoalCelebration> = None;
     loop {
         if handle_input(
             &mut simulation,
@@ -143,8 +186,20 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
             break;
         }
 
-        if !finalized {
-            advance(&mut world, &mut simulation, cli.duration);
+        if celebration
+            .as_ref()
+            .is_some_and(|active| !celebration_active(active.age()))
+        {
+            celebration = None;
+        }
+
+        if !finalized && celebration.is_none() {
+            if let Some(team) = advance(&mut world, &mut simulation, cli.duration, &events) {
+                celebration = Some(GoalCelebration {
+                    team,
+                    wall_start: get_time(),
+                });
+            }
 
             if world.game().state().elapsed_time >= cli.duration {
                 load_or_exit(world.game_mut().finish_journal(), "finalize recording");
@@ -160,6 +215,7 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
             cli.show_ball_control_sector,
             &events.borrow(),
             event_scroll.offset(),
+            celebration.as_ref(),
         );
 
         next_frame().await
@@ -203,6 +259,16 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
     let mut checkpoints = vec![(0u64, record.header.initial_state.clone())];
     let mut event_cursor = 0usize;
     let mut event_scroll = EventPanelScroll::default();
+    let mut celebration: Option<GoalCelebration> = None;
+
+    let goals: Vec<(f32, Team)> = decode_football_events(&record.journal)
+        .into_iter()
+        .filter_map(|(timestamp, event)| match event {
+            FootballEvent::Goal(team) => Some((timestamp, team)),
+            _ => None,
+        })
+        .collect();
+    let goal_timestamps: Vec<f32> = goals.iter().map(|(timestamp, _)| *timestamp).collect();
 
     loop {
         if handle_input(
@@ -217,22 +283,52 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
             break;
         }
 
-        if let Some(direction) = poll_replay_seek() {
-            seek_replay(
+        if celebration
+            .as_ref()
+            .is_some_and(|active| !celebration_active(active.age()))
+        {
+            celebration = None;
+        }
+
+        if celebration.is_some() {
+            // Freeze during the celebration: no stepping and no seeking.
+        } else if let Some(direction) = poll_replay_seek() {
+            let crossed = seek_replay(
                 &mut world,
                 &mut simulation,
                 &record,
                 &mut checkpoints,
                 direction,
-                seek_steps,
-                total_steps,
+                SeekBounds {
+                    seek_steps,
+                    total_steps,
+                },
+                &goal_timestamps,
             );
+            if let Some(timestamp) = crossed {
+                celebration = Some(GoalCelebration {
+                    team: goal_team_at(&goals, timestamp),
+                    wall_start: get_time(),
+                });
+            }
             event_cursor = record
                 .journal
                 .partition_point(|entry| entry.timestamp <= world.game().state().elapsed_time);
             event_scroll = EventPanelScroll::default();
         } else {
-            advance_replay(&mut world, &mut simulation, &mut checkpoints, seek_steps);
+            let crossed = advance_replay(
+                &mut world,
+                &mut simulation,
+                &mut checkpoints,
+                seek_steps,
+                &goal_timestamps,
+            );
+            if let Some(timestamp) = crossed {
+                celebration = Some(GoalCelebration {
+                    team: goal_team_at(&goals, timestamp),
+                    wall_start: get_time(),
+                });
+            }
             let elapsed = world.game().state().elapsed_time;
             while event_cursor < record.journal.len()
                 && record.journal[event_cursor].timestamp <= elapsed
@@ -248,6 +344,7 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
             cli.show_ball_control_sector,
             &record.journal[..event_cursor],
             event_scroll.offset(),
+            celebration.as_ref(),
         );
 
         next_frame().await
@@ -279,9 +376,24 @@ fn replay_steps(recording: &Record, timestep: f32) -> u64 {
     (last_timestamp / timestep).ceil() as u64
 }
 
+/// Resolves the conceding team (net owner) for a crossed goal timestamp.
+fn goal_team_at(goals: &[(f32, Team)], timestamp: f32) -> Team {
+    goals
+        .iter()
+        .find(|(goal_timestamp, _)| *goal_timestamp == timestamp)
+        .map(|(_, team)| *team)
+        .expect("a crossed goal must have a known team")
+}
+
 /// Accumulates frame time and advances the world by all due simulation steps, stopping once
-/// `duration` seconds of match time have elapsed.
-fn advance(world: &mut World, simulation: &mut SimulationControl, duration: f32) {
+/// `duration` seconds of match time have elapsed. Returns the conceding team when a goal is
+/// journaled, leaving the world frozen on the goal step.
+fn advance(
+    world: &mut World,
+    simulation: &mut SimulationControl,
+    duration: f32,
+    events: &Rc<RefCell<Vec<JournalEntry>>>,
+) -> Option<Team> {
     let speed = match world.game().state().stage {
         GameStage::Setup(_) => SETUP_SPEEDUP,
         GameStage::Play | GameStage::Restart(_) => simulation.speed(),
@@ -289,35 +401,49 @@ fn advance(world: &mut World, simulation: &mut SimulationControl, duration: f32)
     simulation.accumulate(get_frame_time() * speed);
 
     while simulation.should_step() && world.game().state().elapsed_time < duration {
+        let before = events.borrow().len();
         world.step(simulation.timestep());
         simulation.consume_step();
+
+        let entries = events.borrow();
+        if let Some(team) = goal_team(&entries[before..], 0.0) {
+            return Some(team);
+        }
     }
+    None
 }
 
 /// Steps the replay world once, advancing the position counter and recording a checkpoint at
-/// every `seek_steps` boundary.
+/// every `seek_steps` boundary. Returns the crossed goal timestamp, if the step entered one.
 fn step_replay(
     world: &mut World,
     simulation: &mut SimulationControl,
     checkpoints: &mut Vec<(u64, GameState)>,
     seek_steps: u64,
-) {
+    goal_timestamps: &[f32],
+) -> Option<f32> {
+    let from = world.game().state().elapsed_time;
     world.step(simulation.timestep());
     simulation.consume_step();
+    let to = world.game().state().elapsed_time;
 
     let steps = simulation.steps_done();
     if steps > 0 && steps.is_multiple_of(seek_steps) {
         checkpoints.push((steps, world.game().state().clone()));
     }
+
+    crossed_goal(goal_timestamps, from, to)
 }
 
 /// Accumulates frame time and advances the replay by all due steps, checkpointing along the way.
+/// Stops at the first crossed goal and returns its timestamp.
 fn advance_replay(
     world: &mut World,
     simulation: &mut SimulationControl,
     checkpoints: &mut Vec<(u64, GameState)>,
     seek_steps: u64,
-) {
+    goal_timestamps: &[f32],
+) -> Option<f32> {
     let speed = match world.game().state().stage {
         GameStage::Setup(_) => SETUP_SPEEDUP,
         GameStage::Play | GameStage::Restart(_) => simulation.speed(),
@@ -325,32 +451,49 @@ fn advance_replay(
     simulation.accumulate(get_frame_time() * speed);
 
     while simulation.should_step() {
-        step_replay(world, simulation, checkpoints, seek_steps);
+        if let Some(timestamp) =
+            step_replay(world, simulation, checkpoints, seek_steps, goal_timestamps)
+        {
+            return Some(timestamp);
+        }
     }
+    None
 }
 
-/// Applies a fixed 5-second seek. Forward seeks step the world in place; backward seeks resume
-/// from the nearest prior checkpoint and fast-forward the remaining steps.
+/// Applies a fixed 5-second seek. Forward seeks step the world in place and halt at a crossed
+/// goal; backward seeks resume from the nearest prior checkpoint and never trigger a celebration.
 fn seek_replay(
     world: &mut World,
     simulation: &mut SimulationControl,
     record: &Record,
     checkpoints: &mut Vec<(u64, GameState)>,
     direction: SeekDirection,
-    seek_steps: u64,
-    total_steps: u64,
-) {
+    bounds: SeekBounds,
+    goal_timestamps: &[f32],
+) -> Option<f32> {
     let steps_done = simulation.steps_done();
     match direction {
         SeekDirection::Forward => {
-            let target = (steps_done + seek_steps).min(total_steps);
+            let target = (steps_done + bounds.seek_steps).min(bounds.total_steps);
+            let mut reached = steps_done;
             for _ in 0..(target - steps_done) {
-                step_replay(world, simulation, checkpoints, seek_steps);
+                reached += 1;
+                if let Some(timestamp) = step_replay(
+                    world,
+                    simulation,
+                    checkpoints,
+                    bounds.seek_steps,
+                    goal_timestamps,
+                ) {
+                    simulation.reposition(reached);
+                    return Some(timestamp);
+                }
             }
-            simulation.reposition(target);
+            simulation.reposition(reached);
+            None
         }
         SeekDirection::Backward => {
-            let target = steps_done.saturating_sub(seek_steps);
+            let target = steps_done.saturating_sub(bounds.seek_steps);
             let (cp_step, cp_state) = checkpoints
                 .iter()
                 .rev()
@@ -374,6 +517,7 @@ fn seek_replay(
             }
             simulation.reposition(target);
             checkpoints.retain(|(step, _)| *step <= target);
+            None
         }
     }
 }
@@ -397,6 +541,7 @@ fn render_scene(
     show_ball_control_sector: bool,
     events: &[JournalEntry],
     event_scroll: usize,
+    celebration: Option<&GoalCelebration>,
 ) {
     let screen_w = screen_width();
     let screen_h = screen_height();
@@ -422,6 +567,12 @@ fn render_scene(
         Color::new(0.13, 0.55, 0.13, 1.0),
     );
 
+    let active = celebration.filter(|celebration| celebration_active(celebration.age()));
+    let tint = GoalNetTint {
+        selected: active.map(|celebration| celebration.team),
+        flash_on: active.is_some_and(|celebration| flash_active(celebration.age())),
+    };
+
     render_field(
         world.game().config(),
         world.game().state(),
@@ -429,6 +580,7 @@ fn render_scene(
         screen_h,
         show_ball_control_sector,
         &pings,
+        &tint,
     );
 
     draw_separator(field_area_width, screen_h);

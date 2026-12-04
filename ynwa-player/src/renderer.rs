@@ -2,8 +2,15 @@ use macroquad::prelude::*;
 use uom::si::length::meter;
 use ynwa_core::ball_control::{ball_control_sector, BallControlSector};
 use ynwa_core::field::zones::ZoneGeometry;
+use ynwa_core::team::Team;
 
 use crate::contest_feedback::{ping_alpha, ping_radius, ContestPing};
+
+/// Which net (if any) is highlighted by an active goal celebration.
+pub struct GoalNetTint {
+    pub selected: Option<Team>,
+    pub flash_on: bool,
+}
 
 pub fn render_field(
     game_config: &ynwa_core::game::GameConfig,
@@ -12,6 +19,7 @@ pub fn render_field(
     screen_h: f32,
     show_ball_control_sector: bool,
     pings: &[ContestPing],
+    tint: &GoalNetTint,
 ) {
     let field = &game_config.field;
     let field_length = field.length().get::<meter>();
@@ -44,7 +52,14 @@ pub fn render_field(
     draw_grid_labels(&to_screen_x, &to_screen_y, field, field_length);
     draw_center_line(&to_screen_x, &to_screen_y, field_width, field_length, white);
     draw_zones(&to_screen_x, &to_screen_y, field, scale, white);
-    draw_goal_nets(&to_screen_x, &to_screen_y, field_width, field_length, scale);
+    draw_goal_nets(
+        &to_screen_x,
+        &to_screen_y,
+        field_width,
+        field_length,
+        scale,
+        tint,
+    );
     draw_corner_flags(
         &to_screen_x,
         &to_screen_y,
@@ -212,12 +227,25 @@ fn draw_center_line(
     );
 }
 
+const GOAL_NET_COLOR: Color = Color::new(1.0, 1.0, 1.0, 0.30);
+const GOAL_NET_FLASH_COLOR: Color = Color::new(1.0, 0.55, 0.55, 0.30);
+
+/// Color of a goal net: pale-red only while the drawn goal is the selected one and the blink is on.
+pub fn goal_net_color(selected: Option<Team>, goal_team: Team, flash_on: bool) -> Color {
+    if selected == Some(goal_team) && flash_on {
+        GOAL_NET_FLASH_COLOR
+    } else {
+        GOAL_NET_COLOR
+    }
+}
+
 fn draw_goal_nets(
     to_screen_x: &dyn Fn(f32) -> f32,
     to_screen_y: &dyn Fn(f32) -> f32,
     field_width: f32,
     field_length: f32,
     scale: f32,
+    tint: &GoalNetTint,
 ) {
     // GOAL_WIDTH = 7.32, GOAL_DEPTH = 2.5, centered on field width
     let goal_width = 7.32_f32;
@@ -225,14 +253,13 @@ fn draw_goal_nets(
     let x_min = (field_width - goal_width) / 2.0;
     let x_max = x_min + goal_width;
 
-    let net_color = Color::new(1.0, 1.0, 1.0, 0.30);
-
     // Number of net cells: ~0.5m spacing
     let cols = 14; // vertical lines inside goal width  (7.32 / 0.5 ≈ 14)
     let rows = 5; // horizontal lines across goal depth (2.5  / 0.5 =  5)
 
     // --- Team A goal: z from -goal_depth to 0 (above field on screen) ---
     {
+        let net_color = goal_net_color(tint.selected, Team::A, tint.flash_on);
         let z_near = 0.0_f32; // goal line (field boundary)
         let z_far = -goal_depth; // back of net
 
@@ -273,6 +300,7 @@ fn draw_goal_nets(
 
     // --- Team B goal: z from field_length to field_length + goal_depth (below field on screen) ---
     {
+        let net_color = goal_net_color(tint.selected, Team::B, tint.flash_on);
         let z_near = field_length;
         let z_far = field_length + goal_depth;
 

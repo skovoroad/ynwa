@@ -52,6 +52,29 @@ fn sector_outline_is_closed_and_follows_axis_aligned_direction() {
 }
 
 #[test]
+fn goal_net_color_is_pale_red_only_for_the_selected_net_while_blinking() {
+    assert_eq!(
+        goal_net_color(Some(Team::A), Team::A, true),
+        GOAL_NET_FLASH_COLOR
+    );
+    assert_eq!(
+        goal_net_color(Some(Team::B), Team::B, true),
+        GOAL_NET_FLASH_COLOR
+    );
+}
+
+#[test]
+fn goal_net_color_is_normal_otherwise() {
+    assert_eq!(
+        goal_net_color(Some(Team::A), Team::A, false),
+        GOAL_NET_COLOR
+    );
+    assert_eq!(goal_net_color(Some(Team::A), Team::B, true), GOAL_NET_COLOR);
+    assert_eq!(goal_net_color(None, Team::A, true), GOAL_NET_COLOR);
+    assert_eq!(goal_net_color(None, Team::B, true), GOAL_NET_COLOR);
+}
+
+#[test]
 fn sector_outline_respects_non_axis_direction_and_segment_count() {
     let half_angle = PI / 6.0;
     let radius = 10.0_f32;
