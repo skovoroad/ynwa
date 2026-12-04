@@ -72,6 +72,19 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `my_team_name()` | `"A"` or `"B"` |
 | `get_ball_owner_team()` | `"A"`, `"B"`, or `"None"` |
 
+`get_ball_owner_team()` reports **tactical** ball control, not the refereeing
+`last_possessing_team`:
+
+- while a player possesses the ball — that player's team;
+- while a free ball is stopped or nearly stopped (planar speed below 1 m/s) — `"None"`;
+- while a free ball rolls — the last possessing team only if at least one of its players is
+  strictly ahead of the ball inside the forward sector: half-angle `max_kick_deviation(50)`
+  (≈27.2°) around the ball's planar velocity and radius `v² / (2 · 3.5) + 5` m (the rolling
+  stopping distance plus 5 m); otherwise `"None"`.
+
+So a loose or underhit pass with nobody ahead in that sector dispatches `ball_is_free` for both
+teams even though the ball's refereeing `last_possessing_team` is unchanged.
+
 ### 3.2 Queries ([`stdlib.lua`](../../ynwa-scripts/preambles/stdlib.lua))
 
 | Function | Parameters | Returns |
@@ -81,7 +94,7 @@ Squad numbers identify players for now; a dedicated DSL "player" type will repla
 | `opponent_position(n)` | squad number | opponent position (opaque `{x, y, z}`) |
 | `teammate_numbers()` | — | squad numbers of teammates, excluding me |
 | `opponent_numbers()` | — | squad numbers of opponents |
-| `ball_owner_number()` | — | squad number of the ball owner, or `nil` when nobody possesses it (including during an in-flight pass, while `get_ball_owner_team()` still reports the passing team) |
+| `ball_owner_number()` | — | squad number of the ball owner, or `nil` when nobody possesses it (including during an in-flight pass; `get_ball_owner_team()` then reports the passing team only while a teammate is ahead in the forward sector) |
 | `count_teammates_around(pos, r)` | position, radius | number of teammates (including me) strictly closer than `r` |
 | `count_opponents_around(pos, r)` | position, radius | number of opponents strictly closer than `r` |
 | `position_ahead(pos, d)` | position, distance (m) | position shifted `d` meters toward the opponent goal line |

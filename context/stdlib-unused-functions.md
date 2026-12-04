@@ -16,7 +16,7 @@ Report of public `stdlib.lua` functions that are not referenced in any team in
 
 ## Unused functions
 
-23 public functions are not used by any team or the template. 22 of them were
+27 public functions are not used by any team or the template. 26 of them were
 added recently (2026-11-22 and later); 1 is older.
 
 ### 1. Corner-kick / set-piece helpers — 7 functions
@@ -62,7 +62,18 @@ Introduced in `e4c72ea` ("update-lua-stdlib", 2026-11-22) except where noted.
 | `is_opponent_right(n)` | opponent to the right along X |
 | `kick_to_position(pos, speed, reason?)` | kick to an opaque position |
 
-### 4. Older, also unused — 1 function
+### 4. Directional lead-pass helpers — 4 functions
+
+Introduced in `70356b3` ("directional-lead-pass applied", 2026-12-03).
+
+| Function | Purpose |
+|---|---|
+| `pass_ahead_to(number, reason?)` | pass one average player speed ahead of the teammate's position |
+| `pass_behind_to(number, reason?)` | pass one average player speed behind the teammate's position |
+| `pass_left_to(number, reason?)` | pass one average player speed to the teammate's left |
+| `pass_right_to(number, reason?)` | pass one average player speed to the teammate's right |
+
+### 5. Older, also unused — 1 function
 
 | Function | Purpose | Introduced |
 |---|---|---|
@@ -76,6 +87,10 @@ Introduced in `e4c72ea` ("update-lua-stdlib", 2026-11-22) except where noted.
 - `kick_to_position()` is not called directly by teams, but it is a building
   block used inside `stdlib.lua` itself by `kick_to_region`, `pass_to`, and
   `kick_to_opponent_goal`.
-- All 23 functions are covered by tests in
+- `pass_ahead_to()` is used inside `stdlib.lua` itself by
+  `default_goalkeeper_with_ball` and `default_set_piece_kick`;
+  `pass_behind_to`, `pass_left_to`, and `pass_right_to` are not called
+  anywhere, only defined.
+- All 27 functions are covered by tests in
   `ynwa-script-tests/tests/stdlib_functions.rs`. They are unused by teams and
   the template, not untested.
