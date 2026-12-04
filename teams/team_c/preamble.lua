@@ -5,6 +5,12 @@ local function am_i_top3_closest_to_ball()
     return count_teammates_around(ball, distance(my_position(), ball)) < 3
 end
 
+local function am_i_nearest_to_ball()
+    local ball = ball_position()
+    return count_teammates_around(ball, distance(my_position(), ball)) < 1
+end
+
+
 local function press_ball_or_defend()
     if am_i_top3_closest_to_ball() then
         return chase_ball()
@@ -20,6 +26,17 @@ local function take_or_hold_attack()
     end
     return run_to_attack_position("set-piece shape")
 end
+
+function defencer_while_team_has_ball()
+    if am_i_nearest_to_ball() then
+        return chase_ball()
+    end
+    if is_ball_behind() then
+        return run_to_defence_position()
+    end
+    return run_to_attack_position()
+end
+
 
 team_play = {
     i_have_set_piece   = default_set_piece_kick,
@@ -107,7 +124,7 @@ function central_midfielder_with_ball()
     if is_in_opponent_penalty_area() then
         return kick_to_opponent_goal()
     end
-    return run_to_opponent_penalty_area()
+    return run_to_attack_position("experimental")
 end
 
 function forward_with_ball()
