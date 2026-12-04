@@ -79,11 +79,16 @@ Key domain concepts:
 
 ### Requirement: Ball Possession Tackle Contest and Winner-Only Wake-Up
 
-A single candidate wins without RNG; multiple candidates are scored in ascending `player_index` order via `rng.randomize(tackle_rate as f32, 0.5)` (current owner wins ties; else lower index). Multi-candidate contests (`candidates.len() >= 2`) MUST emit `JournalEvent::PossessionContest` (before any `PossessionChange`); uncontested claims MUST NOT. Ownership changes MUST update `possessed_by`, `ball_state.velocity`, `last_possessing_team`, wake only the winner, and emit `PossessionChange`.
+A single candidate wins without RNG; multiple candidates are scored in ascending `player_index` order via `rng.randomize(tackle_rate as f32, 0.5)` (current owner wins ties; else lower index). Multi-candidate contests (`candidates.len() >= 2`) MUST emit `JournalEvent::PossessionContest` (before any `PossessionChange`); uncontested claims MUST NOT. Multi-candidate contests MUST set `possession_cooldown_until = timestamp + 1.0`; uncontested free-ball claims MUST leave it unchanged. Ownership changes MUST update `possessed_by`, `ball_state.velocity`, `last_possessing_team`, wake only the winner, and emit `PossessionChange`.
 
 #### Scenario: Uncontested free-ball pickup does not emit PossessionContest
 - **WHEN** a single player within `1.0` m claims a free ball with no other candidates in radius
 - **THEN** `JournalEvent::PossessionChange` is recorded and no `JournalEvent::PossessionContest` is emitted
+
+#### Scenario: Uncontested free-ball pickup does not activate tackle cooldown
+- **WHEN** a single player is within `1.0` m of a free ball at `timestamp >= ball_state.possession_cooldown_until` with no other players within `1.0` m
+- **THEN** that player wins possession (`possessed_by`, `ball_state.velocity`, `last_possessing_team`, winner `DecisionState::Requested`, and `PossessionChange` update as usual)
+- **AND** `ball_state.possession_cooldown_until` is not advanced, so an opponent entering `<= 1.0` m on any subsequent tick can immediately contest possession
 
 #### Scenario: Deterministic tie-breaking and winner-only wake-up on possession change
 - **WHEN** multiple candidates within `1.0` m contest a free ball after cooldown and tie on effective tackle score (such as equal `tackle_rate` at `temperature = 0.0`)

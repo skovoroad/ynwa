@@ -151,10 +151,11 @@ impl System for BallPossessionSystem {
         let current_owner = game.state.ball_state.possessed_by;
         let winner = self.select_winner(game, &candidates, current_owner);
 
-        // Any tackle contest, won or defended, starts the tackle cooldown.
-        game.state.ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN;
-
+        // Only a multi-candidate contest starts the tackle cooldown. An uncontested free-ball
+        // pickup must stay contestable on the next tick.
         if candidates.len() >= 2 {
+            game.state.ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN;
+
             let event = JournalEvent::PossessionContest {
                 previous_owner: current_owner.map(|index| journal_player_ref(game, index)),
                 candidates: candidates

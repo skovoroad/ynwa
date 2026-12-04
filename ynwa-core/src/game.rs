@@ -3,7 +3,6 @@ use crate::field::Field;
 use crate::journal::{JournalEvent, JournalSink, NullJournalSink};
 use crate::region::{GridCell, Region};
 use crate::state_spec::{PartialBallSpec, PartialStateSpec};
-use crate::systems::ball_possession::TACKLE_COOLDOWN;
 use crate::team::Team;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -415,14 +414,14 @@ impl Game {
         self.journal_sink.push(timestamp, event);
     }
 
-    /// Hands the ball to `owner`: updates `possessed_by`, `last_possessing_team`, and the
-    /// cooldown, and records the matching `PossessionChange` atomically.
+    /// Hands the ball to `owner`: updates `possessed_by`, `last_possessing_team`, and records the
+    /// matching `PossessionChange` atomically. Cooldown policy belongs to the systems that
+    /// contest or release the ball, not to this ownership assignment.
     pub fn assign_possession(&mut self, owner: usize, timestamp: f32) {
         let team = self.config.players[owner].team;
         let number = self.config.players[owner].number;
         self.state.ball_state.possessed_by = Some(owner);
         self.state.ball_state.last_possessing_team = Some(team);
-        self.state.ball_state.possession_cooldown_until = timestamp + TACKLE_COOLDOWN;
         self.record(
             timestamp,
             JournalEvent::PossessionChange {

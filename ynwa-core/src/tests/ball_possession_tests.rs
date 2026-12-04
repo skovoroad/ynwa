@@ -657,6 +657,45 @@ fn uncontested_free_ball_pickup_records_no_contest() {
 }
 
 #[test]
+fn uncontested_free_ball_pickup_leaves_cooldown_unchanged() {
+    for prior_cooldown in [0.0, 0.5] {
+        let mut game = possession_game(
+            Point3D::from_meters(50.0, 30.0, 0.0),
+            Point3D::from_meters(50.5, 30.0, 0.0),
+        );
+        game.state.ball_state.possession_cooldown_until = prior_cooldown;
+
+        BallPossessionSystem::new().update(&mut game, 1.0);
+
+        assert_eq!(game.state.ball_state.possessed_by, Some(0));
+        assert_eq!(
+            game.state.ball_state.possession_cooldown_until, prior_cooldown,
+            "an uncontested pickup must not start the tackle cooldown (prior {prior_cooldown})"
+        );
+    }
+}
+
+#[test]
+fn opponent_can_tackle_immediately_after_uncontested_pickup() {
+    let mut game = contest_game(vec![(Team::A, 1, 60), (Team::B, 2, 80)], None);
+    // The stronger opponent starts outside the contest radius.
+    game.state.player_states[1].position = Point3D::from_meters(60.0, 30.0, 0.0);
+    let mut system = BallPossessionSystem::new();
+
+    // The lone player claims the free ball without starting the cooldown.
+    system.update(&mut game, 1.0);
+    assert_eq!(game.state.ball_state.possessed_by, Some(0));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 0.0);
+
+    // The opponent closes in on the next tick and contests immediately.
+    game.state.player_states[1].position = Point3D::from_meters(49.5, 30.0, 0.5);
+    system.update(&mut game, 1.1);
+
+    assert_eq!(game.state.ball_state.possessed_by, Some(1));
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 2.1);
+}
+
+#[test]
 fn teammates_only_proximity_records_no_contest() {
     let mut game = contest_game(vec![(Team::A, 1, 70), (Team::A, 2, 70)], Some(0));
     let collection = attach_journal(&mut game);
@@ -1019,16 +1058,16 @@ fn test_no_possession_change_updates_timestamp() {
 
     let mut system = BallPossessionSystem::new();
 
-    // First update - gets possession
+    // First update - gets possession without starting the tackle cooldown
     system.update(&mut game, 0.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
-    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 0.0);
 
     // Second update - same player, no change
     system.update(&mut game, 2.0);
     assert_eq!(game.state.ball_state.possessed_by, Some(0));
     // Cooldown should NOT update because no opponent contested the ball
-    assert_eq!(game.state.ball_state.possession_cooldown_until, 1.0);
+    assert_eq!(game.state.ball_state.possession_cooldown_until, 0.0);
 }
 
 #[test]
