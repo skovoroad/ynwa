@@ -37,6 +37,13 @@ function defencer_while_team_has_ball()
     return run_to_attack_position()
 end
 
+function midfielder_while_opponent_has_ball()
+    if ball_is_in_region("E8", "V20") then
+        return chase_ball("6/8 logic")
+    end
+    return press_ball_or_defend()
+end
+
 
 team_play = {
     i_have_set_piece   = default_set_piece_kick,
