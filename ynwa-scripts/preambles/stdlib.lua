@@ -17,7 +17,7 @@ do
     local AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed
     local PASS_SPEED = 17.0 -- m/s; reference kick speed the kicker controls
     local BALL_FRICTION = GAME_DATA.physics.ball_friction
-    local MAX_LEAD_TIME = 1.5 -- seconds; caps linear extrapolation
+    local MAX_LEAD_TIME = 5 -- seconds; caps linear extrapolation
     local PASS_FIELD_MARGIN = 1.0 -- meters; keeps pass targets inside the touchline/goal line
 
     -- Rough average ball speed over a pass distance, accounting for the friction the kicker
