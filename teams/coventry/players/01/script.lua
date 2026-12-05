@@ -1,6 +1,6 @@
 function goalkeeper_cover_position()
     if distance(my_position(), ball_position()) < 10 then
-        chase_ball("goolkeeper's jump")
+        return chase_ball("goolkeeper's jump")
     end
     -- if is_in_region("L1", "O40") then
     --     return default_goalkeeper_cover_position()
