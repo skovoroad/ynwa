@@ -54,17 +54,7 @@ team_play = {
     opponent_has_set_piece = run_to_defence_position,
 }
 
-goalkeeper_play = {
-    i_have_set_piece   = default_goalkeeper_with_ball,
-    i_have_ball       = default_goalkeeper_with_ball,
-    team_has_ball     = default_goalkeeper_cover_position,
-    opponent_has_ball = default_goalkeeper_cover_position,
-    ball_is_free      = default_goalkeeper_cover_position,
-    team_has_set_piece = run_to_defence_position,
-    opponent_has_set_piece = default_goalkeeper_cover_position,
-}
-
-local function pass_to_free_or_nearest(numbers)
+function pass_to_free_or_nearest(numbers)
     -- Intentionally written as loops to match the future DSL design: the priority-ordered
     -- `for player in teammates <numbers> [ if player free [ decision: pass to player ] ]`,
     -- then the same loop ordered by distance to me ascending.
@@ -77,13 +67,6 @@ local function pass_to_free_or_nearest(numbers)
     for player in order_by_distance_asc(numbers) do
         return pass_to(player)
     end
-end
-
-function fullback_with_ball()
-    if is_in_opponent_penalty_area() then
-        return pass_to_free_or_nearest({9, 10, 7, 11})
-    end
-    return run_to_opponent_penalty_area()
 end
 
 function center_back_with_ball()
