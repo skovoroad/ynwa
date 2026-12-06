@@ -162,7 +162,7 @@ named_arg       = ident "=" expr ;
 - **Отсутствие `decision`:** компилятором **не** проверяется (обрабатывается рантаймом).
 - **Наличие всех 7 обработчиков реакции у 11 игроков:** проверяется на уровне сборки/валидации команды (вне единицы компиляции FootballScript).
 - **Предупреждения (warnings):** система предупреждений закладывается с первой версии (предупреждения не блокируют компиляцию):
-  - на уровне единицы компиляции FootballScript — недостижимый код сразу после `decision:` в той же ветке, неиспользуемая переменная `let`;
+  - на уровне единицы компиляции FootballScript — недостижимый код сразу после `decision:` в той же ветке, неиспользуемая переменная `let`, указание номера самого игрока в явном списке `teammates[...]` (если номер игрока известен на уровне сборки команды);
   - на уровне сборки команды — неиспользуемый `block` в преамбуле (проверяется по всем 77 обработчикам).
 
 ---
@@ -182,7 +182,7 @@ named_arg       = ident "=" expr ;
 - **Семантика списков игроков:**
   - `teammates[...]` содержит всех партнёров по команде **кроме текущего игрока** (в порядке возрастания тактических номеров).
   - `opponents[...]` содержит всех соперников (в порядке возрастания тактических номеров).
-  - В явном списке `teammates[n1, n2, ...]` текущий игрок **не** исключается автоматически: если пользователь явно указал свой номер, он участвует в итерации.
+  - В явном списке `teammates[n1, n2, ...]` текущий игрок также **исключается автоматически** (если пользователь явно указал номер текущего игрока, компилятор/сборщик выдаёт предупреждение `warning`).
 - **Сравнение на равенство (`==`, `!=`):**
   - для всех типов требуется точное совпадение статического типа операндов;
   - `boolean`, `string` — точное сравнение значений;
@@ -190,7 +190,7 @@ named_arg       = ident "=" expr ;
   - `position` — покоординатное сравнение с допуском (epsilon);
   - `player` — точное сравнение стороны (`teammate`/`opponent`) и тактического номера;
   - `player_list` — точное поэлементное сравнение с учётом порядка и дубликатов;
-  - `area` — сравнение по геометрии (с учётом допуска для вещественных координат; на практике такое сравнение имеет смысл прежде всего для штрафных зон).
+  - `area` — регион с регионом сравнивается точно по нормализованным границам `from`/`to`, именованная зона с зоной — покоординатно с допуском (epsilon); регион и именованная зона всегда считаются неравными (`false`), даже если геометрически совпадают.
 - **Сквозной выход `decision:`:** выполнение инструкции `decision:` немедленно возвращает решение из текущего обработчика, прерывая все окружающие `if`, `for` и стек вызовов `use`. Код после `decision:` не выполняется.
 
 ### 3.2. Контракт рантайма и стандартной библиотеки (вне ответственности компилятора)
@@ -223,8 +223,8 @@ named_arg       = ident "=" expr ;
   - `teammates[9, 10, 11]` / `teammates[]` / `teammates[...]` / `opponents[...]` → значение доменного типа `player_list`.
 - **Операторы:**
   - `a + b` для строк → `a .. b`;
-  - `a == b` / `a != b`: для `boolean` и `string` → `a == b` / `a ~= b`; для `number` и составных доменных типов (`player`, `player_list`, `position`, `area`) → вызов хелпера равенства (`_dsl_eq(a, b)` / `not _dsl_eq(a, b)` с допуском для вещественных чисел и геометрическим сравнением для `area`);
-  - `x in area` → вызов хелпера `stdlib` (`_dsl_in(x, area)`).
+  - `a == b` / `a != b`: для `boolean` и `string` → `a == b` / `a ~= b`; для `number`, `position`, `player`, `player_list`, `area` → вызов типизированного хелпера равенства (`eq_number`, `eq_position`, `eq_player`, `eq_player_list`, `eq_area` с допуском `epsilon` для вещественных чисел и координат);
+  - `x in area` → вызов `is_in_area(x, area)`.
 - **Цикл `for`:** если указаны и `where`, и `order by`, сначала выполняется фильтрация по `where` во временный список, затем сортировка итератором `order_by_<key>_<dir>`; если `order by` нет — прямой обход через `each` с `if <where> then ... end`.
 - **Изоляция имён (name mangling):** пользовательские переменные (`let`), имена блоков (`block`) и служебные временные переменные кодогенератора получают зарезервированные префиксы, чтобы не пересекаться с глобальными именами `core.lua`/`stdlib.lua` и ключевыми словами Lua.
 
@@ -267,24 +267,23 @@ named_arg       = ident "=" expr ;
 
 **Модель перегрузки в реестре:** реестр поддерживает перегрузку встроенных функций и действий `decision:` по типам параметров (например, `player | position` для `distance` или `position | area` для `run_to`). Конкретный формат описания перегрузок в реестре и способ диспетчеризации в Lua (единая Lua-функция с runtime-диспетчеризацией по тегу типа или отдельные Lua-функции/шаблоны под разные типы аргументов) будут определены на этапе реализации.
 
-### Предварительный состав реестра (по `examples/*.dsl`)
-
-*Конкретный состав `stdlib` (включая выбор между `my_number`/`number_of`/`to_string` и `me: player`) прорабатывается отдельно от спецификации ядра. Ниже зафиксировано то, что уже потребовалось при переписывании `arsenal`, `bournemouth`, `coventry`, `derby`:*
+### Согласованный состав реестра (`stdlib`)
 
 - **Глобальные переменные:**
-  `my_position: position`, `ball_position: position`, `is_ball_behind: boolean`, `opponent_penalty_area: area`, `left_half: area`, `right_half: area`, `my_number: number` *(требует доработки)*
+  - позиции: `my_position: position`, `ball_position: position`
+  - зоны (`area`): `opponent_penalty_area`, `own_penalty_area`, `left_half`, `right_half`, `own_half`, `opponent_half`
+  - булевы предикаты: `is_ball_ahead`, `is_ball_behind`, `is_corner`, `is_throw_in`, `is_goal_kick`, `is_kick_off`
 - **Функции:**
   - `distance(from: player | position, to: player | position) -> number`
   - `is_free(player: player) -> boolean`
-  - `is_ahead(player: player) -> boolean`
-  - `count_opponents_around(pos: position, radius: number) -> number`
-  - `count_teammates_around(pos: position, radius: number) -> number`
-  - `is_among_closest_to_ball(count: number) -> boolean` *(требует доработки)*
-  - `number_of(player: player) -> number` *(требует доработки)*
-  - `to_string(value: number) -> string` *(требует доработки)*
+  - `is_ahead(player: player) -> boolean`, `is_behind(player: player) -> boolean`, `is_left(player: player) -> boolean`, `is_right(player: player) -> boolean`
+  - `count_opponents_around(pos: player | position, radius: number) -> number`
+  - `count_teammates_around(pos: player | position, radius: number) -> number`
+  - `position_ahead(pos: player | position, dist: number) -> position`, `position_behind(...)`, `position_left(...)`, `position_right(...)`
+  - `is_among_closest_to_ball(count: number) -> boolean`
 - **Действия `decision:`:**
-  - 0 аргументов: `chase_ball`, `kick_to_opponent_goal`, `run_to_attack_position`, `run_to_defence_position`, `stop`, `default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `default_set_piece_kick`
-  - 1 аргумент: `pass_to (player)`, `run_to (position | area)` *(требует доработки)*
+  - 0 аргументов: `chase_ball`, `kick_to_opponent_goal`, `run_to_start_position`, `run_to_attack_position`, `run_to_defence_position`, `stop`, `default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `default_set_piece_kick`
+  - 1 аргумент: `pass_to (player)`, `pass_ahead_to (player)`, `pass_behind_to (player)`, `pass_left_to (player)`, `pass_right_to (player)`, `run_to (position | area)`, `kick_to (position | area)`
 - **Ключи `order by`:**
   - `distance_to_me`, `distance_to_ball`, `distance_to_opponent_goal`, `distance_to_own_goal`
 

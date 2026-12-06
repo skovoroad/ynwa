@@ -68,8 +68,6 @@ block midfielder_without_ball
     end if
 end block
 
-# требует доработки stdlib: глобальная переменная my_number и функция number_of(player = p)
-# требует доработки stdlib: преобразование числа/игрока в строку (to_string) для причины
 # требует доработки stdlib: единое действие run_to для позиции и area
 block forward_with_ball
     let shooting_zone = region I32:R40
@@ -81,9 +79,9 @@ block forward_with_ball
         let forwards = teammates[9, 10, 11]
         for p in forwards
         where
-            number_of(player = p) != my_number and is_free(player = p)
+            is_free(player = p)
         do
-            decision: pass_to p because "pass to " + to_string(value = number_of(player = p))
+            decision: pass_to p
         end for
     end if
 
