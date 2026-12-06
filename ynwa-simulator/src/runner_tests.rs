@@ -7,6 +7,17 @@ use ynwa_core::{json_journal_file_reader, GameStage, Record, RecordReader};
 use super::run;
 use crate::cli::Cli;
 
+const STATISTIC_KEYS: [&str; 8] = [
+    "possession_time",
+    "shots",
+    "passes",
+    "accurate_passes",
+    "tackles",
+    "successful_tackles",
+    "dribbles",
+    "successful_dribbles",
+];
+
 fn workspace_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
 }
@@ -28,6 +39,20 @@ fn cli_with(out: PathBuf, timestep: f32, duration: f32) -> Cli {
 fn read_record(path: &Path) -> Record {
     let mut reader = json_journal_file_reader(path).unwrap();
     reader.read().unwrap()
+}
+
+/// Keys present in the persisted footer statistics of `team`, read from the raw JSON Lines.
+fn footer_stat_keys(path: &Path, team: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(path).unwrap();
+    let footer: serde_json::Value =
+        serde_json::from_str(text.lines().last().expect("footer line")).unwrap();
+
+    footer["team_stats"][team]["values"]
+        .as_object()
+        .expect("team statistics values")
+        .keys()
+        .cloned()
+        .collect()
 }
 
 #[test]
@@ -53,6 +78,16 @@ fn run_steps_until_the_duration_elapses_and_finalizes_the_recording() {
     );
     assert!(record.footer.team_stats.contains_key(&Team::A));
     assert!(record.footer.team_stats.contains_key(&Team::B));
+
+    for team in ["A", "B"] {
+        let keys = footer_stat_keys(&path, team);
+        for key in STATISTIC_KEYS {
+            assert!(
+                keys.iter().any(|present| present == key),
+                "team {team} footer statistics are missing {key}: {keys:?}"
+            );
+        }
+    }
 }
 
 #[test]

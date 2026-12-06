@@ -19,10 +19,11 @@ use ynwa_core::team::Team;
 use ynwa_core::{Point3D, Velocity3D};
 use ynwa_football::decode_football_events;
 use ynwa_football::events::FootballEvent;
+use ynwa_football::statistics::{BallControlEvent, FOOTBALL_STAT_EVENT_KIND};
 
 use crate::criterion::{EventMatcher, StageMatcher, StopReason};
 use crate::dto::{
-    BallOwnerDto, BallStateDto, DecisionTargetDto, ExpectDto, ExpectedEventDto,
+    BallControlKindDto, BallOwnerDto, BallStateDto, DecisionTargetDto, ExpectDto, ExpectedEventDto,
     ExpectedFinalStateDto, JournalEntryPatternDto, JournalMatchDto, PlayerPlacementDto,
     PlayerRefDto, PointOrNoneDto, ReasonOrNoneDto, SetupDto, StageNameDto, StopExpectationDto,
     TeamOrNoneDto,
@@ -218,6 +219,19 @@ fn entry_matches(
             let matcher = EventMatcher::from_def(*event, *team);
             decode_single(actual)
                 .is_some_and(|football_event| matcher.matches_football(&football_event))
+        }
+        (
+            ExpectedEventDto::BallControlEvent { control, team, .. },
+            JournalEvent::External { kind, data },
+        ) if kind.as_str() == FOOTBALL_STAT_EVENT_KIND => {
+            let Ok(event) = serde_json::from_value::<BallControlEvent>(data.clone()) else {
+                return Ok(false);
+            };
+            let (actual_control, actual_team) = match event {
+                BallControlEvent::Achieved(team) => (BallControlKindDto::Achieved, team),
+                BallControlEvent::Lost(team) => (BallControlKindDto::Lost, team),
+            };
+            field_eq(control, &actual_control) && field_eq(team, &actual_team)
         }
         // Possession contests are diagnostic and have no scenario expectation form yet.
         (_, JournalEvent::PossessionContest { .. }) => false,
@@ -695,7 +709,8 @@ fn expected_at(expected: &JournalEntryPatternDto) -> Option<f32> {
         | JournalEntryPatternDto::RestartSet { at, .. }
         | JournalEntryPatternDto::DecisionsReset { at }
         | JournalEntryPatternDto::StatUpdate { at, .. }
-        | JournalEntryPatternDto::FootballEvent { at, .. } => *at,
+        | JournalEntryPatternDto::FootballEvent { at, .. }
+        | JournalEntryPatternDto::BallControlEvent { at, .. } => *at,
     }
 }
 

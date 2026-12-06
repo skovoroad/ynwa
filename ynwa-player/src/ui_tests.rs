@@ -1,10 +1,11 @@
-use super::{event_text, score_text};
+use super::{event_text, score_text, stats_block};
 use serde_json::json;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::{Decision, GameStage};
 use ynwa_core::journal::{JournalEvent, JournalPlayerRef};
 use ynwa_core::team::Team;
 use ynwa_football::events::FootballEvent;
+use ynwa_football::statistics::{MatchStats, TeamStats};
 
 fn external(kind: &str, data: serde_json::Value) -> JournalEvent {
     JournalEvent::External {
@@ -251,5 +252,104 @@ fn undecodable_football_external_falls_back_to_generic() {
     assert_eq!(
         event_text(&event),
         "External(football_event): \"not an event\""
+    );
+}
+
+fn match_stats(team_a: TeamStats, team_b: TeamStats) -> MatchStats {
+    MatchStats { team_a, team_b }
+}
+
+#[test]
+fn stats_block_renders_every_metric() {
+    let stats = match_stats(
+        TeamStats {
+            possession_time: 30.0,
+            shots: 3,
+            passes: 10,
+            accurate_passes: 5,
+            tackles: 4,
+            successful_tackles: 1,
+            dribbles: 8,
+            successful_dribbles: 2,
+        },
+        TeamStats {
+            possession_time: 10.0,
+            shots: 1,
+            passes: 8,
+            accurate_passes: 2,
+            tackles: 5,
+            successful_tackles: 5,
+            dribbles: 5,
+            successful_dribbles: 3,
+        },
+    );
+
+    assert_eq!(
+        stats_block(&stats),
+        vec![
+            "Possession: 75% : 25%",
+            "Shots: 3 : 1",
+            "Passes: 10 : 8",
+            "Pass accuracy: 50% : 25%",
+            "Tackles: 4 : 5",
+            "Tackle success: 25% : 100%",
+            "Dribbles: 8 : 5",
+            "Dribble success: 25% : 60%",
+        ]
+    );
+}
+
+#[test]
+fn stats_block_handles_zero_denominators() {
+    let stats = match_stats(TeamStats::default(), TeamStats::default());
+
+    assert_eq!(
+        stats_block(&stats),
+        vec![
+            "Possession: 0% : 0%",
+            "Shots: 0 : 0",
+            "Passes: 0 : 0",
+            "Pass accuracy: 0% : 0%",
+            "Tackles: 0 : 0",
+            "Tackle success: 0% : 0%",
+            "Dribbles: 0 : 0",
+            "Dribble success: 0% : 0%",
+        ]
+    );
+}
+
+#[test]
+fn stats_block_rounds_percentages_to_the_nearest_whole() {
+    let stats = match_stats(
+        TeamStats {
+            possession_time: 1.0,
+            passes: 3,
+            accurate_passes: 2,
+            tackles: 3,
+            successful_tackles: 1,
+            dribbles: 3,
+            successful_dribbles: 1,
+            ..Default::default()
+        },
+        TeamStats {
+            possession_time: 2.0,
+            dribbles: 2,
+            successful_dribbles: 1,
+            ..Default::default()
+        },
+    );
+
+    assert_eq!(
+        stats_block(&stats),
+        vec![
+            "Possession: 33% : 67%",
+            "Shots: 0 : 0",
+            "Passes: 3 : 0",
+            "Pass accuracy: 67% : 0%",
+            "Tackles: 3 : 0",
+            "Tackle success: 33% : 0%",
+            "Dribbles: 3 : 2",
+            "Dribble success: 33% : 50%",
+        ]
     );
 }

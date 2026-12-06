@@ -20,6 +20,14 @@ pub enum StageNameDto {
     Restart,
 }
 
+/// Ball control interval kind used by journal expectations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BallControlKindDto {
+    Achieved,
+    Lost,
+}
+
 /// Football event kind used by stop criteria and journal expectations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum EventKindDto {
@@ -372,6 +380,14 @@ pub enum JournalEntryPatternDto {
         #[serde(default)]
         at: Option<f32>,
     },
+    BallControlEvent {
+        #[serde(default)]
+        control: Option<BallControlKindDto>,
+        #[serde(default)]
+        team: Option<Team>,
+        #[serde(default)]
+        at: Option<f32>,
+    },
 }
 
 impl JournalEntryPatternDto {
@@ -384,7 +400,8 @@ impl JournalEntryPatternDto {
             | JournalEntryPatternDto::RestartSet { at, .. }
             | JournalEntryPatternDto::DecisionsReset { at }
             | JournalEntryPatternDto::StatUpdate { at, .. }
-            | JournalEntryPatternDto::FootballEvent { at, .. } => *at,
+            | JournalEntryPatternDto::FootballEvent { at, .. }
+            | JournalEntryPatternDto::BallControlEvent { at, .. } => *at,
         }
     }
 }

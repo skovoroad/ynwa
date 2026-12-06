@@ -588,12 +588,17 @@ delta = 1.0
 type = "football_event"
 event = "Touchline"
 team = "A"
+
+[[expect.journal]]
+type = "ball_control_event"
+control = "achieved"
+team = "A"
 "#,
     );
 
     use JournalEntryPatternDto::*;
     let journal = &scenario.expect.journal;
-    assert_eq!(journal.len(), 8);
+    assert_eq!(journal.len(), 9);
     assert_eq!(
         journal[0],
         DecisionAssigned {
@@ -659,6 +664,14 @@ team = "A"
         journal[7],
         FootballEvent {
             event: EventKindDto::Touchline,
+            team: Some(Team::A),
+            at: None,
+        }
+    );
+    assert_eq!(
+        journal[8],
+        BallControlEvent {
+            control: Some(BallControlKindDto::Achieved),
             team: Some(Team::A),
             at: None,
         }

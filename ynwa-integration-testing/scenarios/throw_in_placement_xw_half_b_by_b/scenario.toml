@@ -85,6 +85,11 @@ type = "kick_outcome"
 player = { team = "A", number = 1 }
 
 [[expect.journal]]
+type = "ball_control_event"
+control = "achieved"
+team = "A"
+
+[[expect.journal]]
 type = "stage_change"
 stage = "Play"
 

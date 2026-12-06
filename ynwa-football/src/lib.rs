@@ -11,6 +11,7 @@ pub mod events;
 pub mod field_builder;
 pub mod game_manager;
 pub mod replay;
+pub mod statistics;
 
 #[cfg(test)]
 mod test_utils;

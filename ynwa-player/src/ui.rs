@@ -3,6 +3,7 @@ use ynwa_core::game::{Decision, DecisionTarget, GameConfig, GameStage, GameState
 use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::team::Team;
 use ynwa_football::events::FootballEvent;
+use ynwa_football::statistics::MatchStats;
 
 /// `JournalEvent::External::kind` used by football semantic events.
 const FOOTBALL_EVENT_KIND: &str = "football_event";
@@ -11,8 +12,12 @@ const FOOTBALL_EVENT_KIND: &str = "football_event";
 const PANEL_TOP: f32 = 40.0;
 /// Line step of the telemetry block.
 const LINE_HEIGHT: f32 = 30.0;
-/// Vertical offset of the `Events:` title, below the time, status, and score lines.
-const EVENT_PANEL_TOP: f32 = PANEL_TOP + LINE_HEIGHT * 4.5;
+/// Vertical offset of the first statistics line, below the score line.
+const STATS_TOP: f32 = PANEL_TOP + LINE_HEIGHT * 3.5;
+/// Line step of the statistics block.
+const STATS_LINE_HEIGHT: f32 = 24.0;
+/// Vertical offset of the `Events:` title, below the statistics block.
+const EVENT_PANEL_TOP: f32 = STATS_TOP + STATS_LINE_HEIGHT * 8.0 + 10.0;
 /// Height of the `Events:` title row.
 const EVENT_TITLE_HEIGHT: f32 = 24.0;
 /// Height of one journal row.
@@ -35,6 +40,7 @@ pub fn draw_control_panel(
     game_config: &GameConfig,
     game_state: &GameState,
     is_paused: bool,
+    stats: &MatchStats,
     events: &[JournalEntry],
     event_scroll: usize,
 ) {
@@ -64,6 +70,8 @@ pub fn draw_control_panel(
         game_config,
         game_state,
     );
+
+    draw_stats(panel_x, STATS_TOP, stats);
 
     let visible_rows = event_panel_visible_rows();
     draw_event_panel(panel_x, EVENT_PANEL_TOP, events, event_scroll, visible_rows);
@@ -119,6 +127,56 @@ fn draw_score(x: f32, y: f32, game_config: &GameConfig, game_state: &GameState) 
         24.0,
         WHITE,
     );
+}
+
+/// Whole percentage of `part` in `whole`, `0` when `whole` is zero.
+fn percentage(part: f32, whole: f32) -> u32 {
+    if whole <= 0.0 {
+        return 0;
+    }
+    (100.0 * part / whole).round() as u32
+}
+
+/// Renders the match statistics block shown below the score.
+fn stats_block(stats: &MatchStats) -> Vec<String> {
+    let team_a = stats.team(Team::A);
+    let team_b = stats.team(Team::B);
+    let possession_total = team_a.possession_time + team_b.possession_time;
+
+    vec![
+        format!(
+            "Possession: {}% : {}%",
+            percentage(team_a.possession_time, possession_total),
+            percentage(team_b.possession_time, possession_total)
+        ),
+        format!("Shots: {} : {}", team_a.shots, team_b.shots),
+        format!("Passes: {} : {}", team_a.passes, team_b.passes),
+        format!(
+            "Pass accuracy: {}% : {}%",
+            percentage(team_a.accurate_passes as f32, team_a.passes as f32),
+            percentage(team_b.accurate_passes as f32, team_b.passes as f32)
+        ),
+        format!("Tackles: {} : {}", team_a.tackles, team_b.tackles),
+        format!(
+            "Tackle success: {}% : {}%",
+            percentage(team_a.successful_tackles as f32, team_a.tackles as f32),
+            percentage(team_b.successful_tackles as f32, team_b.tackles as f32)
+        ),
+        format!("Dribbles: {} : {}", team_a.dribbles, team_b.dribbles),
+        format!(
+            "Dribble success: {}% : {}%",
+            percentage(team_a.successful_dribbles as f32, team_a.dribbles as f32),
+            percentage(team_b.successful_dribbles as f32, team_b.dribbles as f32)
+        ),
+    ]
+}
+
+fn draw_stats(x: f32, y: f32, stats: &MatchStats) {
+    let mut cursor = y;
+    for line in stats_block(stats) {
+        draw_text(&line, x, cursor, 20.0, WHITE);
+        cursor += STATS_LINE_HEIGHT;
+    }
 }
 
 fn team_label(team: Team) -> &'static str {

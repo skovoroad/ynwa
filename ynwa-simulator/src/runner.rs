@@ -1,8 +1,14 @@
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_core::world::World;
-use ynwa_core::{json_journal_file_writer, FileJournalRecorder, RecordHeader};
+use ynwa_core::{
+    json_journal_file_writer, CollectJournalRecorder, FileJournalRecorder, JournalEntry,
+    RecordHeader, TeeJournalSink,
+};
+use ynwa_football::statistics::{apply_match_stats_to_state, compute_match_stats};
 use ynwa_football::FootballWorldBuilder;
 use ynwa_repository::FsTeamRepository;
 
@@ -16,24 +22,32 @@ pub fn run(cli: &Cli) -> Result<PathBuf, String> {
 
     let writer = json_journal_file_writer(&path)?;
     let header = RecordHeader::from_game(world.game(), cli.timestep);
+    let events = Rc::new(RefCell::new(Vec::new()));
     world
         .game_mut()
-        .set_journal_sink(Box::new(FileJournalRecorder::new(
-            Box::new(writer),
-            &header,
+        .set_journal_sink(Box::new(TeeJournalSink::new(
+            Box::new(FileJournalRecorder::new(Box::new(writer), &header)),
+            Box::new(CollectJournalRecorder::new(Rc::clone(&events))),
         )));
 
-    advance_to(&mut world, cli.timestep, cli.duration)?;
+    advance_to(&mut world, cli.timestep, cli.duration);
     report_script_errors(&world);
+    finalize_recording(&mut world, &events.borrow())?;
     println!("Recording saved to {}", path.display());
     Ok(path)
 }
 
-/// Steps until at least `duration` seconds of model time have elapsed, then finalizes the journal.
-fn advance_to(world: &mut World, timestep: f32, duration: f32) -> Result<(), String> {
+/// Steps until at least `duration` seconds of model time have elapsed.
+fn advance_to(world: &mut World, timestep: f32, duration: f32) {
     while world.game().state().elapsed_time < duration {
         world.step(timestep);
     }
+}
+
+/// Materializes the journal-derived statistics into the final state, then finalizes the journal.
+fn finalize_recording(world: &mut World, events: &[JournalEntry]) -> Result<(), String> {
+    let stats = compute_match_stats(events, world.game().state().elapsed_time);
+    apply_match_stats_to_state(&mut world.game_mut().state, &stats);
     world.game_mut().finish_journal()
 }
 

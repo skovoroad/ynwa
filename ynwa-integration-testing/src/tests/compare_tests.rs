@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::dto::{
-    BallStateDto, DecisionTargetDto, EventKindDto, JournalEntryPatternDto, NoneToken,
-    PlayerPlacementDto, PlayerPositionDto, PlayerRefDto, PlayerRegionDto, PointOrNoneDto,
-    ReasonOrNoneDto, SetupDto,
+    BallControlKindDto, BallStateDto, DecisionTargetDto, EventKindDto, JournalEntryPatternDto,
+    NoneToken, PlayerPlacementDto, PlayerPositionDto, PlayerRefDto, PlayerRegionDto,
+    PointOrNoneDto, ReasonOrNoneDto, SetupDto,
 };
 use ynwa_core::field::Field;
 use ynwa_core::game::{
@@ -15,6 +15,7 @@ use ynwa_core::journal::JournalPlayerRef;
 use ynwa_core::record::{Record, RecordFooter, RecordHeader};
 use ynwa_core::region::GridCell;
 use ynwa_core::{DefaultRngManager, RngConfig, Score};
+use ynwa_football::statistics::{BallControlEvent, FOOTBALL_STAT_EVENT_KIND};
 
 fn test_config(players: &[(Team, u32)]) -> GameConfig {
     let field = Field::from_meters(68.0, 104.615_38, 26, 40);
@@ -1264,4 +1265,85 @@ fn final_state_restart_none_requires_center() {
 
     assert_eq!(diffs.len(), 1, "{diffs:?}");
     assert!(diffs[0].contains("restart_position"), "{diffs:?}");
+}
+
+fn ball_control_entry(timestamp: f32, control: BallControlEvent) -> JournalEntry {
+    entry(
+        timestamp,
+        JournalEvent::External {
+            kind: FOOTBALL_STAT_EVENT_KIND.to_string(),
+            data: serde_json::to_value(control).unwrap(),
+        },
+    )
+}
+
+#[test]
+fn ball_control_event_matches_decoded_control_and_team() {
+    let config = test_config(&[(Team::A, 9)]);
+    let cases = [
+        (
+            BallControlKindDto::Achieved,
+            Team::A,
+            BallControlEvent::Achieved(Team::A),
+        ),
+        (
+            BallControlKindDto::Lost,
+            Team::B,
+            BallControlEvent::Lost(Team::B),
+        ),
+    ];
+
+    for (control, team, actual) in cases {
+        let expected = vec![ExpectedEventDto::BallControlEvent {
+            control: Some(control),
+            team: Some(team),
+            at: Some(0.1),
+        }];
+        let actual = vec![ball_control_entry(0.1, actual)];
+
+        let diffs = journal_diffs(&expected, &actual, JournalMatchDto::Exact, &config);
+
+        assert!(diffs.is_empty(), "{diffs:?}");
+    }
+}
+
+#[test]
+fn ball_control_event_rejects_mismatched_kind_team_and_undecodable_payloads() {
+    let config = test_config(&[(Team::A, 9)]);
+    let expected = ExpectedEventDto::BallControlEvent {
+        control: Some(BallControlKindDto::Achieved),
+        team: Some(Team::A),
+        at: None,
+    };
+    let undecodable = entry(
+        0.1,
+        JournalEvent::External {
+            kind: FOOTBALL_STAT_EVENT_KIND.to_string(),
+            data: serde_json::json!("not an event"),
+        },
+    );
+    let other_kind = entry(
+        0.1,
+        JournalEvent::External {
+            kind: "football_event".to_string(),
+            data: serde_json::to_value(BallControlEvent::Achieved(Team::A)).unwrap(),
+        },
+    );
+    let cases = [
+        ball_control_entry(0.1, BallControlEvent::Lost(Team::A)),
+        ball_control_entry(0.1, BallControlEvent::Achieved(Team::B)),
+        undecodable,
+        other_kind,
+    ];
+
+    for actual in cases {
+        let diffs = journal_diffs(
+            std::slice::from_ref(&expected),
+            std::slice::from_ref(&actual),
+            JournalMatchDto::Exact,
+            &config,
+        );
+
+        assert_eq!(diffs.len(), 1, "{actual:?}");
+    }
 }

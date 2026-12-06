@@ -17,6 +17,9 @@ use ynwa_core::{
     TeeJournalSink, World,
 };
 use ynwa_football::events::FootballEvent;
+use ynwa_football::statistics::{
+    apply_match_stats_to_state, compute_match_stats, MatchStats, StatsAccumulator,
+};
 use ynwa_football::{
     create_football_replay_world_from_state, decode_football_events, FootballWorldBuilder,
 };
@@ -97,6 +100,7 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
     let mut simulation = SimulationControl::new(PLAYBACK_RATE);
     let mut event_scroll = EventPanelScroll::default();
     let mut celebration: Option<GoalCelebration> = None;
+    let mut stats = StatsFeed::new();
 
     loop {
         if handle_input(
@@ -127,15 +131,23 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
             }
         }
 
-        render_scene(
-            &world,
-            &simulation,
-            field_ratio,
-            cli.show_ball_control_sector,
-            &events.borrow(),
-            event_scroll.offset(),
-            celebration.as_ref(),
-        );
+        {
+            let entries = events.borrow();
+            stats.observe_new(&entries);
+            let match_stats = stats.snapshot(world.game().state().elapsed_time);
+            render_scene(
+                &world,
+                &simulation,
+                field_ratio,
+                cli.show_ball_control_sector,
+                PanelView {
+                    events: &entries,
+                    stats: &match_stats,
+                    event_scroll: event_scroll.offset(),
+                },
+                celebration.as_ref(),
+            );
+        }
 
         next_frame().await
     }
@@ -169,6 +181,7 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
     let mut event_scroll = EventPanelScroll::default();
     let mut finalized = false;
     let mut celebration: Option<GoalCelebration> = None;
+    let mut stats = StatsFeed::new();
     loop {
         if handle_input(
             &mut simulation,
@@ -181,7 +194,7 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
         ) {
             if !finalized {
                 // Closed early: leave the file a valid JSON Lines prefix.
-                let _ = world.game_mut().finish_journal();
+                let _ = finalize_recording(&mut world, &events.borrow());
             }
             break;
         }
@@ -202,21 +215,32 @@ async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
             }
 
             if world.game().state().elapsed_time >= cli.duration {
-                load_or_exit(world.game_mut().finish_journal(), "finalize recording");
+                load_or_exit(
+                    finalize_recording(&mut world, &events.borrow()),
+                    "finalize recording",
+                );
                 println!("Recording saved to {}", path.display());
                 finalized = true;
             }
         }
 
-        render_scene(
-            &world,
-            &simulation,
-            field_ratio,
-            cli.show_ball_control_sector,
-            &events.borrow(),
-            event_scroll.offset(),
-            celebration.as_ref(),
-        );
+        {
+            let entries = events.borrow();
+            stats.observe_new(&entries);
+            let match_stats = stats.snapshot(world.game().state().elapsed_time);
+            render_scene(
+                &world,
+                &simulation,
+                field_ratio,
+                cli.show_ball_control_sector,
+                PanelView {
+                    events: &entries,
+                    stats: &match_stats,
+                    event_scroll: event_scroll.offset(),
+                },
+                celebration.as_ref(),
+            );
+        }
 
         next_frame().await
     }
@@ -260,6 +284,7 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
     let mut event_cursor = 0usize;
     let mut event_scroll = EventPanelScroll::default();
     let mut celebration: Option<GoalCelebration> = None;
+    let mut stats = StatsFeed::new();
 
     let goals: Vec<(f32, Team)> = decode_football_events(&record.journal)
         .into_iter()
@@ -315,6 +340,7 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
                 .journal
                 .partition_point(|entry| entry.timestamp <= world.game().state().elapsed_time);
             event_scroll = EventPanelScroll::default();
+            stats = StatsFeed::new();
         } else {
             let crossed = advance_replay(
                 &mut world,
@@ -337,13 +363,19 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
             }
         }
 
+        let visible = &record.journal[..event_cursor];
+        stats.observe_new(visible);
+        let match_stats = stats.snapshot(world.game().state().elapsed_time);
         render_scene(
             &world,
             &simulation,
             field_ratio,
             cli.show_ball_control_sector,
-            &record.journal[..event_cursor],
-            event_scroll.offset(),
+            PanelView {
+                events: visible,
+                stats: &match_stats,
+                event_scroll: event_scroll.offset(),
+            },
             celebration.as_ref(),
         );
 
@@ -356,6 +388,13 @@ fn load_world(cli: &Cli, repo: &FsTeamRepository) -> Result<World, String> {
         .with_teams(&cli.team_a_id, &cli.team_b_id)
         .with_placeholder_fallback()
         .build()
+}
+
+/// Materializes the journal-derived statistics into the final state, then finalizes the journal.
+fn finalize_recording(world: &mut World, events: &[JournalEntry]) -> Result<(), String> {
+    let stats = compute_match_stats(events, world.game().state().elapsed_time);
+    apply_match_stats_to_state(&mut world.game_mut().state, &stats);
+    world.game_mut().finish_journal()
 }
 
 /// Number of steps to replay.
@@ -522,6 +561,39 @@ fn seek_replay(
     }
 }
 
+/// Journal and statistics rendered by the right-hand panel.
+struct PanelView<'a> {
+    events: &'a [JournalEntry],
+    stats: &'a MatchStats,
+    event_scroll: usize,
+}
+
+/// Folds newly journaled events into match statistics once per frame.
+struct StatsFeed {
+    accumulator: StatsAccumulator,
+    cursor: usize,
+}
+
+impl StatsFeed {
+    fn new() -> Self {
+        Self {
+            accumulator: StatsAccumulator::new(),
+            cursor: 0,
+        }
+    }
+
+    fn observe_new(&mut self, events: &[JournalEntry]) {
+        for entry in &events[self.cursor..] {
+            self.accumulator.observe(entry.timestamp, &entry.event);
+        }
+        self.cursor = events.len();
+    }
+
+    fn snapshot(&self, now: f32) -> MatchStats {
+        self.accumulator.stats(now)
+    }
+}
+
 fn print_loaded(world: &World) {
     println!(
         "Loaded game with {} players",
@@ -539,8 +611,7 @@ fn render_scene(
     simulation: &SimulationControl,
     field_width_ratio: f32,
     show_ball_control_sector: bool,
-    events: &[JournalEntry],
-    event_scroll: usize,
+    panel: PanelView<'_>,
     celebration: Option<&GoalCelebration>,
 ) {
     let screen_w = screen_width();
@@ -555,7 +626,7 @@ fn render_scene(
     let control_panel_width = screen_w - field_area_width;
 
     let elapsed = world.game().state().elapsed_time;
-    let pings = contest_pings(events, elapsed);
+    let pings = contest_pings(panel.events, elapsed);
 
     clear_background(Color::new(0.3, 0.3, 0.3, 1.0));
 
@@ -591,8 +662,9 @@ fn render_scene(
             world.game().config(),
             world.game().state(),
             simulation.paused,
-            events,
-            event_scroll,
+            panel.stats,
+            panel.events,
+            panel.event_scroll,
         );
     }
 }

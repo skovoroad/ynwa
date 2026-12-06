@@ -1,16 +1,19 @@
 use crate::events::FootballEvent;
 use crate::game_manager::FootballGameManager;
+use crate::statistics::{BallControlEvent, FOOTBALL_STAT_EVENT_KIND};
 use crate::test_utils::{attach_journal, deterministic_rng};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use uom::si::f32::Length;
 use uom::si::length::meter;
-use ynwa_core::field::zones::{Point3D, Rectangle, ZoneGeometry};
+use ynwa_core::field::zones::{Point3D, Rectangle, Velocity3D, ZoneGeometry};
 use ynwa_core::field::{Field, FieldBuilder, Zone};
 use ynwa_core::game::{
     BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, GameStage,
     PlayerDef, RefereeDef, REGION_START_POSITION,
 };
-use ynwa_core::journal::JournalEvent;
+use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::region::{GridCell, Region};
 use ynwa_core::system::System;
 use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
@@ -1865,4 +1868,272 @@ fn setup_grants_possession_and_requests_only_the_taker_then_enters_restart() {
             stage: GameStage::Restart(reason)
         } if reason == "kick off"
     )));
+}
+
+// --- ball control interval journaling ---
+
+/// `Play`-stage game with one player per given team/number pair.
+fn create_control_game(players: &[(Team, u32)]) -> Game {
+    let field = Field::from_meters(100.0, 60.0, 26, 44);
+    let grid_dims = field.grid_dimensions();
+    let start_region = grid_dims
+        .create_region(
+            GridCell::new(10, 10).unwrap(),
+            GridCell::new(11, 11).unwrap(),
+        )
+        .unwrap();
+
+    let player_defs = players
+        .iter()
+        .map(|(team, number)| {
+            PlayerDef::new(
+                *team,
+                *number,
+                format!("{team:?}{number}"),
+                String::new(),
+                start_regions(start_region.clone()),
+            )
+        })
+        .collect();
+
+    let config = GameConfig {
+        field,
+        players: player_defs,
+        ball: BallDef {
+            initial_position: Point3D::on_ground(50.0, 30.0),
+        },
+        referees: vec![],
+        team_a_id: "team_a".to_string(),
+        team_b_id: "team_b".to_string(),
+        team_a_display_name: "Team A".to_string(),
+        team_b_display_name: "Team B".to_string(),
+        scripting: ynwa_core::game::ScriptingConfig::empty(),
+    };
+
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
+}
+
+fn place_player(game: &mut Game, index: usize, x: f32, z: f32) {
+    game.state.player_states[index].position = Point3D::on_ground(x, z);
+}
+
+/// Places the ball at player `owner`'s feet with zero velocity.
+fn give_ball_to(game: &mut Game, owner: usize) {
+    let team = game.config().players[owner].team;
+    let position = game.state.player_states[owner].position;
+    game.state.ball_state.position = position;
+    game.state.ball_state.velocity = Velocity3D::zero();
+    game.state.ball_state.possessed_by = Some(owner);
+    game.state.ball_state.last_possessing_team = Some(team);
+}
+
+/// Releases the ball at `position` with `velocity`, keeping `last_team` as last possessor.
+fn release_ball(game: &mut Game, position: Point3D, velocity: Velocity3D, last_team: Team) {
+    game.state.ball_state.position = position;
+    game.state.ball_state.velocity = velocity;
+    game.state.ball_state.possessed_by = None;
+    game.state.ball_state.last_possessing_team = Some(last_team);
+}
+
+fn control_events(journal: &[JournalEntry]) -> Vec<BallControlEvent> {
+    journal
+        .iter()
+        .filter_map(|entry| match &entry.event {
+            JournalEvent::External { kind, data } if kind == FOOTBALL_STAT_EVENT_KIND => {
+                Some(serde_json::from_value(data.clone()).expect("ball control event"))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn loose_kick_records_control_loss() {
+    let mut game = create_control_game(&[(Team::A, 1)]);
+    place_player(&mut game, 0, 50.0, 30.0);
+    give_ball_to(&mut game, 0);
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    release_ball(
+        &mut game,
+        Point3D::on_ground(50.0, 30.0),
+        Velocity3D::from_meters_per_second(-10.0, 0.0, 0.0),
+        Team::A,
+    );
+    manager.update(&mut game, 0.1);
+
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![
+            BallControlEvent::Achieved(Team::A),
+            BallControlEvent::Lost(Team::A)
+        ]
+    );
+}
+
+#[test]
+fn physical_pickup_records_control_achieved() {
+    let mut game = create_control_game(&[(Team::A, 1)]);
+    place_player(&mut game, 0, 50.0, 30.0);
+    release_ball(
+        &mut game,
+        Point3D::on_ground(50.0, 30.0),
+        Velocity3D::zero(),
+        Team::A,
+    );
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    give_ball_to(&mut game, 0);
+    manager.update(&mut game, 0.1);
+
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![BallControlEvent::Achieved(Team::A)]
+    );
+}
+
+/// A#1 has just passed to teammate A#2: the ball is free but still controlled by team A.
+fn controlled_pass_in_flight() -> (Game, FootballGameManager, Rc<RefCell<Vec<JournalEntry>>>) {
+    let mut game = create_control_game(&[(Team::A, 1), (Team::A, 2)]);
+    place_player(&mut game, 0, 50.0, 30.0);
+    place_player(&mut game, 1, 55.0, 30.0);
+    give_ball_to(&mut game, 0);
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    release_ball(
+        &mut game,
+        Point3D::on_ground(50.0, 30.0),
+        Velocity3D::from_meters_per_second(10.0, 0.0, 0.0),
+        Team::A,
+    );
+    manager.update(&mut game, 0.1);
+
+    (game, manager, journal)
+}
+
+#[test]
+fn controlled_pass_records_no_control_loss() {
+    let (_, _, journal) = controlled_pass_in_flight();
+
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![BallControlEvent::Achieved(Team::A)]
+    );
+}
+
+#[test]
+fn controlled_pass_reception_records_no_control_achieved() {
+    let (mut game, mut manager, journal) = controlled_pass_in_flight();
+
+    give_ball_to(&mut game, 1);
+    manager.update(&mut game, 0.2);
+
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![BallControlEvent::Achieved(Team::A)]
+    );
+}
+
+#[test]
+fn tackle_records_control_loss_then_achieved() {
+    let mut game = create_control_game(&[(Team::A, 1), (Team::B, 1)]);
+    place_player(&mut game, 0, 50.0, 30.0);
+    place_player(&mut game, 1, 50.5, 30.0);
+    give_ball_to(&mut game, 0);
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    give_ball_to(&mut game, 1);
+    manager.update(&mut game, 0.1);
+
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![
+            BallControlEvent::Achieved(Team::A),
+            BallControlEvent::Lost(Team::A),
+            BallControlEvent::Achieved(Team::B)
+        ]
+    );
+}
+
+#[test]
+fn revival_without_touch_records_control_achieved() {
+    let mut game = create_control_game(&[(Team::A, 1)]);
+    place_player(&mut game, 0, 40.0, 30.0);
+    release_ball(
+        &mut game,
+        Point3D::on_ground(50.0, 30.0),
+        Velocity3D::from_meters_per_second(10.0, 0.0, 0.0),
+        Team::A,
+    );
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    place_player(&mut game, 0, 55.0, 30.0);
+    manager.update(&mut game, 0.1);
+
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![BallControlEvent::Achieved(Team::A)]
+    );
+}
+
+#[test]
+fn restart_possession_opens_an_interval_closed_by_an_uncontrolled_kick() {
+    let mut game = create_control_game(&[(Team::A, 1)]);
+    place_player(&mut game, 0, 50.0, 30.0);
+    give_ball_to(&mut game, 0);
+    game.state.stage = GameStage::Restart("kick off".to_string());
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    release_ball(
+        &mut game,
+        Point3D::on_ground(50.0, 30.0),
+        Velocity3D::zero(),
+        Team::A,
+    );
+    manager.update(&mut game, 0.1);
+
+    assert_eq!(game.state.stage, GameStage::Play);
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![
+            BallControlEvent::Achieved(Team::A),
+            BallControlEvent::Lost(Team::A)
+        ]
+    );
+}
+
+#[test]
+fn stoppage_closes_open_control_interval() {
+    let mut game = create_control_game(&[(Team::A, 1)]);
+    place_player(&mut game, 0, 50.0, 30.0);
+    give_ball_to(&mut game, 0);
+    let journal = attach_journal(&mut game);
+    let mut manager = FootballGameManager::new();
+
+    manager.update(&mut game, 0.0);
+    game.state.ball_state.position = Point3D::on_ground(-1.0, 30.0);
+    manager.update(&mut game, 0.1);
+
+    assert!(matches!(game.state.stage, GameStage::Setup(_)));
+    assert_eq!(
+        control_events(&journal.borrow()),
+        vec![
+            BallControlEvent::Achieved(Team::A),
+            BallControlEvent::Lost(Team::A)
+        ]
+    );
 }

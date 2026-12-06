@@ -172,7 +172,7 @@ The marked winner SHALL be indicated by a pale-gray ring centered on the project
 
 ### Requirement: Right-Hand Control Panel and Replay Events Panel
 
-The right `35%` of the window SHALL display match telemetry: elapsed time, `PAUSED`/`Running` status, score `<team_a_display_name> <score_a> : <score_b> <team_b_display_name>`, and pause hint. In all modes (`Play`, `Record`, `Replay`), a scrollable `Events:` panel SHALL show every journaled `JournalEvent` with `timestamp <= elapsed_time` in journal order, expanded to fill the remaining panel height, and MUST be scrollable through the full history. The two-column `Player Decisions` table SHALL be removed.
+The right `35%` of the window SHALL display match telemetry: elapsed time, `PAUSED`/`Running` status, score `<team_a_display_name> <score_a> : <score_b> <team_b_display_name>`, per-team possession percentage, shots, passes, pass accuracy, tackles, tackle success, dribbles, and dribble success, and pause hint. In all modes (`Play`, `Record`, `Replay`), a scrollable `Events:` panel SHALL show every journaled `JournalEvent` with `timestamp <= elapsed_time` in journal order, expanded to fill the remaining panel height, and MUST be scrollable through the full history. The two-column `Player Decisions` table SHALL be removed.
 
 #### Scenario: Replay event labels and scoring team inversion
 - **WHEN** the `Events:` panel formats decoded `FootballEvent` entries
@@ -193,6 +193,10 @@ The right `35%` of the window SHALL display match telemetry: elapsed time, `PAUS
 #### Scenario: Recording writes the file and shows events simultaneously
 - **WHEN** `Record` mode runs
 - **THEN** each journal event is both streamed to the `.jsonl` output file and displayed in the `Events:` panel
+
+#### Scenario: Match statistics are shown in every mode
+- **WHEN** the control panel renders in `Play`, `Record`, or `Replay` mode
+- **THEN** it shows possession percentage `100 · A / (A + B)` (or `0` when both are zero), shots, passes, pass accuracy `100 · accurate / passes`, tackles, tackle success `100 · successful / tackles`, dribbles, and dribble success `100 · successful / dribbles` for both teams, recomputed from the same statistics source each frame
 
 ### Requirement: Goal Celebration Pause
 

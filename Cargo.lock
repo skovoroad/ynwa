@@ -1161,6 +1161,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "env_home",
+ "serde_json",
  "tempfile",
  "ynwa-core",
  "ynwa-football",

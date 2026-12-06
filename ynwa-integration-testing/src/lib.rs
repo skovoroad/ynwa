@@ -33,11 +33,11 @@ pub mod scenario;
 pub use compare::{compare_outcome, TOLERANCE};
 pub use criterion::{EventMatcher, JournalMatcher, StageMatcher, StopCriterion, StopReason};
 pub use dto::{
-    BallOwnerDto, BallStateDto, DecisionTargetDto, EventKindDto, ExpectDto, ExpectedEventDto,
-    ExpectedFinalStateDto, InitialStateDto, JournalEntryPatternDto, JournalMatchDto,
-    JournalStopPatternDto, NoneToken, PlayerPlacementDto, PlayerPositionDto, PlayerRefDto,
-    PlayerRegionDto, PointOrNoneDto, ReasonOrNoneDto, RunPlanDto, ScenarioDto, SetupDto,
-    StageNameDto, StopCriterionDto, StopExpectationDto, TeamOrNoneDto,
+    BallControlKindDto, BallOwnerDto, BallStateDto, DecisionTargetDto, EventKindDto, ExpectDto,
+    ExpectedEventDto, ExpectedFinalStateDto, InitialStateDto, JournalEntryPatternDto,
+    JournalMatchDto, JournalStopPatternDto, NoneToken, PlayerPlacementDto, PlayerPositionDto,
+    PlayerRefDto, PlayerRegionDto, PointOrNoneDto, ReasonOrNoneDto, RunPlanDto, ScenarioDto,
+    SetupDto, StageNameDto, StopCriterionDto, StopExpectationDto, TeamOrNoneDto,
 };
 pub use loader::{load_scenario, LoadedScenario, ScenarioError, ScenarioLoader};
 pub use runner::{run, RunOutcome};

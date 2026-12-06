@@ -32,6 +32,7 @@
 //!   so they survive the `last_possessing_team = None` reset that happens each Setup tick
 
 use uom::si::length::meter;
+use ynwa_core::ball_control::ball_control_team;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use ynwa_core::journal::JournalEvent;
@@ -42,16 +43,20 @@ use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
 use ynwa_core::team::Team;
 
 use crate::events::{check_events, FootballEvent};
+use crate::statistics::{BallControlEvent, FOOTBALL_STAT_EVENT_KIND};
 
 /// `JournalEvent::External` kind used for football semantic events.
 pub(crate) const FOOTBALL_EVENT_KIND: &str = "football_event";
 
 /// Football game manager - manages football-specific game logic
-pub struct FootballGameManager;
+pub struct FootballGameManager {
+    /// Tactical control observed at the end of the previous `Play` tick.
+    prev_control: Option<Team>,
+}
 
 impl FootballGameManager {
     pub fn new() -> Self {
-        Self
+        Self { prev_control: None }
     }
 }
 
@@ -73,9 +78,11 @@ impl System for FootballGameManager {
                 self.transition_to_restart_if_ready(game, timestamp);
             }
             GameStage::Restart(_) => {
+                self.track_ball_control(game, timestamp);
                 self.transition_to_play_when_ball_released(game, timestamp);
             }
             GameStage::Play => {
+                self.track_ball_control(game, timestamp);
                 if let Some(event) = check_events(game) {
                     game.record(
                         timestamp,
@@ -86,6 +93,9 @@ impl System for FootballGameManager {
                         },
                     );
                     self.handle_event(game, event, timestamp);
+                    if matches!(game.state.stage, GameStage::Setup(_)) {
+                        self.close_control_interval(game, timestamp);
+                    }
                 }
             }
         }
@@ -93,6 +103,41 @@ impl System for FootballGameManager {
 }
 
 impl FootballGameManager {
+    /// Records control-interval delimiters for the transition observed since the previous tick.
+    fn track_ball_control(&mut self, game: &mut Game, timestamp: f32) {
+        let control = ball_control_team(game);
+
+        if let Some(previous) = self.prev_control {
+            if control != Some(previous) {
+                self.record_ball_control(game, timestamp, BallControlEvent::Lost(previous));
+            }
+        }
+        if control != self.prev_control {
+            if let Some(team) = control {
+                self.record_ball_control(game, timestamp, BallControlEvent::Achieved(team));
+            }
+        }
+
+        self.prev_control = control;
+    }
+
+    /// Closes the open control interval when play stops.
+    fn close_control_interval(&mut self, game: &mut Game, timestamp: f32) {
+        if let Some(team) = self.prev_control.take() {
+            self.record_ball_control(game, timestamp, BallControlEvent::Lost(team));
+        }
+    }
+
+    fn record_ball_control(&self, game: &mut Game, timestamp: f32, event: BallControlEvent) {
+        game.record(
+            timestamp,
+            JournalEvent::External {
+                kind: FOOTBALL_STAT_EVENT_KIND.to_string(),
+                data: serde_json::to_value(event).expect("BallControlEvent must be serializable"),
+            },
+        );
+    }
+
     fn check_player_readiness(&self, game: &mut Game) {
         for player_state in game.state.player_states.iter_mut() {
             if player_state.is_ready {
