@@ -3,7 +3,7 @@
 This folder contains everything needed to design and implement a complete football team tactic:
 
 - **[`README.md`](./README.md)** (this document) — task specification, game overview, authoring best practices, filesystem layout, and template description.
-- **[`scripting_player.md`](./scripting_player.md)** — complete scripting reference (grid notation, `static.toml` and `tactical.toml` schemas, public Lua API, and `team_play` / `player_play` dispatch).
+- **[`scripting_player.md`](./scripting_player.md)** — complete scripting reference (grid notation, `static.toml` and `tactical.toml` schemas, public Lua API, and the 7 reaction handlers).
 - **[`template/`](./template/)** — ready-to-copy baseline team directory.
 
 ---
@@ -21,14 +21,14 @@ Your goal is to design and implement a complete team tactic based on the provide
 ### What You May Edit
 
 - `meta.toml` — optionally set `display_name` to name your team.
-- `players/<NN>/tactical.toml` — edit `[play_positions]` (`attack`, `defence`) and `[set_piece_positions]` (all 16 keys, including moving `"on_ball"` markers as long as validation rules are satisfied).
-- `preamble.lua` — implement `team_play` and any shared helper/role handlers you need.
-- `players/02/script.lua` through `players/11/script.lua` — optionally define per-player `player_play` overrides for any outfield player.
+- `players/<NN>/tactical.toml` — edit `[play_positions]` (`attack`, `defence`) and `[set_piece_positions]` (all 8 keys, including moving `"on_ball"` markers as long as validation rules are satisfied).
+- `preamble.lua` — define shared helper functions referenced by the player handlers (no `team_play` or role tables).
+- `players/02/script.lua` through `players/11/script.lua` — define all 7 reaction handlers for each outfield player.
 
 ### What You Must Not Edit
 
 - `players/<NN>/static.toml` — **do not modify** player attributes or ratings.
-- **Goalkeeper behavior** — **do not modify** `goalkeeper_play` in `preamble.lua` or `players/01/script.lua`. Goalkeeper actions are pre-configured using the standard library (`default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `run_to_defence_position`).
+- **Goalkeeper behavior** — **do not modify** `players/01/script.lua`. Goalkeeper actions are pre-configured using the standard library (`default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `run_to_defence_position`).
 - **Squad structure** — keep all 11 player directories (`01` through `11`) and their contiguous tactical `number` values (`1` through `11`) in `tactical.toml`.
 
 ---
@@ -74,8 +74,8 @@ User-authored Lua scripts are an intermediate representation: in the future, a d
 1. **Use only the documented public API.** Call only the functions listed in Section 3 of [`scripting_player.md`](./scripting_player.md). Never access undocumented globals, internal tables, or engine-internal functions.
 2. **Treat positions as opaque values.** Never read or perform arithmetic on raw `.x`, `.y`, or `.z` fields of position tables returned by `my_position()`, `ball_position()`, `teammate_position(n)`, or `opponent_position(n)`. Compare positions exclusively via `distance(p1, p2)` and the documented predicates (`is_in_region`, `ball_is_in_region`, `is_in_opponent_penalty_area`, `is_teammate_ahead/behind/left/right`, `is_opponent_*`, `is_ball_ahead/behind`, `count_*_around`, `is_*_free`).
 3. **Never construct raw decision tables.** Do not return hand-crafted tables such as `{ action = ... }`. Always return the value produced by a documented decision-making function (`stop`, `chase_ball`, `run_to_*`, `pass_to`, `kick_to_*`, `default_goalkeeper_*`).
-4. **Never override `make_decision()`.** The dispatcher is provided by the platform and resolves `player_play[state]` → `team_play[state]`. Configure behavior solely through `team_play` (in `preamble.lua`) and `player_play` (in `script.lua`).
-5. **Handle all four possession states cleanly.** For every player, every state (`i_have_ball`, `ball_is_free`, `team_has_ball`, `opponent_has_ball`) must resolve to a function in either `player_play` or `team_play`, and every code path in a handler must return a decision. Missing handlers or `nil` returns cause runtime errors.
+4. **Never override `make_decision()`.** The dispatcher is provided by the platform and calls the global handler for the current state directly. Configure behavior solely through the 7 handler functions in `players/<NN>/script.lua` and the shared helpers in `preamble.lua`.
+5. **Handle all seven states cleanly.** Every player must define all 7 handlers (`i_have_ball`, `ball_is_free`, `team_has_ball`, `opponent_has_ball`, `team_has_set_piece`, `opponent_has_set_piece`, `i_have_set_piece`), and every code path in a handler must return a decision. A handler returning `nil` falls back to `stop("no decision")`; a missing handler raises a runtime error.
 6. **Stick to DSL-compatible control flow:**
    - Use simple `if / elseif / else` branching, local variables, boolean/arithmetic expressions, and reusable named functions (modeling DSL named blocks).
    - Avoid custom data structures, closures, metatables, or general-purpose table manipulation.
@@ -116,7 +116,7 @@ A team tactic is stored as a directory with the following layout:
   - Contains `display_name = "<Team Name>"`. If omitted, the directory name is used.
 - **`preamble.lua`** (required):
   - Loaded once per player at match start.
-  - Defines shared role tables (such as `goalkeeper_play`), reusable handler functions, and the `team_play` table (default handlers for possession and setup states).
+  - Defines shared helper functions referenced by the 7 reaction handlers in each player's `script.lua`. It must not define `team_play` or role tables.
 - **`players/<NN>/`** (11 subdirectories `01`–`11`, loaded in lexicographical order):
   - **`static.toml`** (required, **do not edit**): player `name` and fixed skill ratings (`10`–`100`).
   - **`tactical.toml`** (required):
@@ -125,9 +125,8 @@ A team tactic is stored as a directory with the following layout:
     - `[set_piece_positions]`: must declare **all 8 mandatory fixed keys** listed in Section 2 of [`scripting_player.md`](./scripting_player.md).
     - **Grid bounds**: every cell/region must stay within `A1`–`Z40` with top-left `<=` bottom-right (e.g., `"A1:C3"` is valid; `"C3:A1"` or `"AA1"` is invalid).
     - **`"on_ball"` constraint**: each of the **4 `own` fixed set-piece keys** must be set to `"on_ball"` for **exactly one** player on the team. None of the **4 `opp` set-piece keys** may use `"on_ball"`.
-  - **`script.lua`** (optional):
-    - Defines `player_play` as a partial or full override of `team_play`.
-    - If empty or omitted, the player inherits all handlers from `team_play`.
+  - **`script.lua`** (required):
+    - Defines all 7 reaction handlers as global functions or point-free assignments to shared helpers (no `player_play` table).
 
 ---
 
@@ -136,10 +135,10 @@ A team tactic is stored as a directory with the following layout:
 The [`template/`](./template/) directory provides a valid starting point:
 
 - **Formation**: standard 4-4-2 baseline (`01` GK; `02`–`05` defenders; `06`–`09` midfielders; `10`–`11` forwards).
-- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position with no special set-piece shifts, and exactly one `"on_ball"` marker is assigned per `own` set-piece key. Floating set pieces (throw-ins) are handled by the `team_has_set_piece` / `opponent_has_set_piece` handlers in `preamble.lua`.
+- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position with no special set-piece shifts, and exactly one `"on_ball"` marker is assigned per `own` set-piece key. Floating set pieces (throw-ins) are handled by the `team_has_set_piece` / `opponent_has_set_piece` handlers in each player's `script.lua`, which reference the shared `take_or_hold_attack` helper from `preamble.lua`.
 - **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate` which is `90` for the goalkeeper (`01`) and assigned values in `50`–`60` for outfield players (`02`–`11`).
 - **Scripts**:
-  - `preamble.lua` defines the pre-configured `goalkeeper_play` table and `team_play` with placeholder handlers returning `stop("not implemented")`.
-  - `players/01/script.lua` assigns `player_play = goalkeeper_play`.
-  - `players/02/script.lua` through `players/11/script.lua` are empty placeholders ready for optional per-player overrides.
+  - `preamble.lua` defines shared placeholder helpers (`not_implemented`, `take_or_hold_attack`).
+  - `players/01/script.lua` assigns the pre-configured goalkeeper handlers (do not modify).
+  - `players/02/script.lua` through `players/11/script.lua` define all 7 handlers with placeholder `not_implemented` handlers for live play, ready to be replaced.
 

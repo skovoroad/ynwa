@@ -1,10 +1,11 @@
 -- Spy script for testing the dispatch mechanism.
--- Overrides all team_play handlers to return tagged Stop decisions.
--- Tests inspect the `reason` field to verify which handler was invoked.
+-- Defines all reaction handlers to return tagged decisions so tests can verify
+-- which handler was invoked through the `reason` field.
 
-team_play = {
-    i_have_ball       = function() return {action = "stop", reason = "spy:i_have_ball"} end,
-    ball_is_free      = function() return {action = "stop", reason = "spy:ball_is_free"} end,
-    team_has_ball     = function() return {action = "stop", reason = "spy:team_has_ball"} end,
-    opponent_has_ball = function() return {action = "stop", reason = "spy:opponent_has_ball"} end,
-}
+function i_have_ball() return stop("spy:i_have_ball") end
+function ball_is_free() return stop("spy:ball_is_free") end
+function team_has_ball() return stop("spy:team_has_ball") end
+function opponent_has_ball() return stop("spy:opponent_has_ball") end
+function team_has_set_piece() return stop("spy:team_has_set_piece") end
+function opponent_has_set_piece() return stop("spy:opponent_has_set_piece") end
+function i_have_set_piece() return stop("spy:i_have_set_piece") end

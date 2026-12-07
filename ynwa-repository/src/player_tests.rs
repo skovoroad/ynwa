@@ -139,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_script_lua_yields_none() {
+    fn missing_script_lua_returns_error() {
         let tmp = tempfile::tempdir().unwrap();
         let player_dir = tmp.path().join("t/players/01");
         fs::create_dir_all(&player_dir).unwrap();
@@ -147,22 +147,28 @@ mod tests {
         fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
         fs::write(player_dir.join("tactical.toml"), tactical_toml_content()).unwrap();
 
-        let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
-        assert!(team.players[0].script.is_none());
+        let error = FsTeamRepository::new(tmp.path())
+            .load_team("t")
+            .err()
+            .expect("missing script.lua must fail team loading");
+        assert!(
+            error.contains("script.lua"),
+            "error should name the missing script.lua: {error}"
+        );
     }
 
     #[test]
-    fn present_script_lua_yields_some() {
+    fn present_script_lua_is_loaded() {
         let tmp = tempfile::tempdir().unwrap();
         let player_dir = tmp.path().join("t/players/01");
         fs::create_dir_all(&player_dir).unwrap();
         fs::write(tmp.path().join("t/preamble.lua"), "-- x").unwrap();
         fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
         fs::write(player_dir.join("tactical.toml"), tactical_toml_content()).unwrap();
-        fs::write(player_dir.join("script.lua"), "player_play = {}").unwrap();
+        fs::write(player_dir.join("script.lua"), "function i_have_ball() end").unwrap();
 
         let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
-        assert_eq!(team.players[0].script.as_deref(), Some("player_play = {}"));
+        assert_eq!(team.players[0].script, "function i_have_ball() end");
     }
 
     // Player order is deterministic (sorted by directory name) because global player
@@ -179,6 +185,7 @@ mod tests {
             );
             fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
             fs::write(player_dir.join("tactical.toml"), tactical).unwrap();
+            fs::write(player_dir.join("script.lua"), "-- x").unwrap();
         }
         fs::write(tmp.path().join("t/preamble.lua"), "-- x").unwrap();
 
@@ -204,6 +211,7 @@ mod tests {
         fs::write(tmp.path().join("t/preamble.lua"), "-- x").unwrap();
         fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
         fs::write(player_dir.join("tactical.toml"), "number = 1").unwrap();
+        fs::write(player_dir.join("script.lua"), "-- x").unwrap();
 
         let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
         assert!(team.players[0].tactical.set_piece_positions.is_empty());
@@ -229,6 +237,7 @@ defence = "A1"
 "corner own left" = "D4"
 "#;
         fs::write(player_dir.join("tactical.toml"), tactical).unwrap();
+        fs::write(player_dir.join("script.lua"), "-- x").unwrap();
 
         let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
         let spp = &team.players[0].tactical.set_piece_positions;
@@ -245,6 +254,7 @@ defence = "A1"
         fs::write(team_dir.join("preamble.lua"), "-- x").unwrap();
         fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
         fs::write(player_dir.join("tactical.toml"), tactical_toml_content()).unwrap();
+        fs::write(player_dir.join("script.lua"), "-- x").unwrap();
         team_dir
     }
 

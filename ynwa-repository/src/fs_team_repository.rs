@@ -40,14 +40,8 @@ fn load_player(dir: &Path) -> Result<PlayerRecord, String> {
     let t: TacticalToml = read_toml(&dir.join("tactical.toml"))?;
 
     let script_path = dir.join("script.lua");
-    let script = if script_path.exists() {
-        Some(
-            std::fs::read_to_string(&script_path)
-                .map_err(|e| format!("Cannot read '{}': {}", script_path.display(), e))?,
-        )
-    } else {
-        None
-    };
+    let script = std::fs::read_to_string(&script_path)
+        .map_err(|e| format!("Cannot read '{}': {}", script_path.display(), e))?;
 
     Ok(PlayerRecord {
         static_data: PlayerStatic {

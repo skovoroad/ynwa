@@ -607,9 +607,8 @@ do
     -- -----------------------------------------------------------------------------
 
     -- Dispatcher for the current stage.
-    -- Priority: player_play[state] -> team_play[state] -> fallback.
-    -- Setup states: "team_has_set_piece", "opponent_has_set_piece" -> run_to_*_position().
-    -- Play states: "i_have_ball", "ball_is_free", "team_has_ball", "opponent_has_ball" -> error().
+    -- Invokes the global handler for the classified state directly; there is no fallback chain.
+    -- A missing handler is a script error; a handler returning nil means "no decision".
     function make_decision()
         local state
         if is_restart_stage() then
@@ -630,25 +629,24 @@ do
             state = "opponent_has_ball"
         end
 
-        -- player_play takes priority over team_play
-        if player_play and player_play[state] then
-            return player_play[state]()
-        end
-        if team_play and team_play[state] then
-            return team_play[state]()
-        end
-
-        -- Built-in defaults so teams without set-piece handlers never error.
-        if state == "i_have_set_piece" then
-            return default_set_piece_kick()
-        end
-        if state == "team_has_set_piece" then
-            return run_to_attack_position()
-        end
-        if state == "opponent_has_set_piece" then
-            return run_to_defence_position()
+        local handlers = {
+            i_have_ball = i_have_ball,
+            ball_is_free = ball_is_free,
+            team_has_ball = team_has_ball,
+            opponent_has_ball = opponent_has_ball,
+            team_has_set_piece = team_has_set_piece,
+            opponent_has_set_piece = opponent_has_set_piece,
+            i_have_set_piece = i_have_set_piece,
+        }
+        local handler = handlers[state]
+        if type(handler) ~= "function" then
+            error("make_decision: missing handler '" .. state .. "'")
         end
 
-        error("make_decision: no handler for state '" .. state .. "'")
+        local decision = handler()
+        if decision == nil then
+            return stop("no decision")
+        end
+        return decision
     end
 end

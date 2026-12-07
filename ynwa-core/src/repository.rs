@@ -26,8 +26,8 @@ pub struct PlayerTactical {
 pub struct PlayerRecord {
     pub static_data: PlayerStatic,
     pub tactical: PlayerTactical,
-    /// `None` means the player uses team tactics entirely (equivalent to an empty script).
-    pub script: Option<String>,
+    /// Contents of `script.lua`.
+    pub script: String,
 }
 
 /// All data needed to build one team.

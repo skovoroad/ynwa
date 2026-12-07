@@ -1,6 +1,13 @@
-player_play = {
-    i_have_ball       = function() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end,
-    ball_is_free      = function() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end,
-    team_has_ball     = function() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end,
-    opponent_has_ball = function() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end,
-}
+function i_have_ball() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end
+
+function ball_is_free() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end
+
+function team_has_ball() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end
+
+function opponent_has_ball() return {action="run", target_type="region", target={from="A1", to="B2"}, reason="target:region"} end
+
+team_has_set_piece = run_to_attack_position
+
+opponent_has_set_piece = run_to_defence_position
+
+i_have_set_piece = default_set_piece_kick

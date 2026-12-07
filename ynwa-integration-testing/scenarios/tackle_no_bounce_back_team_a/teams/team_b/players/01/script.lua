@@ -1,6 +1,13 @@
-player_play = {
-    i_have_ball       = function() return stop("hold") end,
-    ball_is_free      = function() return stop("wait") end,
-    team_has_ball     = function() return stop("wait") end,
-    opponent_has_ball = function() return stop("wait") end,
-}
+function i_have_ball() return stop("hold") end
+
+function ball_is_free() return stop("wait") end
+
+function team_has_ball() return stop("wait") end
+
+function opponent_has_ball() return stop("wait") end
+
+team_has_set_piece = run_to_attack_position
+
+opponent_has_set_piece = run_to_defence_position
+
+i_have_set_piece = default_set_piece_kick

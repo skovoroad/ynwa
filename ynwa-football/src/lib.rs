@@ -83,7 +83,7 @@ fn build_player_defs(
                 }
             };
 
-            let script = p.script.clone().unwrap_or_default();
+            let script = p.script.clone();
 
             let mut regions = std::collections::HashMap::new();
             let mut set_piece_roles = std::collections::HashSet::new();
@@ -546,7 +546,7 @@ mod tests {
                     shot_accuracy: 50,
                 },
                 tactical,
-                script: None,
+                script: String::new(),
             }],
         };
 
@@ -607,7 +607,7 @@ mod tests {
                     shot_accuracy: 50,
                 },
                 tactical,
-                script: None,
+                script: String::new(),
             }],
         };
 
@@ -661,7 +661,7 @@ mod tests {
                     shot_accuracy: 50,
                 },
                 tactical,
-                script: None,
+                script: String::new(),
             }],
         };
 
@@ -719,7 +719,7 @@ mod tests {
                             .map(|(k, v)| (k.to_string(), v.to_string()))
                             .collect(),
                     },
-                    script: None,
+                    script: String::new(),
                 })
                 .collect(),
         }

@@ -193,9 +193,12 @@ fn run_dispatch_test(
 }
 
 #[test]
-fn test_dispatch_team_has_ball_runs_to_attack() {
-    // Ball owned by a teammate (team_has_ball state) → team_play handler → Run decision
-    let state = run_dispatch_test("", GameStage::Play);
+fn test_dispatch_handler_returns_run_decision() {
+    // ball_is_free → the global handler returns run_to_attack_position → Run decision
+    let state = run_dispatch_test(
+        "function ball_is_free() return run_to_start_position() end",
+        GameStage::Play,
+    );
     assert!(
         state.last_error.is_none(),
         "dispatch error: {:?}",
@@ -204,31 +207,6 @@ fn test_dispatch_team_has_ball_runs_to_attack() {
     assert!(
         matches!(state.current_decision(), Some(Decision::Run(_))),
         "Expected Run, got: {:?}",
-        state.current_decision()
-    );
-}
-
-#[test]
-fn test_dispatch_player_overrides_team() {
-    // player_play takes priority over team_play
-    // player_play.team_has_ball returns Stop, team_play.team_has_ball would return Run
-    let player_script = r#"
-player_play = {
-    i_have_ball       = function() return {action = "stop"} end,
-    ball_is_free      = function() return {action = "stop"} end,
-    team_has_ball     = function() return {action = "stop"} end,
-    opponent_has_ball = function() return {action = "stop"} end,
-}
-"#;
-    let state = run_dispatch_test(player_script, GameStage::Play);
-    assert!(
-        state.last_error.is_none(),
-        "dispatch error: {:?}",
-        state.last_error
-    );
-    assert!(
-        matches!(state.current_decision(), Some(Decision::Stop)),
-        "Expected Stop (player override), got: {:?}",
         state.current_decision()
     );
 }
@@ -1928,10 +1906,11 @@ end
 }
 
 #[test]
-fn test_restart_make_decision_defaults_to_set_piece_kick() {
+fn test_restart_dispatches_i_have_set_piece_handler() {
     use ynwa_core::team::Team;
+    let script = "function i_have_set_piece() return default_set_piece_kick() end";
     let players = vec![
-        make_player(Team::A, 1, ""),
+        make_player(Team::A, 1, script),
         make_player(Team::A, 2, ""),
         make_player(Team::B, 1, ""),
     ];

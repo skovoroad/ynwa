@@ -52,8 +52,8 @@ taker; allowed only in the four fixed `own` keys and exactly once per key). The
 `"kick off opp"` key is additionally registered as the `start` region.
 
 Floating set pieces such as throw-ins are not configured here: during `Setup` the engine asks
-each player's script, which dispatches to `team_has_set_piece` / `opponent_has_set_piece`
-(see section 4).
+each player's script, which dispatches to the `team_has_set_piece` / `opponent_has_set_piece`
+handlers (see section 5).
 
 ## 3. Available Functions
 
@@ -163,56 +163,64 @@ stationary — for example on a restart — but about to sprint. The default set
 | `each(numbers)` | squad-number list | each number in list order |
 | `order_by_distance_asc(numbers)` | teammate-number list | teammate numbers by ascending distance to me, stable on ties |
 
-## 4. Team Preamble and `team_play`
+## 4. Team Preamble: Shared Helpers
 
-[`preamble.lua`](../../teams/arsenal/preamble.lua) — team tactics. Defines the `team_play` table
-(default behavior for all players) and common tables (e.g., `goalkeeper_play`).
+[`preamble.lua`](../../teams/arsenal/preamble.lua) — team tactics. Defines shared helper
+functions that the 7 player reaction handlers can reference. It must not define a `team_play`
+table or role tables such as `goalkeeper_play`; those are replaced by the per-player handlers.
 
-`team_play` is a table keyed by decision state. Live-play states:
+Helpers are ordinary global functions:
 
-| State | Meaning |
+```lua
+function press_or_defend()
+    return am_i_top3_closest_to_ball() and chase_ball() or run_to_defence_position()
+end
+```
+
+## 5. Player Script: The 7 Reaction Handlers
+
+[`script.lua`](../../teams/arsenal/players/10/script.lua) — the required player script. It
+defines all 7 reaction handlers as global functions (or point-free assignments to helpers).
+There is no `player_play` table and no player-level preamble code: anything outside a handler
+body must be a shared helper in `preamble.lua`.
+
+| Handler | Meaning |
 |---|---|
-| `"i_have_ball"` | I have the ball |
-| `"ball_is_free"` | the ball is neutral (`owner_team == "None"`) |
-| `"team_has_ball"` | my team has the ball (not me) |
-| `"opponent_has_ball"` | the opponent has the ball |
-
-Setup states (floating set pieces such as throw-ins):
-
-| State | Meaning |
-|---|---|
-| `"team_has_set_piece"` | the game is in `Setup` and my team restarts play |
-| `"opponent_has_set_piece"` | the game is in `Setup` and the opponent restarts play |
+| `i_have_ball` | I have the ball |
+| `ball_is_free` | the ball is neutral (`get_ball_owner_team() == "None"`) |
+| `team_has_ball` | my team has the ball (not me) |
+| `opponent_has_ball` | the opponent has the ball |
+| `team_has_set_piece` | the game is in `Setup` and my team restarts play |
+| `opponent_has_set_piece` | the game is in `Setup` and the opponent restarts play |
+| `i_have_set_piece` | the game is in `Restart` and I take the set piece |
 
 Brief example:
 
 ```lua
-team_play = {
-    ball_is_free      = press_or_defend,
-    team_has_ball     = press_or_attack,
-    opponent_has_ball = press_or_defend,
-}
+-- point-free assignment to preamble helpers
+i_have_ball        = forward_with_ball
+ball_is_free       = press_or_defend
+team_has_ball      = press_or_attack
+opponent_has_ball  = press_or_defend
+team_has_set_piece = take_or_hold_attack
+opponent_has_set_piece = run_to_defence_position
+i_have_set_piece   = default_set_piece_kick
 ```
 
-The `make_decision()` dispatcher is defined in stdlib and calls the handler in the order
-`player_play[state] → team_play[state] → built-in default` for setup states, and
-`player_play[state] → team_play[state] → error()` for live-play states.
-
-## 5. Player Script and `player_play`
-
-[`script.lua`](../../teams/arsenal/players/10/script.lua) — the optional player script. Defines
-the `player_play` table — a partial override: specified states replace `team_play`,
-unspecified ones fall back to `team_play`.
-
-Brief examples:
+A handler may also be defined inline:
 
 ```lua
--- inherit a ready common table
-player_play = goalkeeper_play
-
--- or override individual states
-player_play = { i_have_ball = forward_with_ball }
+function i_have_ball()
+    if is_in_opponent_penalty_area() then
+        return kick_to_opponent_goal()
+    end
+    return run_to_opponent_penalty_area()
+end
 ```
+
+The `make_decision()` dispatcher is defined in stdlib and calls the global handler for the
+current state directly. If a handler is missing, it raises a runtime error naming the missing
+handler; if a handler returns `nil`, the player falls back to `stop("no decision")`.
 
 ## 6. Regions and Field Zones
 

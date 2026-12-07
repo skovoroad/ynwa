@@ -97,7 +97,15 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
   - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to_position(pos, reason?)`, `run_to_region(from, to, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `run_to_opponent_penalty_area(reason?)`, `kick_to_position(pos, speed, reason?)`, `kick_to_region(from, to, reason?)`, `pass_to(number, reason?)`, `pass_ahead_to(number, reason?)`, `pass_behind_to(number, reason?)`, `pass_left_to(number, reason?)`, `pass_right_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes to the nearest teammate excluding me via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()`, and via `pass_to(nearest_number, reason)` otherwise), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes to the nearest teammate at least 15 m away via `pass_ahead_to(best_number, reason)` when `is_kick_off() or is_goal_kick()`, via `pass_to(best_number, reason)` otherwise, or `kick_to_opponent_goal(reason)` if none)
 - **AND** `parse_col`, `parse_notation`, `is_in_region_obj`, `run_to_region_obj`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
 - **AND** `pass_to_teammate`, `pass_to_players_by_numbers`, and `kick_to_cell` do not exist
-- **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`; triggers when the ball is stopped or no passing-team player lies ahead in the forward sector, including during an in-flight pass into empty space) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, invoking `player_play[state]` -> `team_play[state]` -> `error(...)`
+- **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, and invokes the corresponding global handler function directly without `player_play` or `team_play` lookup
+
+#### Scenario: Missing handler raises an error
+- **WHEN** `make_decision()` dispatches any of the 7 states (`"i_have_ball"`, `"ball_is_free"`, `"team_has_ball"`, `"opponent_has_ball"`, `"team_has_set_piece"`, `"opponent_has_set_piece"`, `"i_have_set_piece"`) and the corresponding global handler function is not defined (not a function)
+- **THEN** `make_decision()` raises a descriptive Lua `error(...)` naming the missing handler instead of falling back to `team_play` or built-in defaults
+
+#### Scenario: Handler returning `nil` falls back to `stop("no decision")`
+- **WHEN** `make_decision()` invokes the global handler function for the current state and the handler completes without returning a decision (`nil`)
+- **THEN** `make_decision()` returns `stop("no decision")`
 
 #### Scenario: Lead-targeted `chase_ball`
 - **WHEN** a script calls `chase_ball(reason?)` while the ball is moving (`ball_speed > 0`)
@@ -168,12 +176,12 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 #### Scenario: Setup stage dispatch and built-in set-piece defaults
 - **WHEN** `make_decision()` runs while `is_setup_stage()` is `true`
 - **THEN** it classifies state as `"team_has_set_piece"` when `restart_team() == my_team_name()` and `"opponent_has_set_piece"` otherwise
-- **AND** it resolves the handler in priority order `player_play[state]` -> `team_play[state]` -> built-in default (`run_to_attack_position` for `"team_has_set_piece"`, `run_to_defence_position` for `"opponent_has_set_piece"`) without raising an error when neither table defines the handler
+- **AND** it invokes the corresponding global handler function (`team_has_set_piece` or `opponent_has_set_piece`) directly with no built-in set-piece fallback, raising a Lua `error(...)` if the handler is not defined
 
 #### Scenario: Restart stage dispatches `i_have_set_piece` with nearest-teammate pass default
 - **WHEN** `make_decision()` runs while `is_restart_stage()` is `true`
-- **THEN** it resolves `"i_have_set_piece"` in priority order `player_play.i_have_set_piece` -> `team_play.i_have_set_piece` -> `default_set_piece_kick`
-- **AND** `default_set_piece_kick(reason?)` passes to the nearest teammate (excluding me) via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(nearest_number, reason)` otherwise (including `corner`, `throw in`, and `Play`)
+- **THEN** it invokes the global `i_have_set_piece()` handler directly with no implicit fallback, raising a Lua `error(...)` if `i_have_set_piece` is not defined
+- **AND** `default_set_piece_kick(reason?)` remains available for explicit assignment and passes to the nearest teammate (excluding me) via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(nearest_number, reason)` otherwise (including `corner`, `throw in`, and `Play`)
 
 #### Scenario: Goalkeeper set-piece goal kick leads forward
 - **WHEN** a script calls `default_goalkeeper_with_ball(reason?)` and an eligible teammate at least 15 m away exists
@@ -249,11 +257,15 @@ Decision-producing `stdlib.lua` actions that currently hard-code a `reason` SHAL
 
 ### Requirement: Team and Player Script Authoring Rules (Layers 3 and 4)
 
-Team-owned scripts — Layer 3 `teams/<id>/preamble.lua` (`team_play` default handlers and shared role tables like `goalkeeper_play`) and Layer 4 `teams/<id>/players/<NN>/script.lua` (optional partial `player_play` override) — SHALL obey 6 rules: (1) call only functions of the user-facing API (the user-facing Layer 1 functions and the public `stdlib.lua` API) and never access `context` or `GAME_DATA` directly, (2) never override `make_decision()`, (3) never hand-craft `{action=...}` tables, (4) never call `get_teammates()` / `get_opponents()` or write nested loops, while non-nested loops over explicit squad-number lists or `teammate_numbers()` / `opponent_numbers()` using the `each` / `order_by_distance_asc` iterators are permitted, (5) never read raw coordinate fields (`.x`, `.y`, `.z`) of positions, and (6) prefer point-free handler assignment (`ball_is_free = chase_ball`).
+Layer 3 `teams/<id>/preamble.lua` (shared helper functions only, no `team_play` or role tables) and Layer 4 `teams/<id>/players/<NN>/script.lua` (all 7 reaction handlers defined explicitly, no `player_play` or player preamble) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, (5) never read raw `.x`/`.y`/`.z`, and (6) prefer point-free handler assignment.
 
 #### Scenario: Partial `player_play` override falling back to `team_play`
-- **WHEN** `preamble.lua` defines `team_play = { ball_is_free = chase_ball, team_has_ball = run_to_attack_position, opponent_has_ball = run_to_defence_position }` and a forward's `script.lua` defines `player_play = { i_have_ball = kick_to_opponent_goal }`
-- **THEN** `make_decision()` invokes `player_play.i_have_ball` when that forward owns the ball and falls back to `team_play[state]` for the other three possession states
+- **WHEN** a team script defines legacy `team_play` or `player_play` tables instead of the 7 global handler functions
+- **THEN** `make_decision()` ignores `player_play` and `team_play` and raises a missing-handler error rather than falling back to `team_play`
+
+#### Scenario: Explicit 7-handler player script referencing team preamble helpers
+- **WHEN** `preamble.lua` defines shared helper functions (e.g. `press_or_defend`, `defender_with_ball`) without `team_play`, and a player's `script.lua` explicitly assigns all 7 handlers (`i_have_ball = defender_with_ball`, `ball_is_free = press_or_defend`, ..., `i_have_set_piece = default_set_piece_kick`)
+- **THEN** `make_decision()` invokes each assigned handler directly for its matching state without any fallback chain
 
 #### Scenario: DSL-aligned loop via iterator helpers
 - **WHEN** a team preamble iterates (without nesting) with `each(...)` or `order_by_distance_asc(...)` over an explicit squad-number list or `teammate_numbers()` / `opponent_numbers()`, and does not call `get_teammates()` or `get_opponents()`
@@ -261,11 +273,15 @@ Team-owned scripts — Layer 3 `teams/<id>/preamble.lua` (`team_play` default ha
 
 ### Requirement: TeamRepository Contract and Filesystem Team Layout
 
-`FsTeamRepository::new(base)` SHALL implement `TeamRepository::load_team(team_id) -> Result<TeamRecord, String>` by reading `<base>/<team_id>/preamble.lua`, reading optional `<base>/<team_id>/meta.toml` (`display_name: String`, defaulting `TeamRecord::display_name` to `team_id` when `meta.toml` is absent), and scanning subdirectories of `<base>/<team_id>/players/` sorted lexicographically by directory name (requiring `>= 1` player). Each player directory MUST contain `static.toml` and `tactical.toml` and MAY contain `script.lua` (`None` -> empty script inheriting `team_play`).
+`FsTeamRepository::new(base)` SHALL implement `TeamRepository::load_team(team_id) -> Result<TeamRecord, String>` by reading `<base>/<team_id>/preamble.lua`, reading optional `<base>/<team_id>/meta.toml` (`display_name: String`, defaulting `TeamRecord::display_name` to `team_id` when `meta.toml` is absent), and scanning subdirectories of `<base>/<team_id>/players/` sorted lexicographically by directory name (requiring `>= 1` player). Each player directory MUST contain `static.toml`, `tactical.toml`, and `script.lua`.
 
 #### Scenario: Player TOML schemas, tactical squad numbers, and custom play regions
 - **WHEN** `FsTeamRepository` loads a team directory
-- **THEN** `meta.toml` (when present) provides `display_name: String` (or `TeamRecord::display_name` defaults to `team_id`), `static.toml` provides non-empty `name: String` and `u32` rates (`reaction_rate`, `speed_rate`, `tackle_rate`, `shot_power`, `shot_accuracy` in `10..=100`), and `tactical.toml` provides `number: u32` (`1..=N` contiguous tactical squad index, distinct from future cosmetic shirt numbers), optional `[play_positions]` (keys like `attack`/`defence` consumed only by scripts via `my_regions()`), and `[set_piece_positions]`
+- **THEN** `meta.toml` (when present) provides `display_name: String` (or `TeamRecord::display_name` defaults to `team_id`), `static.toml` provides non-empty `name: String` and `u32` rates (`reaction_rate`, `speed_rate`, `tackle_rate`, `shot_power`, `shot_accuracy` in `10..=100`), and `tactical.toml` provides `number: u32` (`1..=N` contiguous tactical squad index, distinct from future cosmetic shirt numbers), optional `[play_positions]` (keys like `attack`/`defence` consumed only by scripts via `my_regions()`), and `[set_piece_positions]`, and `script.lua` provides the player's script string
+
+#### Scenario: Missing player `script.lua` fails team loading
+- **WHEN** `FsTeamRepository` loads a team directory where a player directory omits `script.lua`
+- **THEN** `load_team` returns `Err(...)` naming the missing `script.lua`
 
 ### Requirement: Script Testing Infrastructure (`ynwa-script-tests`)
 

@@ -92,34 +92,6 @@ fn test_dispatch_opponent_has_ball() {
     assert_eq!(reason.as_deref(), Some("spy:opponent_has_ball"));
 }
 
-// --- Priority: player_play overrides team_play ---
-
-#[test]
-fn test_dispatch_player_play_overrides_team_play() {
-    let spy = load_test_script("dispatch_spy.lua");
-    let player_script = format!(
-        "{}\nplayer_play = {{ opponent_has_ball = function() return {{action = \"stop\", reason = \"player:override\"}} end }}",
-        spy
-    );
-    let players = vec![
-        spy_player(Team::A, 1, &player_script),
-        spy_player(Team::A, 2, &spy),
-        spy_player(Team::B, 1, &spy),
-    ];
-    let mut game = create_test_game_with_all_preambles_and_stage(players, GameStage::Play);
-    // Ball possessed by Team B → opponent_has_ball state for the Team A caller
-    game.state.ball_state.possessed_by = Some(2);
-    game.state.ball_state.last_possessing_team = Some(Team::B);
-    request_decisions_for_all(&mut game);
-    let decision_maker = ScriptedDecisionMaker::new(&game).expect("ScriptedDecisionMaker");
-    let mut decision_system = DecisionSystem::new().with_decision_maker(Box::new(decision_maker));
-    decision_system.update(&mut game, 1.0);
-
-    let state = &game.state().player_states[0];
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert_eq!(state.decision_reason.as_deref(), Some("player:override"));
-}
-
 // --- Setup stage: set-piece dispatch ---
 
 fn run_setup_dispatch(
@@ -144,10 +116,8 @@ fn run_setup_dispatch(
 }
 
 const SET_PIECE_SPY: &str = r#"
-team_play = {
-    team_has_set_piece    = function() return {action = "stop", reason = "spy:team_has_set_piece"} end,
-    opponent_has_set_piece = function() return {action = "stop", reason = "spy:opponent_has_set_piece"} end,
-}
+function team_has_set_piece() return {action = "stop", reason = "spy:team_has_set_piece"} end
+function opponent_has_set_piece() return {action = "stop", reason = "spy:opponent_has_set_piece"} end
 "#;
 
 #[test]
@@ -178,50 +148,6 @@ fn test_setup_dispatch_opponent_has_set_piece_team_b() {
     assert_eq!(reason.as_deref(), Some("spy:opponent_has_set_piece"));
 }
 
-#[test]
-fn test_setup_dispatch_player_play_overrides_team_play() {
-    let script = r#"
-player_play = {
-    team_has_set_piece = function() return {action = "stop", reason = "player:team_has_set_piece"} end,
-}
-team_play = {
-    team_has_set_piece    = function() return {action = "stop", reason = "team:team_has_set_piece"} end,
-    opponent_has_set_piece = function() return {action = "stop", reason = "team:opponent_has_set_piece"} end,
-}
-"#;
-    let (_, reason, error) = run_setup_dispatch(Team::A, Some(Team::A), script);
-    assert!(error.is_none(), "dispatch error: {:?}", error);
-    assert_eq!(reason.as_deref(), Some("player:team_has_set_piece"));
-}
-
-#[test]
-fn test_setup_dispatch_team_play_overrides_builtin_default() {
-    let script = r#"
-team_play = {
-    team_has_set_piece = function() return {action = "stop", reason = "team:team_has_set_piece"} end,
-}
-"#;
-    let (_, reason, error) = run_setup_dispatch(Team::A, Some(Team::A), script);
-    assert!(error.is_none(), "dispatch error: {:?}", error);
-    assert_eq!(reason.as_deref(), Some("team:team_has_set_piece"));
-}
-
-#[test]
-fn test_setup_dispatch_builtin_default_team_has_set_piece() {
-    let (decision, reason, error) = run_setup_dispatch(Team::A, Some(Team::A), "");
-    assert!(error.is_none(), "dispatch error: {:?}", error);
-    assert_eq!(reason.as_deref(), Some("run_to_attack_position"));
-    assert!(matches!(decision, Some(Decision::Run(_))));
-}
-
-#[test]
-fn test_setup_dispatch_builtin_default_opponent_has_set_piece() {
-    let (decision, reason, error) = run_setup_dispatch(Team::A, Some(Team::B), "");
-    assert!(error.is_none(), "dispatch error: {:?}", error);
-    assert_eq!(reason.as_deref(), Some("run_to_defence_position"));
-    assert!(matches!(decision, Some(Decision::Run(_))));
-}
-
 // --- Restart stage: i_have_set_piece dispatch ---
 
 fn run_restart_dispatch(
@@ -245,28 +171,11 @@ fn run_restart_dispatch(
 }
 
 #[test]
-fn test_restart_dispatch_team_play_i_have_set_piece() {
+fn test_restart_dispatch_i_have_set_piece() {
     let script = r#"
-team_play = {
-    i_have_set_piece = function() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "team:i_have_set_piece"} end,
-}
+function i_have_set_piece() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "spy:i_have_set_piece"} end
 "#;
     let (_, reason, error) = run_restart_dispatch(Team::A, script);
     assert!(error.is_none(), "dispatch error: {:?}", error);
-    assert_eq!(reason.as_deref(), Some("team:i_have_set_piece"));
-}
-
-#[test]
-fn test_restart_dispatch_player_play_overrides_team_play() {
-    let script = r#"
-player_play = {
-    i_have_set_piece = function() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "player:i_have_set_piece"} end,
-}
-team_play = {
-    i_have_set_piece = function() return {action = "kick", target = {x = 50, z = 30}, speed = 17.0, reason = "team:i_have_set_piece"} end,
-}
-"#;
-    let (_, reason, error) = run_restart_dispatch(Team::A, script);
-    assert!(error.is_none(), "dispatch error: {:?}", error);
-    assert_eq!(reason.as_deref(), Some("player:i_have_set_piece"));
+    assert_eq!(reason.as_deref(), Some("spy:i_have_set_piece"));
 }
