@@ -22,6 +22,7 @@ Currently `stdlib.lua` represents players as bare squad numbers and duplicates e
 ### Modified Capabilities
 - `scripting-and-protocols`:
   - Modify `Engine Preamble Layer Boundaries (Layers 1 and 2)` — replace bare-number player queries, side-split predicates, and `pass*_to(number)` scenarios with `player`/`player_list` constructors, unified `is_free` / `is_{ahead,behind,left,right}`, overloaded `player | position` queries, and `pass*_to(player)` scenarios; add a scenario verifying that `teammates(...)` excludes the current player even in explicit lists.
+  - Modify `Reference kick speed selection in stdlib.lua` — update `pass_to(number)` / `pass_{ahead,behind,left,right}_to(number)` scenario references to `teammate(n)`.
   - Modify `Bounded Loop Iterators in stdlib.lua` — update `each` for `player_list` and replace `order_by_distance_asc` scenarios with scenarios covering all 8 `order_by_<key>_<dir>` iterators (stable tie-breaking, ascending/descending, teammates and opponents).
   - Modify `Team and Player Script Authoring Rules (Layers 3 and 4)` — update loop authoring scenario to reference `teammates(...)` / `opponents(...)` and the `order_by_*` iterators.
 
