@@ -188,7 +188,7 @@ fn test_directional_position_helpers_symmetric_across_teams() {
 
     for (direction, expected_a, expected_b) in cases {
         let script = format!(
-            "function make_decision() return run_to_position(position_{direction}(ball_position(), 5.0)) end"
+            "function make_decision() return run_to(position_{direction}(ball_position(), 5.0)) end"
         );
         let decision_a =
             run_caller_decision(Team::A, &script, caller, (0.0, 0.0), (0.0, 0.0), ball);
@@ -255,6 +255,142 @@ fn test_directional_pass_actions_are_symmetric_across_teams() {
     }
 }
 
+/// Returns whether `is_in_area(ball_position(), area)` holds for a `team` caller with the ball
+/// at the given display position.
+fn is_in_area_for_team(team: Team, area: &str, ball: (f32, f32)) -> bool {
+    let script = format!(
+        r#"
+function make_decision()
+    if is_in_area(ball_position(), {area}) then
+        return {{action = "stop"}}
+    end
+    return {{action = "kick", target = {{x = 10.0, z = 10.0}}, speed = 17.0}}
+end
+"#
+    );
+    let decision = run_caller_decision(
+        team,
+        &script,
+        (10.0, 10.0),
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (ball.0, ball.1, 0.0, 0.0),
+    );
+    matches!(decision, Decision::Stop)
+}
+
+#[test]
+fn test_named_zone_membership_is_opposite_for_both_teams() {
+    // The football field is 68 m wide and 104.61538 m long.
+    let (width, length) = (68.0_f32, 104.615_38_f32);
+    // (physical ball position, area expression, Team A sees it inside, Team B sees it inside)
+    let cases: &[((f32, f32), &str, bool, bool)] = &[
+        ((10.0, 0.5 * length), "left_half()", true, false),
+        ((10.0, 0.5 * length), "right_half()", false, true),
+        ((width - 10.0, 0.5 * length), "left_half()", false, true),
+        ((0.5 * width, 10.0), "own_half()", true, false),
+        ((0.5 * width, 10.0), "opponent_half()", false, true),
+        ((0.5 * width, length - 10.0), "own_half()", false, true),
+        ((0.5 * width, 5.0), "own_penalty_area()", true, false),
+        ((0.5 * width, 5.0), "opponent_penalty_area()", false, true),
+        (
+            (0.5 * width, length - 5.0),
+            "own_penalty_area()",
+            false,
+            true,
+        ),
+        (
+            (0.5 * width, length - 5.0),
+            "opponent_penalty_area()",
+            true,
+            false,
+        ),
+    ];
+
+    for &(ball, area, expected_a, expected_b) in cases {
+        assert_eq!(
+            is_in_area_for_team(Team::A, area, ball),
+            expected_a,
+            "Team A {area} at {ball:?}"
+        );
+        assert_eq!(
+            is_in_area_for_team(Team::B, area, ball),
+            expected_b,
+            "Team B {area} at {ball:?}"
+        );
+    }
+}
+
+#[test]
+fn test_grid_region_membership_is_opposite_for_both_teams() {
+    // Football-field cell size: 68 / 26 = 104.61538 / 40 ≈ 2.6154 m.
+    let (width, length) = (68.0_f32, 104.615_38_f32);
+    let cases: &[((f32, f32), &str, bool, bool)] = &[
+        ((1.0, 1.0), "region(\"A1\", \"A1\")", true, false),
+        ((1.0, 1.0), "region(\"Z40\", \"Z40\")", false, true),
+        (
+            (width - 1.0, length - 1.0),
+            "region(\"A1\", \"A1\")",
+            false,
+            true,
+        ),
+        (
+            (width - 1.0, length - 1.0),
+            "region(\"Z40\", \"Z40\")",
+            true,
+            false,
+        ),
+    ];
+
+    for &(ball, area, expected_a, expected_b) in cases {
+        assert_eq!(
+            is_in_area_for_team(Team::A, area, ball),
+            expected_a,
+            "Team A {area} at {ball:?}"
+        );
+        assert_eq!(
+            is_in_area_for_team(Team::B, area, ball),
+            expected_b,
+            "Team B {area} at {ball:?}"
+        );
+    }
+}
+
+#[test]
+fn test_kick_to_region_is_symmetric_across_teams() {
+    let script = r#"
+function make_decision()
+    return kick_to(region("L36", "O39"))
+end
+"#;
+    let (field_width, field_length) = (68.0_f32, 104.615_38_f32);
+    let physical = ((10.0, 10.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0, 0.0, 0.0));
+
+    let team_a = point_of(&run_caller_decision(
+        Team::A,
+        script,
+        physical.0,
+        physical.1,
+        physical.2,
+        physical.3,
+    ));
+    let team_b = point_of(&run_caller_decision(
+        Team::B,
+        script,
+        physical.0,
+        physical.1,
+        physical.2,
+        physical.3,
+    ));
+
+    assert_point_near(team_a, grid_region_center(12, 36, 15, 39), "Team A");
+    assert!(
+        (team_a.0 + team_b.0 - field_width).abs() < 0.01
+            && (team_a.1 + team_b.1 - field_length).abs() < 0.01,
+        "Team B {team_b:?} should be the 180-degree reflection of Team A {team_a:?}"
+    );
+}
+
 #[test]
 fn test_corner_side_is_symmetric_across_teams() {
     // The same physical corner must read as opposite sides because `ball_position()` is in
@@ -262,10 +398,10 @@ fn test_corner_side_is_symmetric_across_teams() {
     let script = r#"
 function make_decision()
     assert(is_corner(), "a corner kick must be in progress")
-    if is_corner() and is_in_left_half(ball_position()) then
-        return run_to_position({x = 1.0, y = 0.0, z = 1.0})
+    if is_corner() and is_in_area(ball_position(), left_half()) then
+        return run_to({x = 1.0, y = 0.0, z = 1.0})
     end
-    return run_to_position({x = 2.0, y = 0.0, z = 2.0})
+    return run_to({x = 2.0, y = 0.0, z = 2.0})
 end
 "#;
     let field_width = 68.0_f32;
@@ -318,39 +454,97 @@ end
     }
 }
 
+/// Center of a rectangular field zone as stored in display orientation for `team`.
+fn zone_center(name: &str, team: Team) -> (f32, f32) {
+    use uom::si::length::meter;
+    use ynwa_core::field::zones::ZoneGeometry;
+    let field = ynwa_football::field_builder::create_football_field();
+    let zone = field.get_zone(name, Some(team)).expect("zone must exist");
+    let ZoneGeometry::Rectangle(ref rect) = zone.geometry else {
+        panic!("zone must be a Rectangle");
+    };
+    (
+        (rect.min.x.get::<meter>() + rect.max.x.get::<meter>()) / 2.0,
+        (rect.min.z.get::<meter>() + rect.max.z.get::<meter>()) / 2.0,
+    )
+}
+
+/// Center of a grid region on the football field in Team A (display) orientation.
+fn grid_region_center(from_col: u32, from_row: u32, to_col: u32, to_row: u32) -> (f32, f32) {
+    use uom::si::length::meter;
+    let field = ynwa_football::field_builder::create_football_field();
+    let cell_w = field.width().get::<meter>() / field.grid_columns() as f32;
+    let cell_h = field.length().get::<meter>() / field.grid_rows() as f32;
+    (
+        ((from_col - 1 + to_col) as f32) * cell_w / 2.0,
+        ((from_row - 1 + to_row) as f32) * cell_h / 2.0,
+    )
+}
+
+fn assert_point_near(actual: (f32, f32), expected: (f32, f32), label: &str) {
+    assert!(
+        (actual.0 - expected.0).abs() < 0.01 && (actual.1 - expected.1).abs() < 0.01,
+        "{label}: expected {expected:?}, got {actual:?}"
+    );
+}
+
 #[test]
-fn test_kick_to_region_is_symmetric_across_teams() {
-    let script = r#"
-function make_decision()
-    return kick_to_region("L36", "O39")
-end
-"#;
-    let field_width = 68.0_f32;
-    let field_length = 104.615_38_f32;
+fn test_run_to_area_is_symmetric_across_teams() {
+    let script = "function make_decision() return run_to(left_half()) end";
+    let (field_width, field_length) = (68.0_f32, 104.615_38_f32);
+    let physical = ((10.0, 10.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0, 0.0, 0.0));
+
     let team_a = point_of(&run_caller_decision(
         Team::A,
         script,
-        (10.0, 10.0),
-        (0.0, 0.0),
-        (0.0, 0.0),
-        (0.0, 0.0, 0.0, 0.0),
+        physical.0,
+        physical.1,
+        physical.2,
+        physical.3,
     ));
     let team_b = point_of(&run_caller_decision(
         Team::B,
         script,
-        (10.0, 10.0),
-        (0.0, 0.0),
-        (0.0, 0.0),
-        (0.0, 0.0, 0.0, 0.0),
+        physical.0,
+        physical.1,
+        physical.2,
+        physical.3,
     ));
 
-    // L12..O39 center: x = (11 + 15) * cell_w / 2 = W/2, z = (35 + 39) * cell_h / 2.
-    let cell_height = field_length / 40.0;
-    let expected_a = (field_width / 2.0, 37.0 * cell_height);
+    // `left_half()` center in team orientation is (W/4, L/2).
+    assert_point_near(team_a, (field_width / 4.0, field_length / 2.0), "Team A");
     assert!(
-        (team_a.0 - expected_a.0).abs() < 0.01 && (team_a.1 - expected_a.1).abs() < 0.01,
-        "Team A expected the region center {expected_a:?}, got {team_a:?}"
+        (team_a.0 + team_b.0 - field_width).abs() < 0.01
+            && (team_a.1 + team_b.1 - field_length).abs() < 0.01,
+        "Team B {team_b:?} should be the 180-degree reflection of Team A {team_a:?}"
     );
+}
+
+#[test]
+fn test_kick_to_area_is_symmetric_across_teams() {
+    let script = "function make_decision() return kick_to(opponent_penalty_area()) end";
+    let (field_width, field_length) = (68.0_f32, 104.615_38_f32);
+    let physical = ((10.0, 10.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0, 0.0, 0.0));
+
+    let team_a = point_of(&run_caller_decision(
+        Team::A,
+        script,
+        physical.0,
+        physical.1,
+        physical.2,
+        physical.3,
+    ));
+    let team_b = point_of(&run_caller_decision(
+        Team::B,
+        script,
+        physical.0,
+        physical.1,
+        physical.2,
+        physical.3,
+    ));
+
+    // Team A's opponent penalty area is `penalty_area_b` in display orientation.
+    assert_point_near(team_a, zone_center("penalty_area", Team::B), "Team A");
     assert!(
         (team_a.0 + team_b.0 - field_width).abs() < 0.01
             && (team_a.1 + team_b.1 - field_length).abs() < 0.01,

@@ -46,7 +46,7 @@ function midfielder_without_ball()
 end
 
 function forward_with_ball(my_number)
-    if is_in_region(SHOOTING_ZONE_FROM, SHOOTING_ZONE_TO) then
+    if is_in_area(my_position(), region(SHOOTING_ZONE_FROM, SHOOTING_ZONE_TO)) then
         return kick_to_opponent_goal()
     end
 
@@ -61,14 +61,14 @@ function forward_with_ball(my_number)
         end
     end
 
-    return run_to_region(SHOOTING_ZONE_FROM, SHOOTING_ZONE_TO)
+    return run_to(region(SHOOTING_ZONE_FROM, SHOOTING_ZONE_TO))
 end
 
 -- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
 function take_or_hold_attack()
     local ball = ball_position()
     if is_among_closest_to_ball(1) then
-        return run_to_position(ball, "take set piece")
+        return run_to(ball, "take set piece")
     end
     return run_to_attack_position("set-piece shape")
 end

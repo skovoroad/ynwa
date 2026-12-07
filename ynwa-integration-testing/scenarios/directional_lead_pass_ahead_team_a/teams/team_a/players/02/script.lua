@@ -2,7 +2,7 @@ function i_have_ball() return stop("hold") end
 
 function ball_is_free() return stop("hold") end
 
-function team_has_ball() return run_to_position(position_ahead(my_position(), 50)) end
+function team_has_ball() return run_to(position_ahead(my_position(), 50)) end
 
 function opponent_has_ball() return stop("hold") end
 

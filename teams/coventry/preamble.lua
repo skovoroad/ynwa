@@ -5,11 +5,11 @@ function goalkeeper_cover_position()
     if distance(my_position(), ball_position()) < 10 then
         return chase_ball("goalkeeper's jump")
     end
-    if is_in_left_half(ball_position()) then
-        return run_to_region("M1", "M2", "left side")
+    if is_in_area(ball_position(), left_half()) then
+        return run_to(region("M1", "M2"), "left side")
     end
-    if is_in_right_half(ball_position()) then
-        return run_to_region("N1", "N2", "right side")
+    if is_in_area(ball_position(), right_half()) then
+        return run_to(region("N1", "N2"), "right side")
     end
     return default_goalkeeper_cover_position()
 end
@@ -25,7 +25,7 @@ end
 function take_or_hold_attack()
     local ball = ball_position()
     if is_among_closest_to_ball(1) then
-        return run_to_position(ball, "take set piece")
+        return run_to(ball, "take set piece")
     end
     return run_to_attack_position("set-piece shape")
 end
@@ -41,7 +41,7 @@ function defender_while_team_has_ball()
 end
 
 function midfielder_while_opponent_has_ball()
-    if ball_is_in_region("E8", "V20") then
+    if is_in_area(ball_position(), region("E8", "V20")) then
         return chase_ball("6/8 logic")
     end
     return press_ball_or_defend()
@@ -90,10 +90,10 @@ function wide_midfielder_with_ball()
     if pass ~= nil then
         return pass
     end
-    if is_in_opponent_penalty_area() then
+    if is_in_area(my_position(), opponent_penalty_area()) then
         return kick_to_opponent_goal()
     end
-    return run_to_opponent_penalty_area()
+    return run_to(opponent_penalty_area())
 end
 
 function central_midfielder_with_ball()
@@ -104,15 +104,15 @@ function central_midfielder_with_ball()
     if pass ~= nil then
         return pass
     end
-    if is_in_opponent_penalty_area() then
+    if is_in_area(my_position(), opponent_penalty_area()) then
         return kick_to_opponent_goal()
     end
     return run_to_attack_position("experimental")
 end
 
 function forward_with_ball()
-    if is_in_opponent_penalty_area() then
+    if is_in_area(my_position(), opponent_penalty_area()) then
         return kick_to_opponent_goal()
     end
-    return run_to_opponent_penalty_area()
+    return run_to(opponent_penalty_area())
 end

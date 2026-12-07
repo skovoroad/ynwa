@@ -1,8 +1,8 @@
 function i_have_ball()
-    if is_in_region("C30", "G40") then
+    if is_in_area(my_position(), region("C30", "G40")) then
         return pass_to_free_or_nearest({9, 10, 7, 11})
     end
-    return run_to_region("C30", "G40", "fullback 2 logic")
+    return run_to(region("C30", "G40"), "fullback 2 logic")
 end
 
 ball_is_free = press_ball_or_defend

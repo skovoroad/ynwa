@@ -44,11 +44,20 @@ do
         return parse_col(col_str), tonumber(row_str)
     end
 
-    -- Returns true if my position is inside the region object {min_x, max_x, min_z, max_z}.
-    local function is_in_region_obj(region)
-        local pos = my_position()
-        return pos.x >= region.min_x and pos.x < region.max_x
-           and pos.z >= region.min_z and pos.z < region.max_z
+    -- Metric bounds {min_x, max_x, min_z, max_z} of a grid region object {from, to}.
+    local function region_bounds(r)
+        local cell_w = GAME_DATA.field.width / GAME_DATA.field.columns
+        local cell_h = GAME_DATA.field.length / GAME_DATA.field.rows
+
+        local from_col, from_row = parse_notation(r.from)
+        local to_col,   to_row   = parse_notation(r.to)
+
+        return {
+            min_x = (from_col - 1) * cell_w,
+            max_x = to_col * cell_w,
+            min_z = (from_row - 1) * cell_h,
+            max_z = to_row * cell_h,
+        }
     end
 
     -- Action: run to center of a region object {min_x, max_x, min_z, max_z}.
@@ -145,6 +154,47 @@ do
     -- =========================================================================
     -- Public API
     -- =========================================================================
+
+    -- -----------------------------------------------------------------------------
+    -- Areas
+    -- -----------------------------------------------------------------------------
+
+    -- Grid region covering cells `from` through `to` (inclusive).
+    function region(from, to)
+        return {from = from, to = to}
+    end
+
+    -- Opponent penalty area in team orientation.
+    function opponent_penalty_area()
+        local zone = get_opponent_penalty_area()
+        return {min_x = zone.min_x, max_x = zone.max_x, min_z = zone.min_z, max_z = zone.max_z}
+    end
+
+    -- Own penalty area in team orientation.
+    function own_penalty_area()
+        local zone = get_own_penalty_area()
+        return {min_x = zone.min_x, max_x = zone.max_x, min_z = zone.min_z, max_z = zone.max_z}
+    end
+
+    -- Left half in team orientation (X = 0 is the left touchline).
+    function left_half()
+        return {min_x = 0.0, max_x = GAME_DATA.field.width / 2, min_z = 0.0, max_z = GAME_DATA.field.length}
+    end
+
+    -- Right half in team orientation.
+    function right_half()
+        return {min_x = GAME_DATA.field.width / 2, max_x = GAME_DATA.field.width, min_z = 0.0, max_z = GAME_DATA.field.length}
+    end
+
+    -- Own half in team orientation (Z = 0 is the own goal line).
+    function own_half()
+        return {min_x = 0.0, max_x = GAME_DATA.field.width, min_z = 0.0, max_z = GAME_DATA.field.length / 2}
+    end
+
+    -- Opponent half in team orientation (Z = length is the opponent goal line).
+    function opponent_half()
+        return {min_x = 0.0, max_x = GAME_DATA.field.width, min_z = GAME_DATA.field.length / 2, max_z = GAME_DATA.field.length}
+    end
 
     -- -----------------------------------------------------------------------------
     -- Queries
@@ -268,42 +318,28 @@ do
     -- Predicates
     -- -----------------------------------------------------------------------------
 
-    -- Returns true if my position is inside the region defined by grid notation (e.g. "A1", "Z44").
-    function is_in_region(from_notation, to_notation)
-        local cell_w = GAME_DATA.field.width / GAME_DATA.field.columns
-        local cell_h = GAME_DATA.field.length / GAME_DATA.field.rows
+    -- Returns true when `pos` lies inside `area` (grid region or named zone). Interior max
+    -- edges are exclusive so adjacent areas partition the pitch; the outer pitch boundary
+    -- stays inclusive so touchline and goal-line positions belong to the containing area.
+    function is_in_area(pos, area)
+        local bounds = area
+        if area.from ~= nil then bounds = region_bounds(area) end
 
-        local from_col, from_row = parse_notation(from_notation)
-        local to_col,   to_row   = parse_notation(to_notation)
+        local inside_x
+        if bounds.max_x >= GAME_DATA.field.width then
+            inside_x = pos.x >= bounds.min_x and pos.x <= bounds.max_x
+        else
+            inside_x = pos.x >= bounds.min_x and pos.x < bounds.max_x
+        end
 
-        local min_x = (from_col - 1) * cell_w
-        local max_x = to_col * cell_w
-        local min_z = (from_row - 1) * cell_h
-        local max_z = to_row * cell_h
+        local inside_z
+        if bounds.max_z >= GAME_DATA.field.length then
+            inside_z = pos.z >= bounds.min_z and pos.z <= bounds.max_z
+        else
+            inside_z = pos.z >= bounds.min_z and pos.z < bounds.max_z
+        end
 
-        local pos = my_position()
-        return pos.x >= min_x and pos.x < max_x and pos.z >= min_z and pos.z < max_z
-    end
-
-    -- Returns true if the ball is inside the region defined by grid notation (e.g. "A1", "Z44").
-    function ball_is_in_region(from_notation, to_notation)
-        local cell_w = GAME_DATA.field.width / GAME_DATA.field.columns
-        local cell_h = GAME_DATA.field.length / GAME_DATA.field.rows
-
-        local from_col, from_row = parse_notation(from_notation)
-        local to_col,   to_row   = parse_notation(to_notation)
-
-        local min_x = (from_col - 1) * cell_w
-        local max_x = to_col * cell_w
-        local min_z = (from_row - 1) * cell_h
-        local max_z = to_row * cell_h
-
-        local pos = ball_position()
-        return pos.x >= min_x and pos.x < max_x and pos.z >= min_z and pos.z < max_z
-    end
-
-    function is_in_opponent_penalty_area()
-        return is_in_region_obj(get_opponent_penalty_area())
+        return inside_x and inside_z
     end
 
     -- Returns true when the set piece being played is a corner kick.
@@ -324,16 +360,6 @@ do
     -- Returns true when the set piece being played is a kick-off.
     function is_kick_off()
         return stage_reason() == "kick off"
-    end
-
-    -- Returns true when `pos` is on the left side of the pitch midline (X = 0 is the left wing).
-    function is_in_left_half(pos)
-        return pos.x < GAME_DATA.field.width / 2
-    end
-
-    -- Returns true when `pos` is on the right side of the pitch midline.
-    function is_in_right_half(pos)
-        return pos.x > GAME_DATA.field.width / 2
     end
 
     -- Returns true if no opponent is strictly within FREE_PLAYER_RADIUS of the teammate.
@@ -431,42 +457,57 @@ do
         }
     end
 
-    -- Returns a Run decision targeting an opaque position clamped to the field.
-    function run_to_position(pos, reason)
-        local clamped = clamp_to_field(pos, 0.0)
+    -- Returns a Run decision targeting a position clamped to the field, a grid region, or the
+    -- metric center of a named zone.
+    function run_to(target, reason)
+        if target.from ~= nil then
+            return {
+                action = "run",
+                target_type = "region",
+                target = {from = target.from, to = target.to},
+                reason = compose_reason(reason, "run_to_region:" .. target.from .. "-" .. target.to)
+            }
+        end
+
+        local point
+        local builtin
+        if target.min_x ~= nil then
+            point = {x = (target.min_x + target.max_x) / 2, z = (target.min_z + target.max_z) / 2}
+            builtin = string.format("run_to_area(%.1f,%.1f)", point.x, point.z)
+        else
+            point = clamp_to_field(target, 0.0)
+            builtin = string.format("run_to_position(%.1f,%.1f)", point.x, point.z)
+        end
+
         return {
             action = "run",
             target_type = "point",
-            target = {x = clamped.x, z = clamped.z, y = 0},
-            reason = compose_reason(reason, string.format("run_to_position(%.1f,%.1f)", clamped.x, clamped.z)),
+            target = {x = point.x, z = point.z, y = 0},
+            reason = compose_reason(reason, builtin),
         }
     end
 
-    -- Returns a Run decision targeting a grid region.
-    function run_to_region(from_notation, to_notation, reason)
-        return {
-            action = "run",
-            target_type = "region",
-            target = {from = from_notation, to = to_notation},
-            reason = compose_reason(reason, "run_to_region:" .. from_notation .. "-" .. to_notation)
-        }
-    end
+    -- Returns a Kick decision at the pass reference speed aimed at a position clamped to the
+    -- field, the metric center of a grid region, or the metric center of a named zone.
+    function kick_to(target, reason)
+        if target.from ~= nil then
+            local bounds = region_bounds(target)
+            local center = {x = (bounds.min_x + bounds.max_x) / 2, z = (bounds.min_z + bounds.max_z) / 2}
+            return kick_to_position(center, PASS_SPEED,
+                compose_reason(reason, "kick_to_region:" .. target.from .. "-" .. target.to))
+        end
 
-    -- Returns a Kick decision aimed at the metric center of grid region `from_notation:to_notation`
-    -- at the pass reference speed.
-    function kick_to_region(from_notation, to_notation, reason)
-        local cell_w = GAME_DATA.field.width / GAME_DATA.field.columns
-        local cell_h = GAME_DATA.field.length / GAME_DATA.field.rows
+        local point
+        local builtin
+        if target.min_x ~= nil then
+            point = {x = (target.min_x + target.max_x) / 2, z = (target.min_z + target.max_z) / 2}
+            builtin = string.format("kick_to_area(%.1f,%.1f)", point.x, point.z)
+        else
+            point = clamp_to_field(target, 0.0)
+            builtin = string.format("kick_to_position(%.1f,%.1f)", point.x, point.z)
+        end
 
-        local from_col, from_row = parse_notation(from_notation)
-        local to_col,   to_row   = parse_notation(to_notation)
-
-        local center = {
-            x = ((from_col - 1) + to_col) * cell_w / 2,
-            z = ((from_row - 1) + to_row) * cell_h / 2,
-        }
-        return kick_to_position(center, PASS_SPEED,
-            compose_reason(reason, "kick_to_region:" .. from_notation .. "-" .. to_notation))
+        return kick_to_position(point, PASS_SPEED, compose_reason(reason, builtin))
     end
 
     -- Returns a Kick decision leading the teammate to where they will be when the ball arrives.
@@ -529,12 +570,6 @@ do
         local pos = my_regions()["defence"]
         if pos == nil then return stop("no_defence_position") end
         return run_to_region_obj(pos, compose_reason(reason, "run_to_defence_position"))
-    end
-
-    -- Run to center of opponent penalty area.
-    function run_to_opponent_penalty_area(reason)
-        local pa = get_opponent_penalty_area()
-        return run_to_region_obj(pa, compose_reason(reason, "run_to_opponent_penalty_area"))
     end
 
     -- Action: stay on the goal line at defence Z, tracking ball X clamped to goal width.

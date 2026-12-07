@@ -20,25 +20,25 @@ function nonforward_with_ball()
     end
 
     -- I'm ahead: push into penalty area or shoot
-    if is_in_opponent_penalty_area() then
+    if is_in_area(my_position(), opponent_penalty_area()) then
         return kick_to_opponent_goal()
     end
-    return run_to_opponent_penalty_area()
+    return run_to(opponent_penalty_area())
 end
 
 function forward_with_ball()
     -- Shoot in the opponent penalty area; otherwise carry the ball into it.
-    if is_in_opponent_penalty_area() then
+    if is_in_area(my_position(), opponent_penalty_area()) then
         return kick_to_opponent_goal()
     end
-    return run_to_opponent_penalty_area()
+    return run_to(opponent_penalty_area())
 end
 
 -- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
 function take_or_hold_attack()
     local ball = ball_position()
     if is_among_closest_to_ball(1) then
-        return run_to_position(ball, "take set piece")
+        return run_to(ball, "take set piece")
     end
     return run_to_attack_position("set-piece shape")
 end

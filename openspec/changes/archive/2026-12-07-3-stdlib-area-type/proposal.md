@@ -29,5 +29,7 @@ FootballScript treats grid regions (`region A1:B2`) and named pitch zones (`oppo
 - `ynwa-scripts/preambles/stdlib.lua`
 - `teams/{arsenal,bournemouth,coventry,derby}/`
 - `ynwa-script-tests`
+- `ynwa-integration-testing/scenarios/**` (fixture scripts using `run_to_position`)
+- `context/user-docs/template/preamble.lua`
 - `openspec/specs/scripting-and-protocols/spec.md`
 

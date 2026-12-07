@@ -211,177 +211,383 @@ fn test_dispatch_handler_returns_run_decision() {
     );
 }
 
-#[test]
-fn test_is_in_region_true() {
-    // Field: 100w × 60l, 26 cols × 44 rows → cell_w = 100/26 ≈ 3.846, cell_h = 60/44 ≈ 1.364
-    // Player placed at (50, 0, 30) by default. Region M20:N25 should contain it.
-    // col M=13, row 20: min_x=(13-1)*3.846=46.15, max_x=14*3.846=53.85
-    //                   min_z=(20-1)*1.364=25.91,  max_z=25*1.364=34.09
-    let script = r#"
+// --- area concept: `region`, named zone getters, `is_in_area` ---
+
+/// Area bounds as `(min_x, max_x, min_z, max_z)`.
+type AreaBounds = (f32, f32, f32, f32);
+
+/// Pitch corner and its membership in `left_half`, `right_half`, `own_half`, `opponent_half`.
+type CornerMembership = ((f32, f32), bool, bool, bool, bool);
+
+/// Runs `script` for a single caller of `team` on the football field placed at `display`.
+fn run_team_caller(
+    team: ynwa_core::team::Team,
+    script: &str,
+    display: (f32, f32),
+) -> ynwa_core::game::PlayerState {
+    let mut game = create_test_game_with_all_preambles(vec![make_player(team, 1, script)]);
+    place_player(&mut game, 0, display.0, display.1);
+    run_caller(game)
+}
+
+/// Runs `is_in_area(my_position(), area)` for a caller of `team` placed at `display`.
+fn assert_area_membership(
+    team: ynwa_core::team::Team,
+    display: (f32, f32),
+    area: &str,
+    expected: bool,
+) {
+    let script = format!(
+        r#"
 function make_decision()
-    if is_in_region("M20", "N25") then
-        return {action = "stop"}
+    if is_in_area(my_position(), {area}) then
+        return {{action = "stop"}}
     else
-        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
+        return {{action = "kick", target = {{x = 0, z = 0}}, speed = 17.0}}
     end
 end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    game.state.player_states[0].position =
-        ynwa_core::field::zones::Point3D::from_meters(50.0, 0.0, 30.0);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
+"#
+    );
+    let state = run_team_caller(team, &script, display);
     assert!(
-        matches!(
-            game.state().player_states[0].current_decision(),
-            Some(Decision::Stop)
-        ),
-        "Expected Stop (inside region), got: {:?}",
-        game.state().player_states[0].current_decision()
+        state.last_error.is_none(),
+        "{team:?} is_in_area({area}) at display {display:?}: {:?}",
+        state.last_error
+    );
+    let inside = matches!(state.current_decision(), Some(Decision::Stop));
+    assert_eq!(
+        inside, expected,
+        "{team:?} is_in_area({area}) at display {display:?}"
     );
 }
 
+/// Team-orientation bounds `(min_x, max_x, min_z, max_z)` of a rectangular field zone
+/// as `viewer` sees it.
+fn team_oriented_zone_bounds(
+    field: &ynwa_core::field::Field,
+    name: &str,
+    zone_team: ynwa_core::team::Team,
+    viewer: ynwa_core::team::Team,
+) -> AreaBounds {
+    use uom::si::length::meter;
+    use ynwa_core::field::zones::ZoneGeometry;
+
+    let zone = field
+        .get_zone(name, Some(zone_team))
+        .unwrap_or_else(|| panic!("{name} zone must exist"));
+    let ZoneGeometry::Rectangle(ref rect) = zone.geometry else {
+        panic!("{name} must be a Rectangle");
+    };
+    let (min_x, max_x) = (rect.min.x.get::<meter>(), rect.max.x.get::<meter>());
+    let (min_z, max_z) = (rect.min.z.get::<meter>(), rect.max.z.get::<meter>());
+    if viewer == ynwa_core::team::Team::B {
+        (
+            field.width().get::<meter>() - max_x,
+            field.width().get::<meter>() - min_x,
+            field.length().get::<meter>() - max_z,
+            field.length().get::<meter>() - min_z,
+        )
+    } else {
+        (min_x, max_x, min_z, max_z)
+    }
+}
+
+/// Football-field grid cell size `(width, height)` in meters.
+fn football_cell_size() -> (f32, f32) {
+    use uom::si::length::meter;
+    let field = ynwa_football::field_builder::create_football_field();
+    (
+        field.width().get::<meter>() / field.grid_columns() as f32,
+        field.length().get::<meter>() / field.grid_rows() as f32,
+    )
+}
+
 #[test]
-fn test_is_in_region_false() {
-    // Same field. Position (1.0, 0, 1.0) is in A1 — outside M20:N25.
+fn test_region_returns_from_and_to() {
     let script = r#"
 function make_decision()
-    if is_in_region("M20", "N25") then
-        return {action = "stop"}
-    else
-        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
-    end
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    game.state.player_states[0].position =
-        ynwa_core::field::zones::Point3D::from_meters(1.0, 0.0, 1.0);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    assert!(
-        matches!(
-            game.state().player_states[0].current_decision(),
-            Some(Decision::Kick { .. })
-        ),
-        "Expected Kick (outside region), got: {:?}",
-        game.state().player_states[0].current_decision()
-    );
-}
-
-#[test]
-fn test_run_to_region() {
-    let script = r#"
-function make_decision()
-    return run_to_region("M20", "N25")
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    assert!(
-        matches!(
-            game.state().player_states[0].current_decision(),
-            Some(Decision::Run(_))
-        ),
-        "Expected Run, got: {:?}",
-        game.state().player_states[0].current_decision()
-    );
-}
-
-// ── is_in_region: boundary and edge cases ────────────────────────────────────
-
-// Helper: place player at (x, z) and check is_in_region("M20", "N25")
-// Field: 100w × 60l, 26×44 → cell_w=100/26≈3.846, cell_h=60/44≈1.364
-// M20:N25 → min_x=12·cw, max_x=14·cw, min_z=19·ch, max_z=25·ch
-fn check_m20_n25(x: f32, z: f32) -> Option<Decision> {
-    use ynwa_core::field::zones::Point3D;
-    let script = r#"
-function make_decision()
-    if is_in_region("M20", "N25") then
-        return {action = "stop"}
-    else
-        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
-    end
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    game.state.player_states[0].position = Point3D::from_meters(x, 0.0, z);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    game.state().player_states[0].current_decision().cloned()
-}
-
-#[test]
-fn test_is_in_region_min_boundary_inclusive() {
-    let cell_w = 100.0_f32 / 26.0;
-    let cell_h = 60.0_f32 / 44.0;
-    // Exactly at min_x, min_z — must be inside (inclusive)
-    assert!(matches!(
-        check_m20_n25(12.0 * cell_w, 19.0 * cell_h),
-        Some(Decision::Stop)
-    ));
-}
-
-#[test]
-fn test_is_in_region_max_boundary_exclusive() {
-    let cell_w = 100.0_f32 / 26.0;
-    let cell_h = 60.0_f32 / 44.0;
-    // One epsilon past max_x and max_z — must be outside regardless of float precision
-    assert!(matches!(
-        check_m20_n25(14.0 * cell_w + 0.001, 25.0 * cell_h + 0.001),
-        Some(Decision::Kick { .. })
-    ));
-}
-
-#[test]
-fn test_is_in_region_single_cell() {
-    use ynwa_core::field::zones::Point3D;
-    let cell_w = 100.0_f32 / 26.0;
-    let cell_h = 60.0_f32 / 44.0;
-    let script = r#"
-function make_decision()
-    if is_in_region("A1", "A1") then
-        return {action = "stop"}
-    else
-        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
-    end
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    // Center of A1
-    game.state.player_states[0].position = Point3D::from_meters(0.5 * cell_w, 0.0, 0.5 * cell_h);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    assert!(matches!(
-        game.state().player_states[0].current_decision(),
-        Some(Decision::Stop)
-    ));
-}
-
-#[test]
-fn test_is_in_region_invalid_notation_causes_error() {
-    let script = r#"
-function make_decision()
-    is_in_region("1A", "Z44")
+    local r = region("M20", "N25")
+    assert(r.from == "M20", "region.from")
+    assert(r.to == "N25", "region.to")
+    assert(r.min_x == nil and r.max_x == nil and r.min_z == nil and r.max_z == nil,
+        "a grid region must not carry metric bounds")
+    assert(r.x == nil and r.z == nil, "a grid region is not a position")
     return {action = "stop"}
 end
 "#;
-    let mut game = create_test_game_with_preambles(script);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    assert!(game.state().player_states[0].last_error.is_some());
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_half_zone_getters_return_metric_bounds() {
+    let script = r#"
+function make_decision()
+    local w, l = GAME_DATA.field.width, GAME_DATA.field.length
+    local expected = {
+        left_half = {0.0, w / 2, 0.0, l},
+        right_half = {w / 2, w, 0.0, l},
+        own_half = {0.0, w, 0.0, l / 2},
+        opponent_half = {0.0, w, l / 2, l},
+    }
+    local getters = {
+        left_half = left_half,
+        right_half = right_half,
+        own_half = own_half,
+        opponent_half = opponent_half,
+    }
+    for name, getter in pairs(getters) do
+        local zone = getter()
+        local want = expected[name]
+        assert(zone.min_x == want[1], name .. ".min_x")
+        assert(zone.max_x == want[2], name .. ".max_x")
+        assert(zone.min_z == want[3], name .. ".min_z")
+        assert(zone.max_z == want[4], name .. ".max_z")
+        assert(zone.from == nil and zone.x == nil,
+            name .. " must be a zone, not a region or position")
+    end
+    return {action = "stop"}
+end
+"#;
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_penalty_area_getters_match_team_oriented_field_zones() {
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let lua_bounds = |b: AreaBounds| {
+        format!(
+            "{{min_x = {}, max_x = {}, min_z = {}, max_z = {}}}",
+            b.0, b.1, b.2, b.3
+        )
+    };
+
+    for team in [Team::A, Team::B] {
+        let own = team_oriented_zone_bounds(&field, "penalty_area", team, team);
+        let opponent = team_oriented_zone_bounds(&field, "penalty_area", team.opposite(), team);
+        let script = format!(
+            r#"
+function make_decision()
+    local function assert_bounds(label, actual, expected)
+        assert(math.abs(actual.min_x - expected.min_x) < 0.001, label .. ".min_x")
+        assert(math.abs(actual.max_x - expected.max_x) < 0.001, label .. ".max_x")
+        assert(math.abs(actual.min_z - expected.min_z) < 0.001, label .. ".min_z")
+        assert(math.abs(actual.max_z - expected.max_z) < 0.001, label .. ".max_z")
+        assert(actual.from == nil and actual.x == nil, label .. " must be a zone")
+    end
+    assert_bounds("own", own_penalty_area(), {own})
+    assert_bounds("opponent", opponent_penalty_area(), {opponent})
+    return {{action = "stop"}}
+end
+"#,
+            own = lua_bounds(own),
+            opponent = lua_bounds(opponent),
+        );
+        let state = run_team_caller(team, &script, (10.0, 10.0));
+        assert!(
+            state.last_error.is_none(),
+            "{team:?}: {:?}",
+            state.last_error
+        );
+    }
+}
+
+#[test]
+fn test_is_in_area_grid_region_membership() {
+    use ynwa_core::team::Team;
+
+    // Football-field grid: 26 columns × 40 rows. M20:N25 → min (12, 19) cell to max (14, 25) cell.
+    // Engine positions are f32 while the region bounds are computed in Lua doubles, so interior
+    // grid boundaries that are not exactly representable are probed epsilon away from the edge.
+    let (cell_w, cell_h) = football_cell_size();
+    let cases: &[((f32, f32), bool)] = &[
+        ((12.0 * cell_w + 0.01, 19.0 * cell_h + 0.01), true),
+        ((34.0, 57.5), true),
+        ((14.0 * cell_w - 0.01, 57.5), true), // interior max_x is exclusive
+        ((14.0 * cell_w + 0.01, 57.5), false),
+        ((34.0, 25.0 * cell_h - 0.01), true), // interior max_z is exclusive
+        ((34.0, 25.0 * cell_h + 0.01), false),
+        ((12.0 * cell_w - 0.01, 57.5), false),
+        ((34.0, 19.0 * cell_h - 0.01), false),
+    ];
+
+    for &(display, expected) in cases {
+        assert_area_membership(Team::A, display, "region(\"M20\", \"N25\")", expected);
+    }
+}
+
+#[test]
+fn test_is_in_area_grid_region_is_inclusive_at_outer_pitch_boundary() {
+    use uom::si::length::meter;
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let (width, length) = (field.width().get::<meter>(), field.length().get::<meter>());
+    let cases: &[((f32, f32), bool)] = &[
+        ((width, length), true), // Z40: touchline and goal line are inside
+        ((width - 0.01, length - 0.01), true),
+        ((width - 0.01, 101.0), false),
+        ((65.0, length - 0.01), false),
+    ];
+
+    for &(display, expected) in cases {
+        assert_area_membership(Team::A, display, "region(\"Z40\", \"Z40\")", expected);
+    }
+
+    // The first cell starts at the touchline/goal line corner, which is inclusive.
+    let (cell_w, cell_h) = football_cell_size();
+    assert_area_membership(Team::A, (0.0, 0.0), "region(\"A1\", \"A1\")", true);
+    assert_area_membership(
+        Team::A,
+        (cell_w + 0.01, 0.5 * cell_h),
+        "region(\"A1\", \"A1\")",
+        false,
+    );
+    assert_area_membership(
+        Team::A,
+        (0.5 * cell_w, cell_h + 0.01),
+        "region(\"A1\", \"A1\")",
+        false,
+    );
+}
+
+#[test]
+fn test_is_in_area_halves_at_midlines_and_outer_edges() {
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    use uom::si::length::meter;
+    let (w, l) = (field.width().get::<meter>(), field.length().get::<meter>());
+    let cases: &[(&str, (f32, f32), bool)] = &[
+        ("left_half()", (0.0, 0.5 * l), true),
+        ("left_half()", (0.5 * w, 0.5 * l), false),
+        ("left_half()", (w, 0.5 * l), false),
+        ("right_half()", (0.5 * w, 0.5 * l), true),
+        ("right_half()", (0.5 * w - 0.001, 0.5 * l), false),
+        ("right_half()", (w, 0.5 * l), true),
+        ("own_half()", (0.5 * w, 0.0), true),
+        ("own_half()", (0.5 * w, 0.5 * l), false),
+        ("own_half()", (0.5 * w, l), false),
+        ("opponent_half()", (0.5 * w, 0.5 * l), true),
+        ("opponent_half()", (0.5 * w, 0.5 * l - 0.001), false),
+        ("opponent_half()", (0.5 * w, l), true),
+    ];
+
+    for &(area, display, expected) in cases {
+        assert_area_membership(Team::A, display, area, expected);
+    }
+}
+
+#[test]
+fn test_is_in_area_halves_cover_pitch_corners() {
+    use uom::si::length::meter;
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let (w, l) = (field.width().get::<meter>(), field.length().get::<meter>());
+    // (corner, left_half, right_half, own_half, opponent_half)
+    let cases: &[CornerMembership] = &[
+        ((0.0, 0.0), true, false, true, false),
+        ((w, l), false, true, false, true),
+        ((0.0, l), true, false, false, true),
+        ((w, 0.0), false, true, true, false),
+    ];
+
+    for &(corner, left, right, own, opponent) in cases {
+        assert_area_membership(Team::A, corner, "left_half()", left);
+        assert_area_membership(Team::A, corner, "right_half()", right);
+        assert_area_membership(Team::A, corner, "own_half()", own);
+        assert_area_membership(Team::A, corner, "opponent_half()", opponent);
+    }
+}
+
+#[test]
+fn test_is_in_area_penalty_areas_are_team_oriented() {
+    use uom::si::length::meter;
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let (width, length) = (field.width().get::<meter>(), field.length().get::<meter>());
+    // Converts a point in the caller's team orientation into display orientation.
+    let display = |team: Team, point: (f32, f32)| match team {
+        Team::A => point,
+        Team::B => (width - point.0, length - point.1),
+    };
+    let center = |b: AreaBounds| ((b.0 + b.1) / 2.0, (b.2 + b.3) / 2.0);
+
+    for team in [Team::A, Team::B] {
+        let own = team_oriented_zone_bounds(&field, "penalty_area", team, team);
+        let opponent = team_oriented_zone_bounds(&field, "penalty_area", team.opposite(), team);
+        let own_center = center(own);
+        let opponent_center = center(opponent);
+
+        assert_area_membership(team, display(team, own_center), "own_penalty_area()", true);
+        assert_area_membership(
+            team,
+            display(team, own_center),
+            "opponent_penalty_area()",
+            false,
+        );
+        assert_area_membership(
+            team,
+            display(team, (own.0 + 0.01, own.2 + 0.01)),
+            "own_penalty_area()",
+            true,
+        );
+        assert_area_membership(
+            team,
+            display(team, (own.0 - 0.01, own_center.1)),
+            "own_penalty_area()",
+            false,
+        );
+        assert_area_membership(
+            team,
+            display(team, opponent_center),
+            "opponent_penalty_area()",
+            true,
+        );
+        assert_area_membership(
+            team,
+            display(team, opponent_center),
+            "own_penalty_area()",
+            false,
+        );
+        // Interior max edges are exclusive.
+        assert_area_membership(
+            team,
+            display(team, (own.1 + 0.01, own_center.1)),
+            "own_penalty_area()",
+            false,
+        );
+        assert_area_membership(
+            team,
+            display(team, (opponent.1 + 0.01, opponent_center.1)),
+            "opponent_penalty_area()",
+            false,
+        );
+        // The far goal line bounds the opponent penalty area inclusively.
+        assert_area_membership(
+            team,
+            display(team, (opponent_center.0, length)),
+            "opponent_penalty_area()",
+            true,
+        );
+    }
+}
+
+#[test]
+fn test_is_in_area_invalid_region_notation_causes_error() {
+    let script = r#"
+function make_decision()
+    is_in_area(my_position(), region("1A", "Z44"))
+    return {action = "stop"}
+end
+"#;
+    let state = run_caller(create_test_game_with_preambles(script));
+    assert!(state.last_error.is_some());
 }
 
 #[test]
@@ -594,9 +800,9 @@ fn run_caller(mut game: ynwa_core::game::Game) -> ynwa_core::game::PlayerState {
     game.state().player_states[0].clone()
 }
 
-/// Runs `run_to_position(<query>)` for a team A player at `caller` and returns its state.
-fn run_position_query(caller: (f32, f32), query: &str) -> ynwa_core::game::PlayerState {
-    let script = format!("function make_decision() return run_to_position({query}) end");
+/// Runs `run_to(<query>)` for a team A player at `caller` and returns its state.
+fn run_target_query(caller: (f32, f32), query: &str) -> ynwa_core::game::PlayerState {
+    let script = format!("function make_decision() return run_to({query}) end");
     let mut game = create_test_game_with_preambles(&script);
     place_player(&mut game, 0, caller.0, caller.1);
     run_caller(game)
@@ -979,68 +1185,6 @@ end
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
-// --- run_to_position ---
-
-#[test]
-fn test_run_to_position_interior_target() {
-    let state = run_position_query((10.0, 10.0), "{x = 12.5, z = 34.5}");
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let (x, z) = point_target(&state);
-    assert!(
-        (x - 12.5).abs() < 0.01 && (z - 34.5).abs() < 0.01,
-        "expected the interior target (12.5, 34.5), got ({x}, {z})"
-    );
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("run_to_position(12.5,34.5)")
-    );
-}
-
-#[test]
-fn test_run_to_position_custom_reason() {
-    let state = run_position_query((10.0, 10.0), "{x = 1.0, z = 2.0}, \"cover\"");
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let (x, z) = point_target(&state);
-    assert!(
-        (x - 1.0).abs() < 0.01 && (z - 2.0).abs() < 0.01,
-        "expected the target (1, 2), got ({x}, {z})"
-    );
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("cover | run_to_position(1.0,2.0)")
-    );
-}
-
-#[test]
-fn test_run_to_position_clamps_to_field() {
-    // The preamble test harness uses a 100 x 60 m field.
-    let cases = [
-        ("{x = -5.0, z = 70.0}", (0.0, 60.0)),
-        ("{x = 110.0, z = -3.0}", (100.0, 0.0)),
-        ("{x = 100.0, z = 60.0}", (100.0, 60.0)),
-    ];
-
-    for (query, expected) in cases {
-        let state = run_position_query((10.0, 10.0), query);
-        assert!(
-            state.last_error.is_none(),
-            "query {query}: {:?}",
-            state.last_error
-        );
-        let (x, z) = point_target(&state);
-        assert!(
-            (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
-            "query {query}: expected clamped target {expected:?}, got ({x}, {z})"
-        );
-        let expected_reason = format!("run_to_position({:.1},{:.1})", expected.0, expected.1);
-        assert_eq!(
-            state.decision_reason.as_deref(),
-            Some(expected_reason.as_str()),
-            "query {query}"
-        );
-    }
-}
-
 // --- directional position offsets ---
 
 #[test]
@@ -1053,7 +1197,7 @@ fn test_directional_position_offsets() {
     ];
 
     for (query, expected) in cases {
-        let state = run_position_query((10.0, 10.0), query);
+        let state = run_target_query((10.0, 10.0), query);
         assert!(
             state.last_error.is_none(),
             "query {query}: {:?}",
@@ -1074,7 +1218,7 @@ function make_decision()
     local base = my_position()
     local target = position_right(position_ahead(base, 4.0), 3.0)
     assert(math.abs(distance(target, base) - 5.0) < 1e-6, "expected a 3-4-5 offset")
-    return run_to_position(target)
+    return run_to(target)
 end
 "#;
     let mut game = create_test_game_with_preambles(script);
@@ -1115,7 +1259,7 @@ fn test_directional_positions_clamp_to_field_edges() {
     ];
 
     for (query, caller, expected) in cases {
-        let state = run_position_query(caller, query);
+        let state = run_target_query(caller, query);
         assert!(
             state.last_error.is_none(),
             "query {query}: {:?}",
@@ -1656,41 +1800,6 @@ end
     );
 }
 
-#[test]
-fn test_run_to_opponent_penalty_area_targets_penalty_area_center() {
-    use uom::si::length::meter;
-    use ynwa_core::field::zones::ZoneGeometry;
-    use ynwa_core::team::Team;
-
-    let script = r#"
-function make_decision()
-    return run_to_opponent_penalty_area()
-end
-"#;
-    let state = run_caller(create_test_game_football_field_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-
-    let field = ynwa_football::field_builder::create_football_field();
-    let zone = field
-        .get_zone("penalty_area", Some(Team::B))
-        .expect("penalty_area_b must exist");
-    let ZoneGeometry::Rectangle(ref rect) = zone.geometry else {
-        panic!("penalty area must be a Rectangle");
-    };
-    let center_x = (rect.min.x.get::<meter>() + rect.max.x.get::<meter>()) / 2.0;
-    let center_z = (rect.min.z.get::<meter>() + rect.max.z.get::<meter>()) / 2.0;
-
-    let (x, z) = point_target(&state);
-    assert!(
-        (x - center_x).abs() < 0.01 && (z - center_z).abs() < 0.01,
-        "expected the opponent penalty-area center ({center_x}, {center_z}), got ({x}, {z})"
-    );
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("run_to_opponent_penalty_area")
-    );
-}
-
 // --- default_goalkeeper_with_ball ---
 
 #[test]
@@ -1983,54 +2092,6 @@ fn test_default_goalkeeper_with_ball_composes_custom_reason() {
     }
 }
 
-// --- is_in_opponent_penalty_area (covers the internal is_in_region_obj) ---
-
-fn check_opponent_penalty_area(x: f32, z: f32) -> Option<Decision> {
-    use ynwa_core::field::zones::Point3D;
-    let script = r#"
-function make_decision()
-    if is_in_opponent_penalty_area() then
-        return {action = "stop"}
-    else
-        return {action = "kick", target = {x = 0, z = 0}, speed = 17.0}
-    end
-end
-"#;
-    let mut game = create_test_game_football_field_with_preambles(script);
-    game.state.player_states[0].position = Point3D::from_meters(x, 0.0, z);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    game.state().player_states[0].current_decision().cloned()
-}
-
-#[test]
-fn test_is_in_opponent_penalty_area() {
-    use uom::si::length::meter;
-    use ynwa_core::field::zones::ZoneGeometry;
-    use ynwa_core::team::Team;
-
-    let field = ynwa_football::field_builder::create_football_field();
-    let zone = field
-        .get_zone("penalty_area", Some(Team::B))
-        .expect("penalty_area_b must exist");
-    let ZoneGeometry::Rectangle(ref rect) = zone.geometry else {
-        panic!("penalty area must be a Rectangle");
-    };
-    let center_x = (rect.min.x.get::<meter>() + rect.max.x.get::<meter>()) / 2.0;
-    let center_z = (rect.min.z.get::<meter>() + rect.max.z.get::<meter>()) / 2.0;
-
-    assert!(matches!(
-        check_opponent_penalty_area(center_x, center_z),
-        Some(Decision::Stop)
-    ));
-    assert!(matches!(
-        check_opponent_penalty_area(0.1, 0.1),
-        Some(Decision::Kick { .. })
-    ));
-}
-
 // --- each ---
 
 #[test]
@@ -2192,7 +2253,8 @@ fn test_internal_and_removed_helpers_are_nil_in_player_scope() {
 function make_decision()
     assert(parse_col == nil, "parse_col must be internal")
     assert(parse_notation == nil, "parse_notation must be internal")
-    assert(is_in_region_obj == nil, "is_in_region_obj must be internal")
+    assert(region_bounds == nil, "region_bounds must be internal")
+    assert(is_in_region_obj == nil, "is_in_region_obj must not exist")
     assert(run_to_region_obj == nil, "run_to_region_obj must be internal")
     assert(compose_reason == nil, "compose_reason must be internal")
     assert(get_teammate_by_number == nil, "get_teammate_by_number must be internal")
@@ -2205,6 +2267,15 @@ function make_decision()
     assert(pass_to_teammate == nil, "pass_to_teammate must be removed")
     assert(pass_to_players_by_numbers == nil, "pass_to_players_by_numbers must be removed")
     assert(kick_to_cell == nil, "kick_to_cell must be removed")
+    assert(is_in_region == nil, "is_in_region must be removed")
+    assert(ball_is_in_region == nil, "ball_is_in_region must be removed")
+    assert(is_in_opponent_penalty_area == nil, "is_in_opponent_penalty_area must be removed")
+    assert(is_in_left_half == nil, "is_in_left_half must be removed")
+    assert(is_in_right_half == nil, "is_in_right_half must be removed")
+    assert(run_to_position == nil, "run_to_position must be removed")
+    assert(run_to_region == nil, "run_to_region must be removed")
+    assert(run_to_opponent_penalty_area == nil, "run_to_opponent_penalty_area must be removed")
+    assert(kick_to_region == nil, "kick_to_region must be removed")
     return {action = "stop"}
 end
 "#;
@@ -2287,109 +2358,260 @@ fn test_set_piece_predicates_reflect_stage_reason() {
     }
 }
 
-// --- half-pitch side predicates ---
+// --- unified run_to and kick_to ---
+
+fn football_field_size() -> (f32, f32) {
+    use uom::si::length::meter;
+    let field = ynwa_football::field_builder::create_football_field();
+    (field.width().get::<meter>(), field.length().get::<meter>())
+}
+
+/// Runs `script` for a Team A player on the football field and returns its state.
+fn run_football_script(script: &str) -> ynwa_core::game::PlayerState {
+    let state = run_caller(create_test_game_football_field_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    state
+}
+
+/// Metric center of an area's bounds and the matching `run_to_area`/`kick_to_area` reason.
+fn zone_center_and_reason(bounds: AreaBounds, reason_prefix: &str) -> ((f32, f32), String) {
+    let center_x = (bounds.0 as f64 + bounds.1 as f64) / 2.0;
+    let center_z = (bounds.2 as f64 + bounds.3 as f64) / 2.0;
+    (
+        (center_x as f32, center_z as f32),
+        format!("{reason_prefix}({center_x:.1},{center_z:.1})"),
+    )
+}
+
+/// Metric center of grid region `from_col, from_row`..`to_col, to_row` on the football field.
+fn grid_region_center(from_col: u32, from_row: u32, to_col: u32, to_row: u32) -> (f32, f32) {
+    use uom::si::length::meter;
+    let field = ynwa_football::field_builder::create_football_field();
+    let cell_w = field.width().get::<meter>() as f64 / field.grid_columns() as f64;
+    let cell_h = field.length().get::<meter>() as f64 / field.grid_rows() as f64;
+    (
+        (((from_col - 1) + to_col) as f64 * cell_w / 2.0) as f32,
+        (((from_row - 1) + to_row) as f64 * cell_h / 2.0) as f32,
+    )
+}
+
+fn assert_run_point(
+    state: &ynwa_core::game::PlayerState,
+    expected: (f32, f32),
+    expected_reason: &str,
+) {
+    let (x, z) = point_target(state);
+    assert!(
+        (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+        "expected target {expected:?}, got ({x}, {z})"
+    );
+    assert_eq!(state.decision_reason.as_deref(), Some(expected_reason));
+}
 
 #[test]
-fn test_half_pitch_side_predicates() {
-    // The test field is 100 m wide, so the midline is x = 50 and both predicates are strict.
+fn test_run_to_position_clamps_to_field_and_composes_reason() {
+    let (width, length) = football_field_size();
     let cases = [
-        (0.0, true, false),
-        (49.9, true, false),
-        (50.0, false, false),
-        (50.1, false, true),
-        (100.0, false, true),
+        (
+            "{x = 12.5, z = 34.5}",
+            (12.5, 34.5),
+            "run_to_position(12.5,34.5)".to_string(),
+        ),
+        (
+            "{x = -5.0, z = 200.0}",
+            (0.0, length),
+            format!("run_to_position(0.0,{length:.1})"),
+        ),
+        (
+            "{x = 100.0, z = -3.0}",
+            (width, 0.0),
+            format!("run_to_position({width:.1},0.0)"),
+        ),
+        (
+            "{x = 1.0, z = 2.0}, \"cover\"",
+            (1.0, 2.0),
+            "cover | run_to_position(1.0,2.0)".to_string(),
+        ),
     ];
 
-    for (x, left, right) in cases {
-        let script = format!(
-            r#"
-function make_decision()
-    local pos = {{x = {x}, y = 0.0, z = 30.0}}
-    assert(is_in_left_half(pos) == {left}, "is_in_left_half at x={x}")
-    assert(is_in_right_half(pos) == {right}, "is_in_right_half at x={x}")
-    return run_to_position(pos)
-end
-"#
-        );
-        let state = run_script_state(&script, GameStage::Play);
-        assert!(state.last_error.is_none(), "x={x}: {:?}", state.last_error);
+    for (query, expected, expected_reason) in cases {
+        let script = format!("function make_decision() return run_to({query}) end");
+        let state = run_football_script(&script);
+        assert_run_point(&state, expected, &expected_reason);
     }
 }
 
-// --- kick_to_region ---
-
-const TEST_CELL_WIDTH: f32 = 100.0 / 26.0;
-const TEST_CELL_HEIGHT: f32 = 60.0 / 44.0;
-
 #[test]
-fn test_kick_to_region_targets_metric_center_at_pass_speed() {
-    // (from, from_col, from_row, to, to_col, to_row)
+fn test_run_to_grid_region_targets_the_region() {
+    use ynwa_core::region::GridCell;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let expected = field
+        .grid_dimensions()
+        .create_region(
+            GridCell::new(12, 36).unwrap(),
+            GridCell::new(15, 39).unwrap(),
+        )
+        .unwrap();
+
+    // (extra argument, expected reason)
     let cases = [
-        ("A1", 1, 1, "B2", 2, 2),
-        ("M22", 13, 22, "M22", 13, 22),
-        ("L36", 12, 36, "O39", 15, 39),
+        ("", "run_to_region:L36-O39"),
+        (", \"corner\"", "corner | run_to_region:L36-O39"),
     ];
 
-    for (from, from_col, from_row, to, to_col, to_row) in cases {
+    for (extra, expected_reason) in cases {
         let script = format!(
             r#"
 function make_decision()
-    return kick_to_region("{from}", "{to}")
+    return run_to(region("L36", "O39"){extra})
 end
 "#
         );
-        let state = run_script_state(&script, GameStage::Play);
-        assert!(
-            state.last_error.is_none(),
-            "{from}:{to}: {:?}",
-            state.last_error
-        );
+        let state = run_football_script(&script);
 
-        let expected_x =
-            ((from_col - 1) as f32 * TEST_CELL_WIDTH + to_col as f32 * TEST_CELL_WIDTH) / 2.0;
-        let expected_z =
-            ((from_row - 1) as f32 * TEST_CELL_HEIGHT + to_row as f32 * TEST_CELL_HEIGHT) / 2.0;
-
-        let (x, z) = kick_target(&state);
-        assert!(
-            (x - expected_x).abs() < 0.01 && (z - expected_z).abs() < 0.01,
-            "{from}:{to}: expected center ({expected_x}, {expected_z}), got ({x}, {z})"
-        );
-
-        let Some(Decision::Kick { speed, .. }) = state.current_decision() else {
-            panic!("Expected Kick, got: {:?}", state.current_decision());
+        let Some(Decision::Run(DecisionTarget::Region(region))) = state.current_decision() else {
+            panic!("Expected Run(Region), got: {:?}", state.current_decision());
         };
-        assert!((speed - 17.0).abs() < 0.01, "expected PASS_SPEED");
+        assert_eq!(region, &expected, "run_to(region(...){extra})");
         assert_eq!(
             state.decision_reason.as_deref(),
-            Some(format!("kick_to_region:{from}-{to}").as_str())
+            Some(expected_reason),
+            "run_to(region(...){extra})"
         );
     }
 }
 
 #[test]
-fn test_kick_to_region_custom_reason() {
-    let script = r#"
-function make_decision()
-    return kick_to_region("L36", "O39", "corner")
-end
-"#;
-    let state = run_script_state(script, GameStage::Play);
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("corner | kick_to_region:L36-O39")
-    );
+fn test_run_to_named_zone_targets_zone_center() {
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    // (area expression, extra argument, bounds)
+    let cases: &[(&str, &str, AreaBounds)] = &[
+        ("own_half()", "", (0.0, 68.0, 0.0, 52.307_69)),
+        (
+            "opponent_penalty_area()",
+            "",
+            team_oriented_zone_bounds(&field, "penalty_area", Team::B, Team::A),
+        ),
+        ("own_half()", ", \"cover\"", (0.0, 68.0, 0.0, 52.307_69)),
+    ];
+
+    for &(area, extra, bounds) in cases {
+        let script = format!("function make_decision() return run_to({area}{extra}) end");
+        let state = run_football_script(&script);
+        let (expected, builtin) = zone_center_and_reason(bounds, "run_to_area");
+        let expected_reason = if extra.is_empty() {
+            builtin
+        } else {
+            format!("cover | {builtin}")
+        };
+        assert_run_point(&state, expected, &expected_reason);
+    }
 }
 
 #[test]
-fn test_kick_to_region_invalid_notation_causes_error() {
+fn test_kick_to_position_clamps_to_field_and_composes_reason() {
+    let (width, length) = football_field_size();
+    let cases = [
+        (
+            "{x = 12.5, z = 34.5}",
+            (12.5, 34.5),
+            "kick_to_position(12.5,34.5)".to_string(),
+        ),
+        (
+            "{x = -5.0, z = 200.0}",
+            (0.0, length),
+            format!("kick_to_position(0.0,{length:.1})"),
+        ),
+        (
+            "{x = 100.0, z = -3.0}",
+            (width, 0.0),
+            format!("kick_to_position({width:.1},0.0)"),
+        ),
+        (
+            "{x = 1.0, z = 2.0}, \"corner\"",
+            (1.0, 2.0),
+            "corner | kick_to_position(1.0,2.0)".to_string(),
+        ),
+    ];
+
+    for (query, expected, expected_reason) in cases {
+        let script = format!("function make_decision() return kick_to({query}) end");
+        let state = run_football_script(&script);
+        assert_kick_at(&state, expected, &expected_reason);
+    }
+}
+
+#[test]
+fn test_kick_to_grid_region_targets_metric_center_at_pass_speed() {
+    // (from, from_col, from_row, to, to_col, to_row, extra argument)
+    let cases = [
+        ("A1", 1, 1, "B2", 2, 2, ""),
+        ("M22", 13, 22, "M22", 13, 22, ""),
+        ("L36", 12, 36, "O39", 15, 39, ""),
+        ("L36", 12, 36, "O39", 15, 39, ", \"corner\""),
+    ];
+
+    for (from, from_col, from_row, to, to_col, to_row, extra) in cases {
+        let script = format!(
+            r#"
+function make_decision()
+    return kick_to(region("{from}", "{to}"){extra})
+end
+"#
+        );
+        let state = run_football_script(&script);
+        let expected = grid_region_center(from_col, from_row, to_col, to_row);
+        let builtin = format!("kick_to_region:{from}-{to}");
+        let expected_reason = if extra.is_empty() {
+            builtin
+        } else {
+            format!("corner | {builtin}")
+        };
+        assert_kick_at(&state, expected, &expected_reason);
+    }
+}
+
+#[test]
+fn test_kick_to_named_zone_targets_zone_center_at_pass_speed() {
+    use ynwa_core::team::Team;
+
+    let field = ynwa_football::field_builder::create_football_field();
+    let own = team_oriented_zone_bounds(&field, "penalty_area", Team::A, Team::A);
+    let opponent = team_oriented_zone_bounds(&field, "penalty_area", Team::B, Team::A);
+    // (area expression, extra argument, bounds)
+    let cases: &[(&str, &str, AreaBounds)] = &[
+        ("opponent_penalty_area()", "", opponent),
+        ("own_penalty_area()", "", own),
+        ("own_half()", "", (0.0, 68.0, 0.0, 52.307_69)),
+        ("opponent_penalty_area()", ", \"build_up\"", opponent),
+    ];
+
+    for &(area, extra, bounds) in cases {
+        let script = format!("function make_decision() return kick_to({area}{extra}) end");
+        let state = run_football_script(&script);
+        let (expected, builtin) = zone_center_and_reason(bounds, "kick_to_area");
+        let expected_reason = if extra.is_empty() {
+            builtin
+        } else {
+            format!("build_up | {builtin}")
+        };
+        assert_kick_at(&state, expected, &expected_reason);
+    }
+}
+
+#[test]
+fn test_kick_to_invalid_region_notation_causes_error() {
     let script = r#"
 function make_decision()
-    return kick_to_region("1A", "Z44")
+    return kick_to(region("1A", "Z44"))
 end
 "#;
-    let state = run_script_state(script, GameStage::Play);
+    let mut game = create_test_game_with_preambles(script);
+    place_player(&mut game, 0, 10.0, 10.0);
+    let state = run_caller(game);
     assert!(state.last_error.is_some());
 }
 

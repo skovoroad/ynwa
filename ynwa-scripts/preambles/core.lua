@@ -118,3 +118,12 @@ function get_opponent_penalty_area()
         return GAME_DATA.zones.penalty_area_a
     end
 end
+
+-- INTERNAL: own penalty area, in the current player's coordinate system.
+function get_own_penalty_area()
+    if my_team_name() == "A" then
+        return GAME_DATA.zones.penalty_area_a
+    else
+        return GAME_DATA.zones.penalty_area_b
+    end
+end

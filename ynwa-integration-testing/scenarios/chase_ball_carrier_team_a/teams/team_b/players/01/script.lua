@@ -1,6 +1,6 @@
 local RUN_TARGET = {x = 34, z = 95}
 
-function i_have_ball() return run_to_position(RUN_TARGET) end
+function i_have_ball() return run_to(RUN_TARGET) end
 
 function ball_is_free() return stop("wait") end
 
