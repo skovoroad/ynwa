@@ -12,6 +12,7 @@ do
 
     local FREE_PLAYER_RADIUS = 5.0
     local DIRECTION_TOLERANCE = 0.5
+    local EPSILON = 1e-6
 
     -- Lead-target heuristics derived from engine physics so tuning stays in sync.
     local AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed
@@ -525,6 +526,49 @@ do
 
     function is_ball_behind()
         return ball_position().z < my_position().z
+    end
+
+    -- -----------------------------------------------------------------------------
+    -- Equality
+    -- -----------------------------------------------------------------------------
+
+    -- Floating-point equality within EPSILON.
+    function eq_number(a, b)
+        return math.abs(a - b) <= EPSILON
+    end
+
+    -- Position equality on X and Z within EPSILON, ignoring Y.
+    function eq_position(a, b)
+        return math.abs(a.x - b.x) <= EPSILON and math.abs(a.z - b.z) <= EPSILON
+    end
+
+    -- Player equality by side and squad number.
+    function eq_player(a, b)
+        return a.side == b.side and a.number == b.number
+    end
+
+    -- Player list equality: same length and equal elements in the same order.
+    function eq_player_list(a, b)
+        if #a ~= #b then return false end
+        for i = 1, #a do
+            if not eq_player(a[i], b[i]) then return false end
+        end
+        return true
+    end
+
+    -- Area equality: grid regions compare by from/to, named zones by metric bounds.
+    -- A grid region and a named zone are never equal, even if their bounds coincide.
+    function eq_area(a, b)
+        if a.from ~= nil and b.from ~= nil then
+            return a.from == b.from and a.to == b.to
+        end
+        if a.min_x ~= nil and b.min_x ~= nil then
+            return eq_number(a.min_x, b.min_x)
+                and eq_number(a.max_x, b.max_x)
+                and eq_number(a.min_z, b.min_z)
+                and eq_number(a.max_z, b.max_z)
+        end
+        return false
     end
 
     -- -----------------------------------------------------------------------------

@@ -2513,6 +2513,7 @@ end
 fn test_internal_and_removed_helpers_are_nil_in_player_scope() {
     let script = r#"
 function make_decision()
+    assert(EPSILON == nil, "EPSILON must be internal")
     assert(parse_col == nil, "parse_col must be internal")
     assert(parse_notation == nil, "parse_notation must be internal")
     assert(region_bounds == nil, "region_bounds must be internal")
@@ -2947,4 +2948,174 @@ fn test_get_opponent_goal_returns_valid_zone() {
         "get_opponent_goal() test failed: {:?}",
         player_state.last_error
     );
+}
+
+// --- typed equality helpers ---
+
+/// Runs `script` with the game built by `make_game` and asserts it reports no error.
+fn assert_eq_bool_with_game(
+    make_game: impl Fn(&str) -> ynwa_core::game::Game,
+    expr: &str,
+    expected: bool,
+    msg: &str,
+) {
+    let script = format!(
+        "function make_decision()\n    assert(({expr}) == {expected}, {msg:?})\n    return {{action=\"stop\"}}\nend"
+    );
+    let state = run_caller(make_game(&script));
+    assert!(state.last_error.is_none(), "{msg}: {:?}", state.last_error);
+}
+
+/// Asserts an equality-helper expression on the plain test field.
+fn assert_eq_bool(expr: &str, expected: bool, msg: &str) {
+    assert_eq_bool_with_game(create_test_game_with_preambles, expr, expected, msg);
+}
+
+/// Football-field variant for equality assertions over named zones.
+fn assert_eq_bool_football(expr: &str, expected: bool, msg: &str) {
+    assert_eq_bool_with_game(
+        create_test_game_football_field_with_preambles,
+        expr,
+        expected,
+        msg,
+    );
+}
+
+#[test]
+fn test_eq_number() {
+    let cases: &[(&str, bool, &str)] = &[
+        ("eq_number(2.5, 2.5)", true, "equal values"),
+        ("eq_number(2.5, 2.5 + 5e-7)", true, "within EPSILON (a < b)"),
+        ("eq_number(2.5 + 5e-7, 2.5)", true, "within EPSILON (a > b)"),
+        ("eq_number(0.0, 1e-6)", true, "exact EPSILON boundary"),
+        (
+            "eq_number(2.5, 2.5 + 2e-6)",
+            false,
+            "outside EPSILON (a < b)",
+        ),
+        (
+            "eq_number(2.5 + 2e-6, 2.5)",
+            false,
+            "outside EPSILON (a > b)",
+        ),
+        (
+            "eq_number(-3.0, -3.0 + 5e-7)",
+            true,
+            "negative values within EPSILON",
+        ),
+        (
+            "eq_number(-3.0, -3.0 + 2e-6)",
+            false,
+            "negative values outside EPSILON",
+        ),
+        ("eq_number(0.0, -0.0)", true, "zero and negative zero"),
+    ];
+    for &(expr, expected, msg) in cases {
+        assert_eq_bool(expr, expected, msg);
+    }
+}
+
+#[test]
+fn test_eq_position() {
+    let cases: &[(&str, bool, &str)] = &[
+        (
+            "eq_position({x=1.5, z=2.5, y=0}, {x=1.5, z=2.5, y=0})",
+            true,
+            "identical positions",
+        ),
+        (
+            "eq_position({x=1.5, z=2.5, y=0}, {x=1.5 + 5e-7, z=2.5, y=0})",
+            true,
+            "x within EPSILON",
+        ),
+        (
+            "eq_position({x=1.5, z=2.5, y=0}, {x=1.5, z=2.5 + 5e-7, y=0})",
+            true,
+            "z within EPSILON",
+        ),
+        (
+            "eq_position({x=1.5, z=2.5, y=0}, {x=1.5 + 2e-6, z=2.5, y=0})",
+            false,
+            "x outside EPSILON",
+        ),
+        (
+            "eq_position({x=1.5, z=2.5, y=0}, {x=1.5, z=2.5 + 2e-6, y=0})",
+            false,
+            "z outside EPSILON",
+        ),
+        (
+            "eq_position({x=1.5, z=2.5, y=0}, {x=1.5, z=2.5, y=99})",
+            true,
+            "differing y ignored",
+        ),
+    ];
+    for &(expr, expected, msg) in cases {
+        assert_eq_bool(expr, expected, msg);
+    }
+}
+
+#[test]
+fn test_eq_player() {
+    let cases: &[(&str, bool, &str)] = &[
+        (
+            "eq_player({side='teammate', number=9}, {side='teammate', number=9})",
+            true,
+            "same side and number",
+        ),
+        (
+            "eq_player({side='teammate', number=9}, {side='opponent', number=9})",
+            false,
+            "same number different side",
+        ),
+        (
+            "eq_player({side='teammate', number=9}, {side='teammate', number=10})",
+            false,
+            "same side different number",
+        ),
+    ];
+    for &(expr, expected, msg) in cases {
+        assert_eq_bool(expr, expected, msg);
+    }
+}
+
+#[test]
+fn test_eq_player_list() {
+    let cases: &[(&str, bool, &str)] = &[
+        ("eq_player_list({teammate(9), teammate(10)}, {teammate(9), teammate(10)})", true, "equal lists"),
+        ("eq_player_list({}, {})", true, "empty lists"),
+        ("eq_player_list({}, {teammate(9)})", false, "empty vs non-empty"),
+        ("eq_player_list({teammate(9), teammate(10)}, {teammate(10), teammate(9)})", false, "different order"),
+        ("eq_player_list({teammate(9)}, {teammate(9), teammate(10)})", false, "different length"),
+        ("eq_player_list({teammate(9), teammate(9), teammate(10)}, {teammate(9), teammate(10), teammate(10)})", false, "duplicate mismatch"),
+        ("eq_player_list({teammate(9)}, {opponent(9)})", false, "same numbers different sides"),
+    ];
+    for &(expr, expected, msg) in cases {
+        assert_eq_bool(expr, expected, msg);
+    }
+}
+
+#[test]
+fn test_eq_area() {
+    let cases: &[(&str, bool, &str)] = &[
+        ("eq_area(region('L36', 'O39'), region('L36', 'O39'))", true, "equal grid regions"),
+        ("eq_area(region('L36', 'O39'), region('M36', 'O39'))", false, "grid regions differing in from"),
+        ("eq_area(region('L36', 'O39'), region('L36', 'O40'))", false, "grid regions differing in to"),
+        ("eq_area(left_half(), left_half())", true, "equal named zones (left half)"),
+        ("eq_area(opponent_penalty_area(), opponent_penalty_area())", true, "equal named zones (penalty area)"),
+        ("eq_area(left_half(), right_half())", false, "different named zones"),
+        ("eq_area({min_x=0, max_x=30, min_z=0, max_z=50}, {min_x=0 + 5e-7, max_x=30, min_z=0, max_z=50})", true, "named zone within EPSILON"),
+        ("eq_area({min_x=0, max_x=30, min_z=0, max_z=50}, {min_x=0 + 2e-6, max_x=30, min_z=0, max_z=50})", false, "min_x outside EPSILON"),
+        ("eq_area({min_x=0, max_x=30, min_z=0, max_z=50}, {min_x=0, max_x=30 + 2e-6, min_z=0, max_z=50})", false, "max_x outside EPSILON"),
+        ("eq_area({min_x=0, max_x=30, min_z=0, max_z=50}, {min_x=0, max_x=30, min_z=0 + 2e-6, max_z=50})", false, "min_z outside EPSILON"),
+        ("eq_area({min_x=0, max_x=30, min_z=0, max_z=50}, {min_x=0, max_x=30, min_z=0, max_z=50 + 2e-6})", false, "max_z outside EPSILON"),
+        ("eq_area(region('L36', 'O39'), left_half())", false, "grid region vs named zone"),
+        ("eq_area(left_half(), region('L36', 'O39'))", false, "named zone vs grid region"),
+        // A1-M40 spans the full length and the first half of the 26x40 grid, so its metric
+        // bounds coincide with left_half() while the variant must still compare unequal.
+        ("eq_area(region('A1', 'M40'), left_half())", false, "coinciding bounds: grid region vs named zone"),
+        ("eq_area(left_half(), region('A1', 'M40'))", false, "coinciding bounds: named zone vs grid region"),
+    ];
+    for &(expr, expected, msg) in cases {
+        assert_eq_bool_football(expr, expected, msg);
+    }
 }
