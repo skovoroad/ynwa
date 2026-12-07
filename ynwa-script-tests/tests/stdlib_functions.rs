@@ -710,6 +710,52 @@ end
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
+// --- is_among_closest_to_ball ---
+
+#[test]
+fn test_is_among_closest_to_ball() {
+    use ynwa_core::team::Team;
+
+    // (count, caller distance to ball, teammate distances to ball, expected)
+    let cases: &[(u32, f32, &[f32], bool)] = &[
+        (1, 10.0, &[12.0], true),
+        (1, 10.0, &[5.0], false),
+        (1, 10.0, &[10.0], true),
+        (3, 10.0, &[2.0, 4.0], true),
+        (3, 10.0, &[2.0, 4.0, 6.0], false),
+        (0, 10.0, &[], false),
+    ];
+
+    for &(count, caller_distance, teammate_distances, expected) in cases {
+        let script = format!(
+            r#"
+function make_decision()
+    assert(is_among_closest_to_ball({count}) == {expected}, "count={count} expected {expected}")
+    return {{action = "stop"}}
+end
+"#
+        );
+        let mut players = vec![make_player(Team::A, 1, &script)];
+        for i in 0..teammate_distances.len() {
+            players.push(make_player(Team::A, (i + 2) as u32, ""));
+        }
+        players.push(make_player(Team::B, 1, ""));
+
+        let mut game = create_test_game_with_all_preambles(players);
+        set_ball(&mut game, (0.0, 0.0), (0.0, 0.0));
+        place_player(&mut game, 0, caller_distance, 0.0);
+        for (i, distance) in teammate_distances.iter().enumerate() {
+            place_player(&mut game, i + 1, *distance, 0.0);
+        }
+        let state = run_caller(game);
+        assert!(
+            state.last_error.is_none(),
+            "count={count}, distances={teammate_distances:?}: {:?}",
+            state.last_error
+        );
+    }
+}
+
 // --- teammate_numbers / opponent_numbers ---
 
 fn number_lists_script(expected_teammates: &str, expected_opponents: &str) -> String {
@@ -790,70 +836,7 @@ end
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
-// --- ball_owner_number ---
-
-#[test]
-fn test_ball_owner_number_for_teammate() {
-    use ynwa_core::team::Team;
-    let script = r#"
-function make_decision()
-    assert(ball_owner_number() == 7, "owner number must be 7, got " .. tostring(ball_owner_number()))
-    return {action = "stop"}
-end
-"#;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 7, ""),
-        make_player(Team::B, 3, ""),
-    ];
-    let mut game = create_test_game_with_all_preambles(players);
-    game.state.ball_state.possessed_by = Some(1);
-    game.state.ball_state.last_possessing_team = Some(Team::A);
-    let state = run_caller(game);
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
-
-#[test]
-fn test_ball_owner_number_for_opponent() {
-    use ynwa_core::team::Team;
-    let script = r#"
-function make_decision()
-    assert(ball_owner_number() == 3, "owner number must be 3, got " .. tostring(ball_owner_number()))
-    return {action = "stop"}
-end
-"#;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 7, ""),
-        make_player(Team::B, 3, ""),
-    ];
-    let mut game = create_test_game_with_all_preambles(players);
-    game.state.ball_state.possessed_by = Some(2);
-    game.state.ball_state.last_possessing_team = Some(Team::B);
-    let state = run_caller(game);
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
-
-#[test]
-fn test_ball_owner_number_is_nil_for_in_flight_pass() {
-    use ynwa_core::team::Team;
-    let script = r#"
-function make_decision()
-    assert(ball_owner_number() == nil, "in-flight pass has no owner number")
-    assert(get_ball_owner_team() == "A", "passing team is still reported")
-    return {action = "stop"}
-end
-"#;
-    let players = vec![make_player(Team::A, 1, script), make_player(Team::A, 7, "")];
-    let mut game = create_test_game_with_all_preambles(players);
-    game.state.ball_state.possessed_by = None;
-    game.state.ball_state.last_possessing_team = Some(Team::A);
-    set_ball(&mut game, (34.0, 52.0), (0.0, 10.0));
-    place_player(&mut game, 1, 34.0, 62.0);
-    let state = run_caller(game);
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
-
+// --- ball_owner ---
 #[test]
 fn test_ball_owner_reports_nil_for_free_ball_and_index_when_possessed() {
     use ynwa_core::team::Team;
@@ -994,56 +977,6 @@ end
     place_player(&mut game, 9, 11.0, 10.0);
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
-
-// --- kick_to_position ---
-
-#[test]
-fn test_kick_to_position_default_reason() {
-    let script = r#"
-function make_decision()
-    return kick_to_position({x = 12.5, z = 34.5}, 17.0)
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    let state = &game.state().player_states[0];
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, speed }) = state.current_decision() else {
-        panic!("Expected Kick, got: {:?}", state.current_decision());
-    };
-    use uom::si::length::meter;
-    assert!((target.x.get::<meter>() - 12.5).abs() < 0.01);
-    assert!((target.z.get::<meter>() - 34.5).abs() < 0.01);
-    assert!((speed - 17.0).abs() < 0.01);
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("kick_to_position(12.5,34.5)")
-    );
-}
-
-#[test]
-fn test_kick_to_position_explicit_reason() {
-    let script = r#"
-function make_decision()
-    return kick_to_position({x = 1.0, z = 2.0}, 17.0, "pass_to_#2")
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    let state = &game.state().player_states[0];
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(
-        state.current_decision(),
-        Some(Decision::Kick { .. })
-    ));
-    assert_eq!(state.decision_reason.as_deref(), Some("pass_to_#2"));
 }
 
 // --- run_to_position ---
@@ -2267,6 +2200,8 @@ function make_decision()
     assert(clamp_to_field == nil, "clamp_to_field must be internal")
     assert(teammate_velocity == nil, "teammate_velocity must be internal")
     assert(opponent_velocity == nil, "opponent_velocity must be internal")
+    assert(kick_to_position == nil, "kick_to_position must be internal")
+    assert(ball_owner_number == nil, "ball_owner_number must be removed")
     assert(pass_to_teammate == nil, "pass_to_teammate must be removed")
     assert(pass_to_players_by_numbers == nil, "pass_to_players_by_numbers must be removed")
     assert(kick_to_cell == nil, "kick_to_cell must be removed")
@@ -2456,62 +2391,6 @@ end
 "#;
     let state = run_script_state(script, GameStage::Play);
     assert!(state.last_error.is_some());
-}
-
-#[test]
-fn test_kick_if_ball_owner() {
-    // Test the team library function: "if ball is mine, kick it in random direction"
-    // This function uses ball_owner_number() from stdlib
-    // Since we can't easily set ball owner, we test that the function works correctly
-    // when ball is free (owner_index is nil)
-    let script = r#"
-        function make_decision()
-            if ball_owner_number() == context.me.number then
-                local target_x = math.random() * GAME_DATA.field.width
-                local target_z = math.random() * GAME_DATA.field.length
-                return {action = "kick", target = {x = target_x, z = target_z}, speed = 17.0}
-            else
-                return {action = "stop"}
-            end
-        end
-    "#;
-
-    // Create game with test script
-    let mut game = create_test_game_with_preambles(script);
-
-    request_decisions_for_all(&mut game);
-
-    let decision_maker =
-        ScriptedDecisionMaker::new(&game).expect("Failed to create ScriptedDecisionMaker");
-
-    let mut decision_system = DecisionSystem::new().with_decision_maker(Box::new(decision_maker));
-
-    decision_system.update(&mut game, 1.0);
-
-    // Verify that script executed without errors
-    let player_state = &game.state().player_states[0];
-    assert!(
-        player_state.last_error.is_none(),
-        "Script error: {:?}",
-        player_state.last_error
-    );
-
-    assert!(
-        player_state.current_decision().is_some(),
-        "Expected a decision"
-    );
-
-    // Since ball is free by default (owner_index is nil),
-    // ball_owner_number() should return nil, so decision should be Stop
-    match player_state.current_decision() {
-        Some(Decision::Stop) => {
-            // Expected: ball is free, so stop
-        }
-        other => panic!(
-            "Expected Stop decision since ball is free, got: {:?}",
-            other
-        ),
-    }
 }
 
 #[test]

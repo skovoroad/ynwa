@@ -32,7 +32,8 @@ Using strict `<` in `count_teammates_around` preserves the exact tie-friendly be
 
 ## Risks / Trade-offs
 
-- Low risk: `ball_owner_number` and `kick_to_position` are not called by any of the 4 remaining teams (`arsenal`, `bournemouth`, `coventry`, `derby`).
+- The 4 remaining teams (`arsenal`, `bournemouth`, `coventry`, `derby`) do not call `ball_owner_number` or `kick_to_position`.
+- Integration fixtures do call `kick_to_position`: 18 player scripts in 10 scenarios (`ball_control_lost_empty_sector_*`, `kick_off_after_goal_kick_*`, `kick_off_kick_*`, `throw_in_kick_*`). These scenarios test engine events (possession change, kick outcome, `ball_is_free` dispatch), not the stdlib API, so their scripts are migrated to an equivalent literal `{action = "kick", target = {x, z}, speed}` decision table with the same target and speed. This preserves the simulated trajectories and every assertion.
 
 ## Test strategy
 
@@ -41,4 +42,5 @@ Using strict `<` in `count_teammates_around` preserves the exact tie-friendly be
 - **`is_among_closest_to_ball` tests** (`ynwa-script-tests`):
   - Parameterized cases for `count = 1` (closest vs not closest), `count = 3` (2 closer -> `true`, 3 closer -> `false`), equal-distance tie -> `true`, and `count = 0` -> `false` (traces to *Loop-free pressing among the three closest teammates*).
 - **Team regression** (`ynwa-integration-testing`): all 4 teams pass after replacing local `am_i_top3_closest_to_ball`, `coventry`'s `am_i_nearest_to_ball`, and `count_teammates_around(...) == 0` with `is_among_closest_to_ball(3)` / `is_among_closest_to_ball(1)`.
+- **Fixture migration** (`ynwa-integration-testing`): the 18 player scripts that call `kick_to_position` return an equivalent literal kick decision instead, keeping the same target and speed so the scenarios still assert the same engine events.
 

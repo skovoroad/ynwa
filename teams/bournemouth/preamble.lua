@@ -1,19 +1,13 @@
 -- Bournemouth: shared helper functions for player reaction handlers
 
--- Returns true if this player is among the 3 closest teammates to the ball
-function am_i_top3_closest_to_ball()
-    local ball = ball_position()
-    return count_teammates_around(ball, distance(my_position(), ball)) < 3
-end
-
 -- Action: chase ball if in top-3 closest, otherwise run to attack position
 function press_or_attack()
-    return am_i_top3_closest_to_ball() and chase_ball() or run_to_attack_position()
+    return is_among_closest_to_ball(3) and chase_ball() or run_to_attack_position()
 end
 
 -- Action: chase ball if in top-3 closest, otherwise run to defence position
 function press_or_defend()
-    return am_i_top3_closest_to_ball() and chase_ball() or run_to_defence_position()
+    return is_among_closest_to_ball(3) and chase_ball() or run_to_defence_position()
 end
 
 function nonforward_with_ball()
@@ -43,7 +37,7 @@ end
 -- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
 function take_or_hold_attack()
     local ball = ball_position()
-    if count_teammates_around(ball, distance(my_position(), ball)) == 0 then
+    if is_among_closest_to_ball(1) then
         return run_to_position(ball, "take set piece")
     end
     return run_to_attack_position("set-piece shape")

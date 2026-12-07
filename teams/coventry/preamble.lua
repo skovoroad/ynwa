@@ -14,18 +14,8 @@ function goalkeeper_cover_position()
     return default_goalkeeper_cover_position()
 end
 
-function am_i_top3_closest_to_ball()
-    local ball = ball_position()
-    return count_teammates_around(ball, distance(my_position(), ball)) < 3
-end
-
-function am_i_nearest_to_ball()
-    local ball = ball_position()
-    return count_teammates_around(ball, distance(my_position(), ball)) < 1
-end
-
 function press_ball_or_defend()
-    if am_i_top3_closest_to_ball() then
+    if is_among_closest_to_ball(3) then
         return chase_ball()
     end
     return run_to_defence_position()
@@ -34,14 +24,14 @@ end
 -- Setup: the closest teammate takes the set piece; everyone else holds attacking shape.
 function take_or_hold_attack()
     local ball = ball_position()
-    if count_teammates_around(ball, distance(my_position(), ball)) == 0 then
+    if is_among_closest_to_ball(1) then
         return run_to_position(ball, "take set piece")
     end
     return run_to_attack_position("set-piece shape")
 end
 
 function defender_while_team_has_ball()
-    if am_i_nearest_to_ball() then
+    if is_among_closest_to_ball(1) then
         return chase_ball()
     end
     if is_ball_behind() then

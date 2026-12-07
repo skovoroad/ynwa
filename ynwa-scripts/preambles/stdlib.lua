@@ -80,6 +80,17 @@ do
         return {x = shifted.x, y = 0, z = shifted.z}
     end
 
+    -- Kick decision aimed at an opaque position with a reference speed (m/s).
+    local function kick_to_position(pos, speed, reason)
+        local reason_text = reason or string.format("kick_to_position(%.1f,%.1f)", pos.x, pos.z)
+        return {
+            action = "kick",
+            target = {x = pos.x, z = pos.z},
+            speed = speed,
+            reason = reason_text
+        }
+    end
+
     -- Kick decision leading teammate `number` by `vel` (m/s) during the estimated flight time.
     local function pass_to_with_velocity(number, vel, builtin_prefix, reason)
         local tm_pos = teammate_position(number)
@@ -176,24 +187,6 @@ do
             table.insert(numbers, opp.number)
         end
         return numbers
-    end
-
-    -- Squad number of the player who possesses the ball, or nil when nobody possesses it.
-    -- An in-flight pass reports no owner; get_ball_owner_team() still names the passing team
-    -- only while a teammate is ahead in the forward sector. The DSL type list has no "nothing"
-    -- value; revisit with the DSL "player" type.
-    function ball_owner_number()
-        local owner_index = ball_owner()
-        if owner_index == nil then
-            return nil
-        end
-        for _, tm in ipairs(get_teammates()) do
-            if tm.index == owner_index then return tm.number end
-        end
-        for _, opp in ipairs(get_opponents()) do
-            if opp.index == owner_index then return opp.number end
-        end
-        return nil
     end
 
     -- Number of teammates (including me) strictly closer than `radius` to `pos`.
@@ -387,6 +380,12 @@ do
         return opponent_position(number).x > my_position().x + DIRECTION_TOLERANCE
     end
 
+    -- Returns true when fewer than `count` teammates are strictly closer to the ball than me.
+    function is_among_closest_to_ball(count)
+        local ball = ball_position()
+        return count_teammates_around(ball, distance(my_position(), ball)) < count
+    end
+
     -- Ball on the opponent-goal side of my Z line. No tolerance: level with the ball is
     -- neither ahead nor behind, so `if is_ball_behind() then ... else ...` has no gap.
     function is_ball_ahead()
@@ -450,17 +449,6 @@ do
             target_type = "region",
             target = {from = from_notation, to = to_notation},
             reason = compose_reason(reason, "run_to_region:" .. from_notation .. "-" .. to_notation)
-        }
-    end
-
-    -- Returns a Kick decision aimed at an opaque position with a reference speed (m/s).
-    function kick_to_position(pos, speed, reason)
-        local reason_text = reason or string.format("kick_to_position(%.1f,%.1f)", pos.x, pos.z)
-        return {
-            action = "kick",
-            target = {x = pos.x, z = pos.z},
-            speed = speed,
-            reason = reason_text
         }
     end
 

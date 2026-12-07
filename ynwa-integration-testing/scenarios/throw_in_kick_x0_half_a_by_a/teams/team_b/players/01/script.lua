@@ -1,4 +1,4 @@
-function i_have_ball() return kick_to_position({x = 34, z = 70}, 12.0) end
+function i_have_ball() return {action = "kick", target = {x = 34, z = 70}, speed = 12.0, reason = "kick_to_position(34.0,70.0)"} end
 
 function ball_is_free() return stop("hold") end
 
