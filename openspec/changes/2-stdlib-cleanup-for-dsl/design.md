@@ -13,6 +13,7 @@ See `proposal.md`. This change follows `1-simplify-handler-structure` and prepar
 
 **Non-Goals:**
 - Changing visibility of `my_team_name()` or `get_ball_owner_team()` in `core.lua`.
+- Changing or removing `default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `default_set_piece_kick`, or the 6 zero-argument predicates (`is_corner`, `is_throw_in`, `is_goal_kick`, `is_kick_off`, `is_ball_ahead`, `is_ball_behind`); they remain unchanged on the public FootballScript-compatible stdlib surface.
 - Introducing `area`, `player`, or `player_list` types (changes 3 and 4).
 
 ## Decisions
@@ -36,9 +37,8 @@ Using strict `<` in `count_teammates_around` preserves the exact tie-friendly be
 ## Test strategy
 
 - **Encapsulation / removal tests** (`ynwa-script-tests`):
-  - Assert `ball_owner_number == nil` in team preamble scope (traces to *Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch*).
-  - Assert `kick_to_position == nil` in team preamble scope (traces to *Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch*).
+  - Remove dedicated `ball_owner_number` tests (including `test_kick_if_ball_owner`) and public `kick_to_position` tests, and assert `ball_owner_number == nil` and `kick_to_position == nil` in team preamble scope (traces to *Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch*).
 - **`is_among_closest_to_ball` tests** (`ynwa-script-tests`):
-  - Parameterized cases for `count = 1` (closest vs not closest), `count = 3` (2 closer -> `true`, 3 closer -> `false`), equal-distance tie -> `true`, and `count = 0` -> `false` (traces to *Pressing among the closest teammates via `is_among_closest_to_ball`*).
-- **Team regression** (`ynwa-integration-testing`): all 4 teams pass after replacing local `am_i_top3_closest_to_ball` / `count_teammates_around(...) == 0` with `is_among_closest_to_ball(3)` / `is_among_closest_to_ball(1)`.
+  - Parameterized cases for `count = 1` (closest vs not closest), `count = 3` (2 closer -> `true`, 3 closer -> `false`), equal-distance tie -> `true`, and `count = 0` -> `false` (traces to *Loop-free pressing among the three closest teammates*).
+- **Team regression** (`ynwa-integration-testing`): all 4 teams pass after replacing local `am_i_top3_closest_to_ball`, `coventry`'s `am_i_nearest_to_ball`, and `count_teammates_around(...) == 0` with `is_among_closest_to_ball(3)` / `is_among_closest_to_ball(1)`.
 
