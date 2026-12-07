@@ -16,23 +16,23 @@ local SHOOTING_ZONE_FROM = "I32"
 local SHOOTING_ZONE_TO   = "R40"
 
 function defender_with_ball()
-    for player in order_by_distance_asc({6, 7, 8}) do
-        if is_teammate_ahead(player) then
+    for player in order_by_distance_to_me_asc(teammates({6, 7, 8})) do
+        if is_ahead(player) then
             return pass_to(player)
         end
     end
-    for player in order_by_distance_asc({6, 7, 8}) do
+    for player in order_by_distance_to_me_asc(teammates({6, 7, 8})) do
         return pass_to(player)
     end
 end
 
 function midfielder_with_ball()
-    for player in order_by_distance_asc({9, 10, 11}) do
-        if is_teammate_ahead(player) then
+    for player in order_by_distance_to_me_asc(teammates({9, 10, 11})) do
+        if is_ahead(player) then
             return pass_to(player)
         end
     end
-    for player in order_by_distance_asc({9, 10, 11}) do
+    for player in order_by_distance_to_me_asc(teammates({9, 10, 11})) do
         return pass_to(player)
     end
 end
@@ -45,7 +45,7 @@ function midfielder_without_ball()
     end
 end
 
-function forward_with_ball(my_number)
+function forward_with_ball()
     if is_in_area(my_position(), region(SHOOTING_ZONE_FROM, SHOOTING_ZONE_TO)) then
         return kick_to_opponent_goal()
     end
@@ -54,9 +54,9 @@ function forward_with_ball(my_number)
         -- Pass to the first free teammate among the forwards except me.
         -- Intentionally written as a loop to match the future DSL design:
         -- `for player in teammates 9, 10, 11 [ if player is not me and player free [ decision: pass to player ] ]`.
-        for player in each({9, 10, 11}) do
-            if my_number ~= player and is_teammate_free(player) then
-                return pass_to(player, "pass to " .. player)
+        for player in each(teammates({9, 10, 11})) do
+            if is_free(player) then
+                return pass_to(player, "pass to " .. player.number)
             end
         end
     end

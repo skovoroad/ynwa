@@ -51,13 +51,14 @@ function pass_to_free_or_nearest(numbers)
     -- Intentionally written as loops to match the future DSL design: the priority-ordered
     -- `for player in teammates <numbers> [ if player free [ decision: pass to player ] ]`,
     -- then the same loop ordered by distance to me ascending.
-    for player in each(numbers) do
-        if is_teammate_free(player) then
+    local players = teammates(numbers)
+    for player in each(players) do
+        if is_free(player) then
             return pass_to(player)
         end
     end
 
-    for player in order_by_distance_asc(numbers) do
+    for player in order_by_distance_to_me_asc(players) do
         return pass_to(player)
     end
 end
@@ -66,8 +67,8 @@ function center_back_with_ball()
     -- Intentionally written as a loop to match the future DSL design:
     -- `for player in teammates 6, 8, 7, 11 order by distance to me ascending
     --  [ if player free and player ahead [ decision: pass to player ] ]`.
-    for player in order_by_distance_asc({6, 8, 7, 11}) do
-        if is_teammate_free(player) and is_teammate_ahead(player) then
+    for player in order_by_distance_to_me_asc(teammates({6, 8, 7, 11})) do
+        if is_free(player) and is_ahead(player) then
             return pass_to(player)
         end
     end
@@ -77,8 +78,8 @@ end
 function pass_to_first_free_ahead(numbers)
     -- Intentionally written as a loop to match the future DSL design:
     -- `for player in teammates <numbers> [ if player free and player ahead [ decision: pass to player ] ]`.
-    for player in each(numbers) do
-        if is_teammate_free(player) and is_teammate_ahead(player) then
+    for player in each(teammates(numbers)) do
+        if is_free(player) and is_ahead(player) then
             return pass_to(player)
         end
     end

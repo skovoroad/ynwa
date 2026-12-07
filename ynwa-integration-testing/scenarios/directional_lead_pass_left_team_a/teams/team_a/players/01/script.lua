@@ -1,4 +1,4 @@
-function i_have_ball() return pass_left_to(2) end
+function i_have_ball() return pass_left_to(teammate(2)) end
 
 function ball_is_free() return stop("hold") end
 

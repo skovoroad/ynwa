@@ -16,13 +16,13 @@ local SHOOTING_ZONE_FROM = "I27"
 local SHOOTING_ZONE_TO   = "R40"
 
 function defender_with_ball()
-    for player in order_by_distance_asc({6, 7, 8}) do
+    for player in order_by_distance_to_me_asc(teammates({6, 7, 8})) do
         return pass_to(player)
     end
 end
 
 function midfielder_with_ball()
-    for player in order_by_distance_asc({9, 10, 11}) do
+    for player in order_by_distance_to_me_asc(teammates({9, 10, 11})) do
         return pass_to(player)
     end
 end

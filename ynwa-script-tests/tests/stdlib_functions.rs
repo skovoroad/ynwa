@@ -883,6 +883,24 @@ fn run_pass(
     run_caller(game)
 }
 
+/// Spawns `players` as `(team, number, display position)`, runs the first player's script, and
+/// returns its state. The first entry is the caller.
+fn run_script_with_players(
+    script: &str,
+    players: &[(ynwa_core::team::Team, u32, (f32, f32))],
+) -> ynwa_core::game::PlayerState {
+    let defs = players
+        .iter()
+        .enumerate()
+        .map(|(i, (team, number, _))| make_player(*team, *number, if i == 0 { script } else { "" }))
+        .collect();
+    let mut game = create_test_game_with_all_preambles(defs);
+    for (i, (_, _, pos)) in players.iter().enumerate() {
+        place_player(&mut game, i, pos.0, pos.1);
+    }
+    run_caller(game)
+}
+
 // --- count_teammates_around / count_opponents_around ---
 
 #[test]
@@ -962,83 +980,207 @@ end
     }
 }
 
-// --- teammate_numbers / opponent_numbers ---
+// --- player constructors ---
 
-fn number_lists_script(expected_teammates: &str, expected_opponents: &str) -> String {
-    format!(
-        r#"
-local expected_teammates = {{{expected_teammates}}}
-local expected_opponents = {{{expected_opponents}}}
-
-function make_decision()
-    local tms = teammate_numbers()
-    assert(#tms == #expected_teammates, "teammate_numbers must exclude me")
-    for i = 1, #tms do
-        assert(tms[i] == expected_teammates[i], "teammate_numbers[" .. i .. "]")
+const SAME_PLAYERS_HELPER: &str = r#"
+local function same_players(actual, expected, label)
+    assert(#actual == #expected, label .. ": length " .. #actual .. " ~= " .. #expected)
+    for i = 1, #expected do
+        assert(actual[i].side == expected[i].side and actual[i].number == expected[i].number,
+            label .. " item " .. i .. ": got " .. tostring(actual[i].side) .. ":" .. tostring(actual[i].number))
     end
-
-    local opps = opponent_numbers()
-    assert(#opps == #expected_opponents, "opponent_numbers length")
-    for i = 1, #opps do
-        assert(opps[i] == expected_opponents[i], "opponent_numbers[" .. i .. "]")
-    end
-
-    return {{action = "stop"}}
 end
-"#
-    )
-}
+"#;
 
 #[test]
-fn test_teammate_and_opponent_numbers() {
-    use ynwa_core::team::Team;
-
-    let team_a_players = vec![
-        make_player(Team::A, 1, &number_lists_script("2, 3", "1, 2")),
-        make_player(Team::A, 2, ""),
-        make_player(Team::A, 3, ""),
-        make_player(Team::B, 1, ""),
-        make_player(Team::B, 2, ""),
-    ];
-    let state = run_caller(create_test_game_with_all_preambles(team_a_players));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-
-    let team_b_players = vec![
-        make_player(Team::B, 5, &number_lists_script("6, 7", "3, 4")),
-        make_player(Team::B, 6, ""),
-        make_player(Team::B, 7, ""),
-        make_player(Team::A, 3, ""),
-        make_player(Team::A, 4, ""),
-    ];
-    let state = run_caller(create_test_game_with_all_preambles(team_b_players));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
-
-// --- teammate_position / opponent_position ---
-
-#[test]
-fn test_position_lookups_and_unknown_numbers() {
+fn test_player_constructors_are_lazy_plain_values() {
     let script = r#"
 function make_decision()
-    local tm = teammate_position(2)
-    assert(math.abs(tm.x - 30) < 0.01 and math.abs(tm.z - 30) < 0.01, "teammate_position(2)")
-    local opp = opponent_position(1)
-    assert(math.abs(opp.x - 10) < 0.01 and math.abs(opp.z - 50) < 0.01, "opponent_position(1)")
-    assert(not pcall(teammate_position, 99), "unknown teammate number must raise")
-    assert(not pcall(opponent_position, 99), "unknown opponent number must raise")
+    local tm = teammate(7)
+    assert(tm.side == "teammate" and tm.number == 7, "teammate(7)")
+    local opp = opponent(3)
+    assert(opp.side == "opponent" and opp.number == 3, "opponent(3)")
+    assert(teammate(99).number == 99, "teammate(99) must construct without a lookup")
+    assert(opponent(99).number == 99, "opponent(99) must construct without a lookup")
     return {action = "stop"}
 end
 "#;
     use ynwa_core::team::Team;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 2, ""),
-        make_player(Team::B, 1, ""),
+    let state = run_script_with_players(
+        script,
+        &[
+            (Team::A, 1, (0.0, 0.0)),
+            (Team::A, 7, (1.0, 0.0)),
+            (Team::B, 3, (2.0, 0.0)),
+        ],
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_teammates_excludes_current_player_and_preserves_order() {
+    use ynwa_core::team::Team;
+    let script = format!(
+        r#"
+{SAME_PLAYERS_HELPER}
+function make_decision()
+    same_players(teammates(), {{teammate(10), teammate(11)}}, "teammates()")
+    same_players(teammates({{9, 10, 11}}), {{teammate(10), teammate(11)}}, "teammates({{9, 10, 11}})")
+    same_players(teammates({{11, 9, 10}}), {{teammate(11), teammate(10)}}, "unsorted input")
+    same_players(teammates({{9}}), {{}}, "self only")
+    same_players(teammates({{}}), {{}}, "empty")
+    return {{action = "stop"}}
+end
+"#
+    );
+    let state = run_script_with_players(
+        &script,
+        &[
+            (Team::A, 9, (0.0, 0.0)),
+            (Team::A, 10, (1.0, 0.0)),
+            (Team::A, 11, (2.0, 0.0)),
+            (Team::B, 1, (3.0, 0.0)),
+        ],
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_opponents_preserves_order_and_lazily_constructs() {
+    use ynwa_core::team::Team;
+    let script = format!(
+        r#"
+{SAME_PLAYERS_HELPER}
+function make_decision()
+    same_players(opponents(), {{opponent(2), opponent(1)}}, "opponents()")
+    same_players(opponents({{1, 2}}), {{opponent(1), opponent(2)}}, "explicit input order")
+    same_players(opponents({{}}), {{}}, "empty")
+    same_players({{opponent(99)}}, {{opponent(99)}}, "unknown number constructs lazily")
+    return {{action = "stop"}}
+end
+"#
+    );
+    let state = run_script_with_players(
+        &script,
+        &[
+            (Team::A, 9, (0.0, 0.0)),
+            (Team::B, 2, (1.0, 0.0)),
+            (Team::B, 1, (2.0, 0.0)),
+        ],
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+// --- overloaded player | position queries ---
+
+#[test]
+fn test_distance_accepts_player_or_position_arguments() {
+    use ynwa_core::team::Team;
+    let script = r#"
+function make_decision()
+    local expected = distance({x = 10.0, z = 10.0}, {x = 13.0, z = 14.0})
+    assert(math.abs(expected - 5.0) < 1e-6, "position, position baseline")
+    assert(math.abs(distance(teammate(2), {x = 13.0, z = 14.0}) - expected) < 1e-6, "player, position")
+    assert(math.abs(distance({x = 10.0, z = 10.0}, opponent(1)) - expected) < 1e-6, "position, player")
+    assert(math.abs(distance(teammate(2), opponent(1)) - expected) < 1e-6, "player, player")
+    return {action = "stop"}
+end
+"#;
+    let state = run_script_with_players(
+        script,
+        &[
+            (Team::A, 1, (0.0, 0.0)),
+            (Team::A, 2, (10.0, 10.0)),
+            (Team::B, 1, (13.0, 14.0)),
+        ],
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_area_and_count_queries_accept_players() {
+    use ynwa_core::team::Team;
+    let script = r#"
+function make_decision()
+    local pos = {x = 5.0, z = 5.0}
+    assert(is_in_area(teammate(2), left_half()) == is_in_area(pos, left_half()), "is_in_area(player)")
+    assert(is_in_area(opponent(1), left_half()) == is_in_area(pos, left_half()), "is_in_area(opponent)")
+    assert(count_teammates_around(teammate(2), 5.0) == count_teammates_around(pos, 5.0), "count teammates around player")
+    assert(count_opponents_around(opponent(1), 5.0) == count_opponents_around(pos, 5.0), "count opponents around player")
+    return {action = "stop"}
+end
+"#;
+    let state = run_script_with_players(
+        script,
+        &[
+            (Team::A, 1, (50.0, 50.0)),
+            (Team::A, 2, (5.0, 5.0)),
+            (Team::B, 1, (5.0, 5.0)),
+        ],
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_directional_positions_accept_players() {
+    use ynwa_core::team::Team;
+    let functions = [
+        "position_ahead",
+        "position_behind",
+        "position_left",
+        "position_right",
     ];
-    let mut game = create_test_game_with_all_preambles(players);
-    place_player(&mut game, 1, 30.0, 30.0);
-    place_player(&mut game, 2, 10.0, 50.0);
-    let state = run_caller(game);
+    let script = format!(
+        r#"
+function make_decision()
+    local pos = {{x = 10.0, z = 10.0}}
+    local functions = {{{}}}
+    for i = 1, #functions do
+        local from_player = functions[i](teammate(2), 5.0)
+        local from_position = functions[i](pos, 5.0)
+        assert(math.abs(from_player.x - from_position.x) < 1e-6
+            and math.abs(from_player.z - from_position.z) < 1e-6,
+            "position helper " .. i .. " must accept a player")
+    end
+    return {{action = "stop"}}
+end
+"#,
+        functions.join(", ")
+    );
+    let state = run_script_with_players(
+        &script,
+        &[(Team::A, 1, (0.0, 0.0)), (Team::A, 2, (10.0, 10.0))],
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+}
+
+#[test]
+fn test_player_queries_reject_invalid_side_and_unknown_numbers() {
+    use ynwa_core::team::Team;
+    let script = r#"
+function make_decision()
+    local queries = {
+        function(p) return distance(p, {x = 0.0, z = 0.0}) end,
+        function(p) return is_in_area(p, left_half()) end,
+        function(p) return count_teammates_around(p, 5.0) end,
+        function(p) return count_opponents_around(p, 5.0) end,
+        function(p) return position_ahead(p, 1.0) end,
+        function(p) return position_behind(p, 1.0) end,
+        function(p) return position_left(p, 1.0) end,
+        function(p) return position_right(p, 1.0) end,
+    }
+    for i = 1, #queries do
+        assert(not pcall(queries[i], {side = "nobody", number = 1}), "invalid side must raise in query " .. i)
+        assert(not pcall(queries[i], teammate(99)), "unknown teammate number must raise in query " .. i)
+        assert(not pcall(queries[i], opponent(99)), "unknown opponent number must raise in query " .. i)
+    end
+    return {action = "stop"}
+end
+"#;
+    let state = run_script_with_players(
+        script,
+        &[(Team::A, 1, (0.0, 0.0)), (Team::B, 1, (1.0, 0.0))],
+    );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
@@ -1072,59 +1214,35 @@ end
     }
 }
 
-// --- free player predicates ---
+// --- free player predicate ---
 
 #[test]
-fn test_is_teammate_free() {
+fn test_is_free_for_teammates_and_opponents() {
     let script = r#"
 function make_decision()
-    assert(not is_teammate_free(2), "an opponent 4.9 m away marks the teammate as covered")
-    assert(is_teammate_free(3), "an opponent at exactly 5 m leaves the teammate free")
+    assert(not is_free(teammate(2)), "an opponent 4.9 m away covers the teammate")
+    assert(is_free(teammate(3)), "an opponent at exactly 5 m leaves the teammate free")
+    assert(not is_free(opponent(1)), "me within 5 m covers the opponent")
+    assert(is_free(opponent(4)), "me at exactly 5 m leaves the opponent free")
+    assert(not pcall(is_free, {side = "nobody", number = 1}), "invalid side must raise")
+    assert(not pcall(is_free, teammate(99)), "unknown teammate number must raise")
+    assert(not pcall(is_free, opponent(99)), "unknown opponent number must raise")
     return {action = "stop"}
 end
 "#;
     use ynwa_core::team::Team;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 2, ""),
-        make_player(Team::A, 3, ""),
-        make_player(Team::B, 1, ""),
-        make_player(Team::B, 2, ""),
-    ];
-    let mut game = create_test_game_with_all_preambles(players);
-    place_player(&mut game, 0, 0.0, 0.0);
-    place_player(&mut game, 1, 20.0, 20.0);
-    place_player(&mut game, 2, 40.0, 40.0);
-    place_player(&mut game, 3, 24.9, 20.0);
-    place_player(&mut game, 4, 45.0, 40.0);
-    let state = run_caller(game);
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
-
-#[test]
-fn test_is_opponent_free() {
-    let script = r#"
-function make_decision()
-    assert(not is_opponent_free(1), "a teammate 4.9 m away marks the opponent as covered")
-    assert(is_opponent_free(2), "a teammate at exactly 5 m leaves the opponent free")
-    return {action = "stop"}
-end
-"#;
-    use ynwa_core::team::Team;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 2, ""),
-        make_player(Team::A, 3, ""),
-        make_player(Team::B, 1, ""),
-        make_player(Team::B, 2, ""),
-    ];
-    let mut game = create_test_game_with_all_preambles(players);
-    place_player(&mut game, 0, 0.0, 0.0);
-    place_player(&mut game, 1, 24.9, 20.0);
-    place_player(&mut game, 2, 45.0, 40.0);
-    place_player(&mut game, 3, 20.0, 20.0);
-    place_player(&mut game, 4, 40.0, 40.0);
-    let state = run_caller(game);
+    let state = run_script_with_players(
+        script,
+        &[
+            (Team::A, 1, (0.0, 0.0)),
+            (Team::A, 2, (20.0, 20.0)),
+            (Team::B, 2, (24.9, 20.0)),
+            (Team::A, 3, (40.0, 40.0)),
+            (Team::B, 3, (45.0, 40.0)),
+            (Team::B, 1, (0.0, 4.9)),
+            (Team::B, 4, (0.0, 5.0)),
+        ],
+    );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
@@ -1134,15 +1252,19 @@ end
 fn test_directional_predicates() {
     let script = r#"
 function make_decision()
-    assert(is_teammate_ahead(2), "teammate 2 is ahead")
-    assert(is_teammate_behind(3), "teammate 3 is behind")
-    assert(is_teammate_left(4), "teammate 4 is left")
-    assert(is_teammate_right(5), "teammate 5 is right")
-    assert(not is_teammate_ahead(6), "an offset of exactly 0.5 m is not ahead")
-    assert(is_opponent_ahead(1), "opponent 1 is ahead")
-    assert(is_opponent_behind(2), "opponent 2 is behind")
-    assert(is_opponent_left(3), "opponent 3 is left")
-    assert(is_opponent_right(4), "opponent 4 is right")
+    assert(is_ahead(teammate(2)), "teammate 2 is ahead")
+    assert(is_behind(teammate(3)), "teammate 3 is behind")
+    assert(is_left(teammate(4)), "teammate 4 is left")
+    assert(is_right(teammate(5)), "teammate 5 is right")
+    assert(not is_ahead(teammate(6)), "an offset of exactly 0.5 m is not ahead")
+    assert(is_ahead(opponent(1)), "opponent 1 is ahead")
+    assert(is_behind(opponent(2)), "opponent 2 is behind")
+    assert(is_left(opponent(3)), "opponent 3 is left")
+    assert(is_right(opponent(4)), "opponent 4 is right")
+    for _, predicate in ipairs({is_ahead, is_behind, is_left, is_right}) do
+        assert(not pcall(predicate, teammate(99)), "unknown teammate number must raise")
+        assert(not pcall(predicate, opponent(99)), "unknown opponent number must raise")
+    end
 
     -- Ball predicates have no tolerance: a 0.1 m offset is enough to decide.
     local my_z = my_position().z
@@ -1429,7 +1551,7 @@ fn test_pass_to_stationary_teammate() {
         (10.0, 10.0),
         (30.0, 10.0),
         (0.0, 0.0),
-        "function make_decision() return pass_to(2) end",
+        "function make_decision() return pass_to(teammate(2)) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let Some(Decision::Kick { target, speed }) = state.current_decision() else {
@@ -1449,7 +1571,7 @@ fn test_pass_to_leads_moving_teammate() {
         (10.0, 10.0),
         (30.0, 10.0),
         (5.0, 0.0),
-        "function make_decision() return pass_to(2) end",
+        "function make_decision() return pass_to(teammate(2)) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let Some(Decision::Kick { target, .. }) = state.current_decision() else {
@@ -1475,7 +1597,7 @@ fn test_pass_to_leads_diagonal_velocity() {
             caller,
             teammate,
             teammate_vel,
-            "function make_decision() return pass_to(2) end",
+            "function make_decision() return pass_to(teammate(2)) end",
         );
         assert!(state.last_error.is_none(), "{:?}", state.last_error);
         let (x, z) = kick_target(&state);
@@ -1492,7 +1614,7 @@ fn test_pass_to_clamps_to_field_with_margin() {
         (60.0, 100.0),
         (67.0, 104.0),
         (10.0, 10.0),
-        "function make_decision() return pass_to(2) end",
+        "function make_decision() return pass_to(teammate(2)) end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let Some(Decision::Kick { target, .. }) = state.current_decision() else {
@@ -1509,7 +1631,7 @@ fn test_pass_to_custom_reason() {
         (10.0, 10.0),
         (30.0, 10.0),
         (0.0, 0.0),
-        "function make_decision() return pass_to(2, \"build_up\") end",
+        "function make_decision() return pass_to(teammate(2), \"build_up\") end",
     );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     assert_eq!(
@@ -1519,14 +1641,22 @@ fn test_pass_to_custom_reason() {
 }
 
 #[test]
-fn test_pass_to_unknown_teammate_raises() {
+fn test_passes_reject_opponent_and_unknown_targets() {
     let script = r#"
 function make_decision()
-    assert(not pcall(pass_to, 99), "unknown teammate number must raise")
+    local passes = {pass_to, pass_ahead_to, pass_behind_to, pass_left_to, pass_right_to}
+    for i = 1, #passes do
+        assert(not pcall(passes[i], opponent(1)), "opponent target must raise in pass " .. i)
+        assert(not pcall(passes[i], teammate(99)), "unknown teammate number must raise in pass " .. i)
+    end
     return {action = "stop"}
 end
 "#;
-    let state = run_caller(create_test_game_with_preambles(script));
+    use ynwa_core::team::Team;
+    let state = run_script_with_players(
+        script,
+        &[(Team::A, 1, (0.0, 0.0)), (Team::B, 1, (5.0, 0.0))],
+    );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
@@ -1541,7 +1671,7 @@ const DIRECTIONAL_PASSES: [(&str, (f32, f32)); 4] = [
 ];
 
 fn directional_pass_script(direction: &str) -> String {
-    format!("function make_decision() return pass_{direction}_to(2) end")
+    format!("function make_decision() return pass_{direction}_to(teammate(2)) end")
 }
 
 fn assert_kick_at(state: &ynwa_core::game::PlayerState, expected: (f32, f32), builtin: &str) {
@@ -1649,8 +1779,9 @@ fn test_directional_pass_custom_reason() {
     let teammate = (40.0, 52.0);
 
     for (direction, _) in DIRECTIONAL_PASSES {
-        let script =
-            format!("function make_decision() return pass_{direction}_to(2, \"build_up\") end");
+        let script = format!(
+            "function make_decision() return pass_{direction}_to(teammate(2), \"build_up\") end"
+        );
         let state = run_pass((30.0, 40.0), teammate, (0.0, 0.0), &script);
         assert!(state.last_error.is_none(), "{:?}", state.last_error);
         assert_eq!(
@@ -1658,20 +1789,6 @@ fn test_directional_pass_custom_reason() {
             Some(format!("build_up | pass_{direction}_to_#2").as_str())
         );
     }
-}
-
-#[test]
-fn test_directional_pass_unknown_teammate_raises() {
-    let script = r#"
-function make_decision()
-    for _, pass in ipairs({pass_ahead_to, pass_behind_to, pass_left_to, pass_right_to}) do
-        assert(not pcall(pass, 99), "unknown teammate number must raise")
-    end
-    return {action = "stop"}
-end
-"#;
-    let state = run_caller(create_test_game_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
 #[test]
@@ -2095,153 +2212,298 @@ fn test_default_goalkeeper_with_ball_composes_custom_reason() {
 // --- each ---
 
 #[test]
-fn test_each_yields_numbers_in_list_order() {
+fn test_each_yields_players_in_list_order() {
     let script = r#"
 function make_decision()
     local seen = {}
-    for player in each({10, 11}) do
-        assert(type(player) == "number", "each must yield a single squad number")
+    for player in each(teammates({10, 11})) do
+        assert(player.side == "teammate", "each must yield a player value")
         table.insert(seen, player)
     end
-    assert(#seen == 2, "each must run once per number, got " .. #seen)
-    assert(seen[1] == 10 and seen[2] == 11, "each must preserve list order")
+    assert(#seen == 2, "each must run once per player, got " .. #seen)
+    assert(seen[1].number == 10 and seen[2].number == 11, "each must preserve list order")
     return {action = "stop"}
 end
 "#;
     use ynwa_core::team::Team;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 10, ""),
-        make_player(Team::A, 11, ""),
-    ];
-    let state = run_caller(create_test_game_with_all_preambles(players));
+    let state = run_script_with_players(
+        script,
+        &[
+            (Team::A, 9, (0.0, 0.0)),
+            (Team::A, 10, (1.0, 0.0)),
+            (Team::A, 11, (2.0, 0.0)),
+        ],
+    );
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
-#[test]
-fn test_each_empty_source_yields_no_iterations() {
-    let script = r#"
-function make_decision()
-    local iterations = 0
-    for _ in each({}) do
-        iterations = iterations + 1
-    end
-    assert(iterations == 0, "each({}) must not run the loop body")
-    return {action = "stop"}
-end
-"#;
-    use ynwa_core::team::Team;
-    let players = vec![make_player(Team::A, 1, script)];
-    let state = run_caller(create_test_game_with_all_preambles(players));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+// --- order_by_<key>_<dir> ---
+
+/// Builds a game for iterator tests: the caller at `(34, 50)`, teammate numbers 2..5 at
+/// `z = 10, 20, 30, 40`, opponents 1..4 at `z = 60, 70, 80, 90` (all at the goal-center `x`),
+/// and the ball at `(34, 0)`. Distances to both goal centers are therefore monotonic in `z`.
+fn run_iterator_script(script: &str, team: ynwa_core::team::Team) -> ynwa_core::game::PlayerState {
+    let display_z = [10.0, 20.0, 30.0, 40.0];
+    let mut players = vec![make_player(team, 1, script)];
+    for (i, _) in display_z.iter().enumerate() {
+        players.push(make_player(team, (i + 2) as u32, ""));
+    }
+    for (i, _) in display_z.iter().enumerate() {
+        players.push(make_player(team.opposite(), (i + 1) as u32, ""));
+    }
+    let mut game = create_test_game_with_all_preambles(players);
+    place_player(&mut game, 0, 34.0, 50.0);
+    for (i, z) in display_z.iter().enumerate() {
+        place_player(&mut game, i + 1, 34.0, *z);
+        place_player(&mut game, i + 5, 34.0, 60.0 + *z);
+    }
+    set_ball(&mut game, (34.0, 0.0), (0.0, 0.0));
+    run_caller(game)
 }
 
-// --- order_by_distance_asc ---
-
-#[test]
-fn test_order_by_distance_asc_sorts_with_stable_tie_break() {
-    let script = r#"
+/// Script iterating `iterator(source)` and asserting the yielded squad numbers.
+fn iterator_order_script(iterator: &str, source: &str, expected: &[u32]) -> String {
+    let expected = expected
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        r#"
 function make_decision()
-    local seen = {}
-    for player in order_by_distance_asc({6, 8, 7, 11}) do
+    local expected = {{{expected}}}
+    local seen = {{}}
+    for player in {iterator}({source}) do
         table.insert(seen, player)
     end
-    assert(#seen == 4, "order_by_distance_asc must yield every number")
-    -- 7 is nearest; 6 and 8 are tied and keep their input order; 11 is furthest.
-    assert(seen[1] == 7, "nearest number first, got " .. tostring(seen[1]))
-    assert(seen[2] == 6 and seen[3] == 8, "tied numbers keep input order")
-    assert(seen[4] == 11, "furthest number last, got " .. tostring(seen[4]))
-    return {action = "stop"}
+    assert(#seen == #expected, "{iterator}({source}): length " .. #seen .. " ~= " .. #expected)
+    for i = 1, #expected do
+        assert(seen[i].side ~= nil, "{iterator} must yield player values")
+        assert(seen[i].number == expected[i],
+            "{iterator}({source}) item " .. i .. ": expected " .. expected[i] .. ", got " .. tostring(seen[i].number))
+    end
+    return {{action = "stop"}}
 end
-"#;
-    use ynwa_core::team::Team;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 6, ""),
-        make_player(Team::A, 8, ""),
-        make_player(Team::A, 7, ""),
-        make_player(Team::A, 11, ""),
-    ];
-    let mut game = create_test_game_with_all_preambles(players);
-    place_player(&mut game, 0, 10.0, 10.0);
-    place_player(&mut game, 1, 15.0, 10.0);
-    place_player(&mut game, 2, 10.0, 15.0);
-    place_player(&mut game, 3, 12.0, 10.0);
-    place_player(&mut game, 4, 20.0, 10.0);
-    let state = run_caller(game);
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+"#
+    )
 }
 
 #[test]
-fn test_order_by_distance_asc_empty_source_yields_no_iterations() {
-    let script = r#"
+fn test_order_by_iterators_sort_teammates_and_opponents() {
+    use ynwa_core::team::Team;
+
+    let cases: &[(&str, &str, &[u32])] = &[
+        ("order_by_distance_to_me_asc", "teammates()", &[5, 4, 3, 2]),
+        ("order_by_distance_to_me_desc", "teammates()", &[2, 3, 4, 5]),
+        (
+            "order_by_distance_to_ball_asc",
+            "teammates()",
+            &[2, 3, 4, 5],
+        ),
+        (
+            "order_by_distance_to_ball_desc",
+            "teammates()",
+            &[5, 4, 3, 2],
+        ),
+        (
+            "order_by_distance_to_opponent_goal_asc",
+            "teammates()",
+            &[5, 4, 3, 2],
+        ),
+        (
+            "order_by_distance_to_opponent_goal_desc",
+            "teammates()",
+            &[2, 3, 4, 5],
+        ),
+        (
+            "order_by_distance_to_own_goal_asc",
+            "teammates()",
+            &[2, 3, 4, 5],
+        ),
+        (
+            "order_by_distance_to_own_goal_desc",
+            "teammates()",
+            &[5, 4, 3, 2],
+        ),
+        ("order_by_distance_to_me_asc", "opponents()", &[1, 2, 3, 4]),
+        ("order_by_distance_to_me_desc", "opponents()", &[4, 3, 2, 1]),
+        (
+            "order_by_distance_to_ball_asc",
+            "opponents()",
+            &[1, 2, 3, 4],
+        ),
+        (
+            "order_by_distance_to_ball_desc",
+            "opponents()",
+            &[4, 3, 2, 1],
+        ),
+        (
+            "order_by_distance_to_opponent_goal_asc",
+            "opponents()",
+            &[4, 3, 2, 1],
+        ),
+        (
+            "order_by_distance_to_opponent_goal_desc",
+            "opponents()",
+            &[1, 2, 3, 4],
+        ),
+        (
+            "order_by_distance_to_own_goal_asc",
+            "opponents()",
+            &[1, 2, 3, 4],
+        ),
+        (
+            "order_by_distance_to_own_goal_desc",
+            "opponents()",
+            &[4, 3, 2, 1],
+        ),
+    ];
+
+    for (iterator, source, expected) in cases {
+        let script = iterator_order_script(iterator, source, expected);
+        let state = run_iterator_script(&script, Team::A);
+        assert!(
+            state.last_error.is_none(),
+            "{iterator}({source}): {:?}",
+            state.last_error
+        );
+    }
+}
+
+#[test]
+fn test_order_by_iterators_preserve_input_order_on_ties() {
+    let cases = [
+        ("order_by_distance_to_me_asc", &[7, 6, 8, 11][..]),
+        ("order_by_distance_to_me_desc", &[11, 6, 8, 7][..]),
+    ];
+
+    for (iterator, expected) in cases {
+        let script = iterator_order_script(iterator, "teammates({6, 8, 7, 11})", expected);
+        use ynwa_core::team::Team;
+        let state = run_script_with_players(
+            &script,
+            &[
+                (Team::A, 1, (10.0, 10.0)),
+                (Team::A, 6, (15.0, 10.0)),
+                (Team::A, 8, (10.0, 15.0)),
+                (Team::A, 7, (12.0, 10.0)),
+                (Team::A, 11, (20.0, 10.0)),
+            ],
+        );
+        assert!(
+            state.last_error.is_none(),
+            "{iterator}: {:?}",
+            state.last_error
+        );
+    }
+}
+
+#[test]
+fn test_empty_player_lists_yield_no_iterations() {
+    use ynwa_core::team::Team;
+    let iterators = [
+        "each",
+        "order_by_distance_to_me_asc",
+        "order_by_distance_to_me_desc",
+        "order_by_distance_to_ball_asc",
+        "order_by_distance_to_ball_desc",
+        "order_by_distance_to_opponent_goal_asc",
+        "order_by_distance_to_opponent_goal_desc",
+        "order_by_distance_to_own_goal_asc",
+        "order_by_distance_to_own_goal_desc",
+    ];
+
+    for iterator in iterators {
+        let script = format!(
+            r#"
 function make_decision()
     local iterations = 0
-    for _ in order_by_distance_asc({}) do
+    for _ in {iterator}({{}}) do
         iterations = iterations + 1
     end
-    assert(iterations == 0, "order_by_distance_asc({}) must not run the loop body")
-    return {action = "stop"}
+    assert(iterations == 0, "{iterator}({{}}) must not run the loop body")
+    return {{action = "stop"}}
 end
-"#;
-    use ynwa_core::team::Team;
-    let players = vec![make_player(Team::A, 1, script)];
-    let state = run_caller(create_test_game_with_all_preambles(players));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+"#
+        );
+        let state = run_script_with_players(&script, &[(Team::A, 1, (10.0, 10.0))]);
+        assert!(
+            state.last_error.is_none(),
+            "{iterator}: {:?}",
+            state.last_error
+        );
+    }
 }
 
 #[test]
-fn test_iterators_compose_with_full_team_number_lists() {
+fn test_goal_order_by_iterators_are_symmetric_across_teams() {
+    use ynwa_core::team::Team;
+
+    // Same display layout for both callers; Team B sees the pitch mirrored, so its goal
+    // ordering is the exact reverse of Team A's.
+    let cases: &[(&str, &[u32], &[u32])] = &[
+        (
+            "order_by_distance_to_opponent_goal_asc",
+            &[5, 4, 3, 2],
+            &[2, 3, 4, 5],
+        ),
+        (
+            "order_by_distance_to_opponent_goal_desc",
+            &[2, 3, 4, 5],
+            &[5, 4, 3, 2],
+        ),
+        (
+            "order_by_distance_to_own_goal_asc",
+            &[2, 3, 4, 5],
+            &[5, 4, 3, 2],
+        ),
+        (
+            "order_by_distance_to_own_goal_desc",
+            &[5, 4, 3, 2],
+            &[2, 3, 4, 5],
+        ),
+    ];
+
+    for (iterator, expected_a, expected_b) in cases {
+        let script_a = iterator_order_script(iterator, "teammates()", expected_a);
+        let state_a = run_iterator_script(&script_a, Team::A);
+        assert!(
+            state_a.last_error.is_none(),
+            "Team A {iterator}: {:?}",
+            state_a.last_error
+        );
+
+        let script_b = iterator_order_script(iterator, "teammates()", expected_b);
+        let state_b = run_iterator_script(&script_b, Team::B);
+        assert!(
+            state_b.last_error.is_none(),
+            "Team B {iterator}: {:?}",
+            state_b.last_error
+        );
+    }
+}
+
+#[test]
+fn test_iterators_compose_with_full_team_lists() {
     let script = r#"
 function make_decision()
-    local tms = teammate_numbers()
-    local seen_teammates = {}
-    for player in order_by_distance_asc(teammate_numbers()) do
-        table.insert(seen_teammates, player)
+    local teammates_seen = {}
+    for player in order_by_distance_to_me_asc(teammates()) do
+        assert(player.side == "teammate", "teammates() must yield teammates")
+        table.insert(teammates_seen, player)
     end
-    assert(#seen_teammates == #tms, "every teammate number must be yielded")
-    for i = 1, #seen_teammates do
-        local known = false
-        for j = 1, #tms do
-            if tms[j] == seen_teammates[i] then known = true end
-        end
-        assert(known, "unexpected teammate number " .. tostring(seen_teammates[i]))
-    end
-    for i = 2, #seen_teammates do
-        local prev = distance(my_position(), teammate_position(seen_teammates[i - 1]))
-        local cur = distance(my_position(), teammate_position(seen_teammates[i]))
-        assert(prev <= cur, "teammates must be ordered by ascending distance")
-    end
+    assert(#teammates_seen == 4, "every teammate must be yielded, got " .. #teammates_seen)
 
-    local opps = opponent_numbers()
-    local seen_opponents = {}
-    for player in each(opponent_numbers()) do
-        table.insert(seen_opponents, player)
+    local opponents_seen = {}
+    for player in each(opponents()) do
+        assert(player.side == "opponent", "opponents() must yield opponents")
+        table.insert(opponents_seen, player)
     end
-    assert(#seen_opponents == #opps, "every opponent number must be yielded")
-    for i = 1, #opps do
-        assert(seen_opponents[i] == opps[i], "each must preserve opponent_numbers order")
-    end
+    assert(#opponents_seen == 4, "every opponent must be yielded, got " .. #opponents_seen)
     return {action = "stop"}
 end
 "#;
-    use ynwa_core::team::Team;
-    let players = vec![
-        make_player(Team::A, 1, script),
-        make_player(Team::A, 2, ""),
-        make_player(Team::A, 3, ""),
-        make_player(Team::A, 4, ""),
-        make_player(Team::B, 1, ""),
-        make_player(Team::B, 2, ""),
-    ];
-    let mut game = create_test_game_with_all_preambles(players);
-    place_player(&mut game, 0, 10.0, 10.0);
-    place_player(&mut game, 1, 11.0, 10.0);
-    place_player(&mut game, 2, 10.0, 13.0);
-    place_player(&mut game, 3, 10.0, 20.0);
-    place_player(&mut game, 4, 30.0, 30.0);
-    place_player(&mut game, 5, 40.0, 40.0);
-    let state = run_caller(game);
+    let state = run_iterator_script(script, ynwa_core::team::Team::A);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
@@ -2258,6 +2520,11 @@ function make_decision()
     assert(run_to_region_obj == nil, "run_to_region_obj must be internal")
     assert(compose_reason == nil, "compose_reason must be internal")
     assert(get_teammate_by_number == nil, "get_teammate_by_number must be internal")
+    assert(get_opponent_by_number == nil, "get_opponent_by_number must be internal")
+    assert(player_position == nil, "player_position must be internal")
+    assert(to_position == nil, "to_position must be internal")
+    assert(make_order_by == nil, "make_order_by must be internal")
+    assert(goal_center == nil, "goal_center must be internal")
     assert(am_i_ball_owner == nil, "am_i_ball_owner must be internal")
     assert(clamp_to_field == nil, "clamp_to_field must be internal")
     assert(teammate_velocity == nil, "teammate_velocity must be internal")
@@ -2276,6 +2543,21 @@ function make_decision()
     assert(run_to_region == nil, "run_to_region must be removed")
     assert(run_to_opponent_penalty_area == nil, "run_to_opponent_penalty_area must be removed")
     assert(kick_to_region == nil, "kick_to_region must be removed")
+    assert(teammate_position == nil, "teammate_position must be removed")
+    assert(opponent_position == nil, "opponent_position must be removed")
+    assert(teammate_numbers == nil, "teammate_numbers must be removed")
+    assert(opponent_numbers == nil, "opponent_numbers must be removed")
+    assert(is_teammate_free == nil, "is_teammate_free must be removed")
+    assert(is_opponent_free == nil, "is_opponent_free must be removed")
+    assert(is_teammate_ahead == nil, "is_teammate_ahead must be removed")
+    assert(is_teammate_behind == nil, "is_teammate_behind must be removed")
+    assert(is_teammate_left == nil, "is_teammate_left must be removed")
+    assert(is_teammate_right == nil, "is_teammate_right must be removed")
+    assert(is_opponent_ahead == nil, "is_opponent_ahead must be removed")
+    assert(is_opponent_behind == nil, "is_opponent_behind must be removed")
+    assert(is_opponent_left == nil, "is_opponent_left must be removed")
+    assert(is_opponent_right == nil, "is_opponent_right must be removed")
+    assert(order_by_distance_asc == nil, "order_by_distance_asc must be removed")
     return {action = "stop"}
 end
 "#;

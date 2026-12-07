@@ -12,7 +12,7 @@ See `proposal.md`. This change follows `3-stdlib-area-type` and introduces `play
 - Overload `distance`, `is_in_area`, `count_teammates_around`, `count_opponents_around`, and `position_{ahead,behind,left,right}` for `player | position`.
 - Collapse side-split predicates into `is_free(player)` and `is_{ahead,behind,left,right}(player)`.
 - Update `pass*_to` to take `player`, update `each`, and provide all 8 `order_by_<key>_<dir>` iterators.
-- Migrate all 4 teams (`arsenal`, `bournemouth`, `coventry`, `derby`) and `ynwa-script-tests`.
+- Migrate all 4 teams (`arsenal`, `bournemouth`, `coventry`, `derby`), `ynwa-script-tests`, and `ynwa-integration-testing/scenarios/**`.
 
 **Non-Goals:**
 - Graceful `stop(...)` fallback for invalid pass targets (deferred to `6-stdlib-inconsistent-decisions`).

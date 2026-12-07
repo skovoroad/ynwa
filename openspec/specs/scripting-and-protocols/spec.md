@@ -92,12 +92,12 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 #### Scenario: Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch
 - **WHEN** Layer 3–4 scripts call `stdlib.lua` public functions
 - **THEN** `stdlib.lua` provides:
-  - area constructors and zone getters: `region(from, to)`, `opponent_penalty_area()`, `own_penalty_area()`, `left_half()`, `right_half()`, `own_half()`, `opponent_half()`
-  - queries: `distance(p1, p2)` (2D XZ, ignoring `y`), `teammate_position(number)`, `opponent_position(number)`, `teammate_numbers()` (squad numbers of all teammates excluding me), `opponent_numbers()` (squad numbers of all opponents), `count_teammates_around(pos, radius)`, `count_opponents_around(pos, radius)`, `position_ahead(pos, distance)`, `position_behind(pos, distance)`, `position_left(pos, distance)`, `position_right(pos, distance)`
-  - predicates: `is_in_area(pos, area)`, `is_corner()`, `is_throw_in()`, `is_goal_kick()`, `is_kick_off()`, `is_teammate_free(number)`, `is_opponent_free(number)`, `is_teammate_ahead(number)`, `is_teammate_behind(number)`, `is_teammate_left(number)`, `is_teammate_right(number)`, `is_opponent_ahead(number)`, `is_opponent_behind(number)`, `is_opponent_left(number)`, `is_opponent_right(number)`, `is_ball_ahead()`, `is_ball_behind()`, `is_among_closest_to_ball(count)`
-  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to(target, reason?)`, `kick_to(target, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `pass_to(number, reason?)`, `pass_ahead_to(number, reason?)`, `pass_behind_to(number, reason?)`, `pass_left_to(number, reason?)`, `pass_right_to(number, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes to the nearest teammate excluding me via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()`, and via `pass_to(nearest_number, reason)` otherwise), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes to the nearest teammate at least 15 m away via `pass_ahead_to(best_number, reason)` when `is_kick_off() or is_goal_kick()`, via `pass_to(best_number, reason)` otherwise, or `kick_to_opponent_goal(reason)` if none)
-- **AND** `parse_col`, `parse_notation`, `region_bounds`, `run_to_region_obj`, `kick_to_position`, `get_teammate_by_number`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
-- **AND** `ball_owner_number`, `is_in_region`, `ball_is_in_region`, `is_in_opponent_penalty_area`, `is_in_left_half`, `is_in_right_half`, `run_to_position`, `run_to_region`, `run_to_opponent_penalty_area`, `kick_to_region`, `pass_to_teammate`, `pass_to_players_by_numbers`, and `kick_to_cell` do not exist
+  - domain constructors and zone getters: `teammate(number)`, `opponent(number)`, `teammates(numbers?)`, `opponents(numbers?)`, `region(from, to)`, `opponent_penalty_area()`, `own_penalty_area()`, `left_half()`, `right_half()`, `own_half()`, `opponent_half()`
+  - queries (`player | position` where applicable): `distance(a, b)` (2D XZ, ignoring `y`), `count_teammates_around(target, radius)`, `count_opponents_around(target, radius)`, `position_ahead(target, distance)`, `position_behind(target, distance)`, `position_left(target, distance)`, `position_right(target, distance)`
+  - predicates: `is_in_area(subject, area)`, `is_free(player)`, `is_ahead(player)`, `is_behind(player)`, `is_left(player)`, `is_right(player)`, `is_ball_ahead()`, `is_ball_behind()`, `is_among_closest_to_ball(count)`, `is_corner()`, `is_throw_in()`, `is_goal_kick()`, `is_kick_off()`
+  - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to(target, reason?)`, `kick_to(target, reason?)`, `run_to_start_position(reason?)`, `run_to_attack_position(reason?)`, `run_to_defence_position(reason?)`, `pass_to(player, reason?)`, `pass_ahead_to(player, reason?)`, `pass_behind_to(player, reason?)`, `pass_left_to(player, reason?)`, `pass_right_to(player, reason?)`, `kick_to_opponent_goal(reason?)`, `default_set_piece_kick(reason?)` (passes to the nearest teammate excluding me via `pass_ahead_to(nearest, reason)` when `is_kick_off() or is_goal_kick()`, and via `pass_to(nearest, reason)` otherwise), `default_goalkeeper_cover_position(reason?)` (runs to `z` center of the `"defence"` region and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `run_to_defence_position()` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes to the nearest teammate at least 15 m away via `pass_ahead_to(teammate(best_number), reason)` when `is_kick_off() or is_goal_kick()`, via `pass_to(teammate(best_number), reason)` otherwise, or `kick_to_opponent_goal(reason)` if none)
+- **AND** `parse_col`, `parse_notation`, `region_bounds`, `run_to_region_obj`, `kick_to_position`, `get_teammate_by_number`, `get_opponent_by_number`, `player_position`, `to_position`, `make_order_by`, `goal_center`, `am_i_ball_owner`, `clamp_to_field`, `teammate_velocity`, and `opponent_velocity` are internal `local` helpers that evaluate to `nil` in the team preamble scope
+- **AND** `teammate_position`, `opponent_position`, `teammate_numbers`, `opponent_numbers`, `is_teammate_free`, `is_opponent_free`, `is_teammate_ahead`, `is_teammate_behind`, `is_teammate_left`, `is_teammate_right`, `is_opponent_ahead`, `is_opponent_behind`, `is_opponent_left`, `is_opponent_right`, `order_by_distance_asc`, `ball_owner_number`, `is_in_region`, `ball_is_in_region`, `is_in_opponent_penalty_area`, `is_in_left_half`, `is_in_right_half`, `run_to_position`, `run_to_region`, `run_to_opponent_penalty_area`, `kick_to_region`, `pass_to_teammate`, `pass_to_players_by_numbers`, and `kick_to_cell` do not exist
 - **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` (the current player is the ball owner) -> `"ball_is_free"` (`get_ball_owner_team() == "None"`) -> `"team_has_ball"` (`get_ball_owner_team() == my_team_name()`) -> `"opponent_has_ball"`, and invokes the corresponding global handler function directly without `player_play` or `team_play` lookup
 
 #### Scenario: Missing handler raises an error
@@ -108,9 +108,17 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **WHEN** `make_decision()` invokes the global handler function for the current state and the handler completes without returning a decision (`nil`)
 - **THEN** `make_decision()` returns `stop("no decision")`
 
+#### Scenario: `teammates` list excludes the current player
+- **WHEN** a player with squad number `9` calls `teammates()`, `teammates({9, 10, 11})`, `opponents()`, or `opponents({2, 1})`
+- **THEN** `teammates()` returns all teammates except `9` in `get_teammates()` order (ascending index/number) as `player` values (`{side = "teammate", number = n}`), `teammates({9, 10, 11})` returns `{teammate(10), teammate(11)}` preserving input order while excluding `9`, `opponents()` returns all opponents in `get_opponents()` order, and `opponents({2, 1})` returns `{opponent(2), opponent(1)}` preserving input order
+
+#### Scenario: Overloaded `player | position` queries and `is_in_area`
+- **WHEN** a script passes a `player` (`teammate(n)` or `opponent(n)`) or a `position` to `distance`, `is_in_area`, `count_teammates_around`, `count_opponents_around`, or `position_{ahead,behind,left,right}`
+- **THEN** `stdlib.lua` resolves any `player` argument to that player's current position in Team Orientation and computes the exact same result as passing that position directly
+
 #### Scenario: Area membership via `is_in_area`
-- **WHEN** a script calls `is_in_area(pos, area)` where `area` is either `region(from, to)` or any of the 6 named zone getters (`opponent_penalty_area()`, `own_penalty_area()`, `left_half()`, `right_half()`, `own_half()`, `opponent_half()`)
-- **THEN** it returns `true` exactly when `pos` lies inside the area's metric bounds in Team Orientation using half-open interior bounds (`min_x <= pos.x < max_x` and `min_z <= pos.z < max_z`), with inclusive upper edge at the outer pitch boundary (`pos.x <= max_x` when `max_x >= field.width`, and `pos.z <= max_z` when `max_z >= field.length`)
+- **WHEN** a script calls `is_in_area(subject, area)` where `subject` is `player | position` and `area` is either `region(from, to)` or any of the 6 named zone getters (`opponent_penalty_area()`, `own_penalty_area()`, `left_half()`, `right_half()`, `own_half()`, `opponent_half()`)
+- **THEN** it returns `true` exactly when `subject`'s position lies inside the area's metric bounds in Team Orientation using half-open interior bounds (`min_x <= pos.x < max_x` and `min_z <= pos.z < max_z`), with inclusive upper edge at the outer pitch boundary (`pos.x <= max_x` when `max_x >= field.width`, and `pos.z <= max_z` when `max_z >= field.length`)
 
 #### Scenario: Half-pitch side predicates in team orientation
 - **WHEN** a script evaluates `is_in_area(pos, left_half())` or `is_in_area(pos, right_half())`
@@ -160,35 +168,37 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **AND** when the ball is stationary (`ball_speed == 0`, whether free or possessed by a stationary player), the target point equals `ball_position()`
 
 #### Scenario: Lead-targeted `pass_to`
-- **WHEN** a script calls `pass_to(number, reason?)`
-- **THEN** `stdlib.lua` computes a linear lead point `teammate_pos + teammate_vel * t_est` using `t_est = min(distance(my_pos, teammate_pos) / PASS_ESTIMATE_SPEED(distance), MAX_LEAD_TIME)`, where `PASS_ESTIMATE_SPEED(d) = (PASS_SPEED + sqrt(max(PASS_SPEED² − 2·BALL_FRICTION·d, 0))) / 2` is a rough friction-aware average ball speed over `d` meters, clamps the target point inside `[0, field.width] x [0, field.length]` (with field margin), and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_to_#" .. number)`
-- **AND** when `number` does not exist on the caller's team, `pass_to` raises a descriptive Lua `error(...)`
+- **WHEN** a script calls `pass_to(teammate(n), reason?)`
+- **THEN** `stdlib.lua` computes a linear lead point `teammate_pos + teammate_vel * t_est` using `t_est = min(distance(my_pos, teammate_pos) / PASS_ESTIMATE_SPEED(distance), MAX_LEAD_TIME)`, where `PASS_ESTIMATE_SPEED(d) = (PASS_SPEED + sqrt(max(PASS_SPEED² − 2·BALL_FRICTION·d, 0))) / 2` is a rough friction-aware average ball speed over `d` meters, clamps the target point inside `[0, field.width] x [0, field.length]` (with field margin), and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_to_#" .. n)`
+- **AND** when `player` is an opponent or `n` does not exist on the caller's team, `pass_to` raises a descriptive Lua `error(...)`
 
 #### Scenario: Directional lead-targeted pass actions
-- **WHEN** a script calls `pass_ahead_to(number, reason?)`, `pass_behind_to(number, reason?)`, `pass_left_to(number, reason?)`, or `pass_right_to(number, reason?)`
+- **WHEN** a script calls `pass_ahead_to(teammate(n), reason?)`, `pass_behind_to(teammate(n), reason?)`, `pass_left_to(teammate(n), reason?)`, or `pass_right_to(teammate(n), reason?)`
 - **THEN** `stdlib.lua` computes an explicit directional lead point `teammate_pos + dir * AVG_PLAYER_SPEED * t_est` in Team Orientation — ignoring the teammate's current velocity `teammate_vel` — where `dir` is `(0, +1)` for `ahead`, `(0, -1)` for `behind`, `(-1, 0)` for `left`, and `(+1, 0)` for `right`, and `t_est = min(distance(my_pos, teammate_pos) / PASS_ESTIMATE_SPEED(distance), MAX_LEAD_TIME)`
-- **AND** it clamps the target point inside `[PASS_FIELD_MARGIN, field.width - PASS_FIELD_MARGIN] x [PASS_FIELD_MARGIN, field.length - PASS_FIELD_MARGIN]` and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_<dir>_to_#" .. number)`
-- **AND** when `number` does not exist on the caller's team, the function raises a descriptive Lua `error(...)`
+- **AND** it clamps the target point inside `[PASS_FIELD_MARGIN, field.width - PASS_FIELD_MARGIN] x [PASS_FIELD_MARGIN, field.length - PASS_FIELD_MARGIN]` and returns a kick decision aimed at that target with `speed = PASS_SPEED` and `reason = compose_reason(reason, "pass_<dir>_to_#" .. n)`
+- **AND** when `player` is an opponent or `n` does not exist on the caller's team, the function raises a descriptive Lua `error(...)`
 
 #### Scenario: Team B symmetry for directional lead passes
-- **WHEN** an identical script calls `pass_ahead_to(2)` (or `behind` / `left` / `right`) for a `Team::A` player and a `Team::B` player with symmetric positions
+- **WHEN** an identical script calls `pass_ahead_to(teammate(2))` (or `behind` / `left` / `right`) for a `Team::A` player and a `Team::B` player with symmetric positions
 - **THEN** in Display Orientation `Team::A`'s target is offset by `(+Z, -Z, -X, +X)` respectively from teammate `2`, while `Team::B`'s target is offset by the exact 180-degree opposite `(-Z, +Z, +X, -X)` respectively
 
 #### Scenario: Counting players around a position
-- **WHEN** a script calls `count_teammates_around(pos, radius)` or `count_opponents_around(pos, radius)`
-- **THEN** the result is the number of players of that team (for teammates, including me) whose `distance` to `pos` is strictly less than `radius`
+- **WHEN** a script calls `count_teammates_around(target, radius)` or `count_opponents_around(target, radius)` where `target` is `player | position`
+- **THEN** the result is the number of players of that team (for teammates, including me) whose `distance` to `target`'s position is strictly less than `radius`
 
 #### Scenario: Loop-free pressing among the three closest teammates
 - **WHEN** a script calls `is_among_closest_to_ball(count)` (e.g. `is_among_closest_to_ball(3)` or `is_among_closest_to_ball(1)`)
 - **THEN** it returns `true` exactly when fewer than `count` teammates are strictly closer to `ball_position()` than `my_position()` (i.e. `count_teammates_around(ball_position(), distance(my_position(), ball_position())) < count`)
 
 #### Scenario: Free player predicates
-- **WHEN** a script calls `is_teammate_free(number)` or `is_opponent_free(number)`
-- **THEN** the result is `true` exactly when no player of the other team is strictly within 5 m of that player
+- **WHEN** a script calls `is_free(teammate(n))` or `is_free(opponent(n))`
+- **THEN** `is_free(teammate(n))` returns `true` exactly when no opponent is strictly within 5 m of that teammate, and `is_free(opponent(n))` returns `true` exactly when no teammate (including me) is strictly within 5 m of that opponent
+- **AND** legacy `is_teammate_free` and `is_opponent_free` do not exist and evaluate to `nil`
 
 #### Scenario: Directional predicates in team orientation
-- **WHEN** a script calls `is_teammate_ahead/behind/left/right(number)` or `is_opponent_ahead/behind/left/right(number)`
+- **WHEN** a script calls `is_ahead(player)`, `is_behind(player)`, `is_left(player)`, or `is_right(player)` for `teammate(n)` or `opponent(n)`
 - **THEN** with tolerance 0.5 m, "ahead" is `target.z > my.z + 0.5` (closer to the opponent goal line), "behind" is `target.z < my.z - 0.5`, "left" is `target.x < my.x - 0.5`, and "right" is `target.x > my.x + 0.5`
+- **AND** legacy `is_teammate_{ahead,behind,left,right}` and `is_opponent_{ahead,behind,left,right}` do not exist and evaluate to `nil`
 
 #### Scenario: Ball directional predicates without tolerance
 - **WHEN** a script calls `is_ball_ahead()` or `is_ball_behind()`
@@ -204,12 +214,11 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** `kick_to_position` is an internal `local` helper inside `stdlib.lua` and evaluates to `nil` in the team preamble scope
 
 #### Scenario: Unknown player number error handling
-- **WHEN** a script calls `teammate_position(number)`, `opponent_position(number)`, or any `is_teammate_*` / `is_opponent_*` predicate with a squad number that does not exist on that team
-- **THEN** `stdlib.lua` raises a descriptive Lua `error(...)` instead of returning `nil` or falling back to a default kick
-- **AND** squad numbers are a provisional player identifier, to be revisited together with the DSL "player" type
+- **WHEN** a script passes `teammate(n)` or `opponent(n)` with a squad number `n` that does not exist on that team to any query, predicate, or pass action
+- **THEN** `stdlib.lua` raises a descriptive Lua `error(...)` when dereferencing the player instead of returning `nil` or falling back to a default kick
 
 #### Scenario: Directional position offsets in team orientation with field clamping
-- **WHEN** a script calls `position_ahead(pos, dist)`, `position_behind(pos, dist)`, `position_left(pos, dist)`, or `position_right(pos, dist)`
+- **WHEN** a script calls `position_ahead(target, dist)`, `position_behind(target, dist)`, `position_left(target, dist)`, or `position_right(target, dist)` where `target` is `player | position`
 - **THEN** `stdlib.lua` computes the shifted position in Team Orientation (`ahead`: `z + dist`, `behind`: `z - dist`, `left`: `x - dist`, `right`: `x + dist`), clamps it to `[0, field.width] x [0, field.length]` (margin `0.0`), and returns an opaque position `{x, y = 0, z}` composable with `run_to`, `kick_to`, and `distance`
 
 #### Scenario: Setup stage dispatch and built-in set-piece defaults
@@ -220,11 +229,11 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 #### Scenario: Restart stage dispatches `i_have_set_piece` with nearest-teammate pass default
 - **WHEN** `make_decision()` runs while `is_restart_stage()` is `true`
 - **THEN** it invokes the global `i_have_set_piece()` handler directly with no implicit fallback, raising a Lua `error(...)` if `i_have_set_piece` is not defined
-- **AND** `default_set_piece_kick(reason?)` remains available for explicit assignment and passes to the nearest teammate (excluding me) via `pass_ahead_to(nearest_number, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(nearest_number, reason)` otherwise (including `corner`, `throw in`, and `Play`)
+- **AND** `default_set_piece_kick(reason?)` remains available for explicit assignment and passes to the nearest teammate (excluding me) via `pass_ahead_to(nearest, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(nearest, reason)` otherwise (including `corner`, `throw in`, and `Play`)
 
 #### Scenario: Goalkeeper set-piece goal kick leads forward
 - **WHEN** a script calls `default_goalkeeper_with_ball(reason?)` and an eligible teammate at least 15 m away exists
-- **THEN** it passes via `pass_ahead_to(best_number, reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(best_number, reason)` otherwise (including `Play`, `corner`, and `throw in`)
+- **THEN** it passes via `pass_ahead_to(teammate(best_number), reason)` when `is_kick_off() or is_goal_kick()` is `true`, and via `pass_to(teammate(best_number), reason)` otherwise (including `Play`, `corner`, and `throw in`)
 
 #### Scenario: Set-piece predicates reflect `stage_reason`
 - **WHEN** a script calls `is_corner()`, `is_throw_in()`, `is_goal_kick()`, or `is_kick_off()`
@@ -235,7 +244,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 `stdlib.lua` SHALL select the reference kick speed for its public kick actions by intent: `pass_to`, `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, `pass_right_to`, and `kick_to` SHALL strike with a constant `PASS_SPEED = 17.0` m/s, and `kick_to_opponent_goal` SHALL strike with `GAME_DATA.physics.max_kick_speed` (the engine's maximum shot speed, which the core resolves to the player's `shot_power` maximum). The actual speed is computed in the core (see `core-simulation`).
 
 #### Scenario: Pass strikes at a constant reference speed
-- **WHEN** a script calls `pass_to(number)`, any `pass_{ahead,behind,left,right}_to(number)`, or `kick_to(target)` regardless of the caller's `shot_power`
+- **WHEN** a script calls `pass_to(teammate(n))`, any `pass_{ahead,behind,left,right}_to(teammate(n))`, or `kick_to(target)` regardless of the caller's `shot_power`
 - **THEN** the returned kick decision carries `speed = 17.0` m/s
 
 #### Scenario: Shot strikes at the engine maximum reference
@@ -244,23 +253,27 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 ### Requirement: Bounded Loop Iterators in `stdlib.lua`
 
-`stdlib.lua` SHALL expose two `for ... in` iterator helpers so team preambles express bounded loops without Lua iteration or sorting mechanics: `each(numbers)` yields each number in list order, and `order_by_distance_asc(numbers)` yields numbers ordered by ascending `distance` to me, preserving list order on equal distances. Both yield the provisional squad-number identifier (one value per step) and terminate when the source is empty or exhausted.
+`stdlib.lua` SHALL expose `each(player_list)` and 8 stable sorting iterators `order_by_<key>_<dir>(player_list)` for `distance_to_me`, `distance_to_ball`, `distance_to_opponent_goal`, and `distance_to_own_goal` in `asc` and `desc` order. Each yields one `player` per step, preserves input order on equal keys, and terminates when the list is empty.
 
 #### Scenario: `each` yields the list in order
-- **WHEN** a team preamble iterates `for player in each({10, 11})`
-- **THEN** the loop body runs twice, first with `player == 10` then with `player == 11`, and no numeric key is exposed to the loop body
+- **WHEN** a team preamble iterates `for player in each(teammates({10, 11}))`
+- **THEN** the loop body runs twice, first with `teammate(10)` then with `teammate(11)`, and no numeric key is exposed to the loop body
 
 #### Scenario: `order_by_distance_asc` sorts by ascending distance with stable tie-break
-- **WHEN** a team preamble iterates `for player in order_by_distance_asc({6, 8, 7, 11})`
-- **THEN** the numbers are yielded ordered by ascending `distance(my_position(), teammate_position(number))`, and numbers at equal distance keep their order in the input list
+- **WHEN** a team preamble references legacy `order_by_distance_asc` or iterates `for player in order_by_distance_to_me_asc(teammates({6, 8, 7, 11}))`
+- **THEN** legacy `order_by_distance_asc` does not exist and evaluates to `nil`, while `order_by_distance_to_me_asc` yields `player` values ordered by ascending `distance(my_position(), player)` preserving input order on equal distances
+
+#### Scenario: `order_by_<key>_<dir>` sorts teammates and opponents stably
+- **WHEN** a script iterates `for p in order_by_distance_to_me_asc(players)` (or `desc`, or `distance_to_ball`, `distance_to_opponent_goal`, `distance_to_own_goal`) over a `player_list` of teammates or opponents
+- **THEN** the `player` values are yielded ordered by the requested distance metric (using goal center for goal distances) in the requested direction, and equal-distance entries preserve their input list order
 
 #### Scenario: Empty source yields no iterations
-- **WHEN** a team preamble iterates over an empty list (`each({})` or `order_by_distance_asc({})`)
+- **WHEN** a team preamble iterates over an empty `player_list` (`each({})` or `order_by_distance_to_me_asc({})`)
 - **THEN** the loop body never executes
 
 #### Scenario: Iterators compose with full-team number lists
-- **WHEN** a team preamble iterates `for player in order_by_distance_asc(teammate_numbers())` or `for player in each(opponent_numbers())`
-- **THEN** the loop yields the numbers returned by `teammate_numbers()` (teammates excluding me) or `opponent_numbers()` in the iterator's order, without calling `get_teammates()` / `get_opponents()`
+- **WHEN** a team preamble iterates `for player in order_by_distance_to_me_asc(teammates())` or `for player in each(opponents())`
+- **THEN** the loop yields the `player` values returned by `teammates()` (excluding me) or `opponents()` in the iterator's order, without calling `get_teammates()` / `get_opponents()`
 
 ### Requirement: Stdlib actions accept a custom reason
 
@@ -280,7 +293,7 @@ Decision-producing `stdlib.lua` actions that currently hard-code a `reason` SHAL
 
 ### Requirement: Team and Player Script Authoring Rules (Layers 3 and 4)
 
-Layer 3 `teams/<id>/preamble.lua` (shared helper functions only, no `team_play` or role tables) and Layer 4 `teams/<id>/players/<NN>/script.lua` (all 7 reaction handlers defined explicitly, no `player_play` or player preamble) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, (5) never read raw `.x`/`.y`/`.z`, and (6) prefer point-free handler assignment.
+Layer 3 `teams/<id>/preamble.lua` (shared helpers only, no `team_play`) and Layer 4 `teams/<id>/players/<NN>/script.lua` (all 7 reaction handlers explicitly defined, no `player_play`) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, (5) never read raw `.x`/`.y`/`.z`, and (6) prefer point-free handler assignment.
 
 #### Scenario: Partial `player_play` override falling back to `team_play`
 - **WHEN** a team script defines legacy `team_play` or `player_play` tables instead of the 7 global handler functions
@@ -291,8 +304,8 @@ Layer 3 `teams/<id>/preamble.lua` (shared helper functions only, no `team_play` 
 - **THEN** `make_decision()` invokes each assigned handler directly for its matching state without any fallback chain
 
 #### Scenario: DSL-aligned loop via iterator helpers
-- **WHEN** a team preamble iterates (without nesting) with `each(...)` or `order_by_distance_asc(...)` over an explicit squad-number list or `teammate_numbers()` / `opponent_numbers()`, and does not call `get_teammates()` or `get_opponents()`
-- **THEN** the script complies with Rule (4) and remains compatible with future DSL transpilation
+- **WHEN** a team preamble iterates (without nesting) with `each(...)` or `order_by_<key>_<dir>(...)` over `teammates(...)` or `opponents(...)`, and does not call `get_teammates()` or `get_opponents()`
+- **THEN** the script complies with Rule (4) and remains compatible with FootballScript transpilation
 
 ### Requirement: TeamRepository Contract and Filesystem Team Layout
 

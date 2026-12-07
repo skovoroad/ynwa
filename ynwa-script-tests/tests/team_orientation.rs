@@ -148,7 +148,7 @@ fn test_pass_to_lead_is_symmetric_across_teams() {
         (4.0, 6.0),           // teammate velocity
         (0.0, 0.0, 0.0, 0.0), // ball
     );
-    let script = "function make_decision() return pass_to(2) end";
+    let script = "function make_decision() return pass_to(teammate(2)) end";
 
     let decision_a = run_caller_decision(
         Team::A,
@@ -231,7 +231,8 @@ fn test_directional_pass_actions_are_symmetric_across_teams() {
     ];
 
     for (direction, expected_a, expected_b) in cases {
-        let script = format!("function make_decision() return pass_{direction}_to(2) end");
+        let script =
+            format!("function make_decision() return pass_{direction}_to(teammate(2)) end");
         let decision_a = run_caller_decision(Team::A, &script, caller, teammate, (4.0, 6.0), ball);
         let decision_b = run_caller_decision(Team::B, &script, caller, teammate, (4.0, 6.0), ball);
 

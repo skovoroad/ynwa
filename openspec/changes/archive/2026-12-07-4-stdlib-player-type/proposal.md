@@ -13,7 +13,7 @@ Currently `stdlib.lua` represents players as bare squad numbers and duplicates e
 - **BREAKING**: Collapse `is_teammate_free` / `is_opponent_free` into `is_free(player)` and `is_teammate_{ahead,behind,left,right}` / `is_opponent_{ahead,behind,left,right}` into `is_{ahead,behind,left,right}(player)`. Remove `teammate_position`, `opponent_position`, `teammate_numbers`, and `opponent_numbers`.
 - **BREAKING**: Update `pass_to` and `pass_{ahead,behind,left,right}_to` to accept a `player` argument instead of a bare number.
 - **BREAKING**: Update `each(player_list)` to iterate over `player_list` and replace `order_by_distance_asc` with 8 stable iterators `order_by_<key>_<dir>(player_list)` for `distance_to_me`, `distance_to_ball`, `distance_to_opponent_goal`, and `distance_to_own_goal` in both `asc` and `desc` directions (supporting both teammates and opponents).
-- Migrate all 4 teams (`arsenal`, `bournemouth`, `coventry`, `derby` — simplifying `forward_with_ball` without `my_number`) and `ynwa-script-tests`.
+- Migrate all 4 teams (`arsenal`, `bournemouth`, `coventry`, `derby` — simplifying `forward_with_ball` without `my_number`), `ynwa-script-tests`, and `ynwa-integration-testing/scenarios/**` (the `pass*_to(player)` break updates every scenario script that passes a bare number).
 
 ## Capabilities
 
@@ -31,5 +31,6 @@ Currently `stdlib.lua` represents players as bare squad numbers and duplicates e
 - `ynwa-scripts/preambles/stdlib.lua`
 - `teams/{arsenal,bournemouth,coventry,derby}/`
 - `ynwa-script-tests`
+- `ynwa-integration-testing/scenarios/**`
 - `openspec/specs/scripting-and-protocols/spec.md`
 

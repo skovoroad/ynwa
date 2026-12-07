@@ -1,4 +1,4 @@
-i_have_ball = function() return forward_with_ball(10) end
+i_have_ball = forward_with_ball
 ball_is_free = press_or_defend
 team_has_ball = press_or_attack
 opponent_has_ball = press_or_defend

@@ -100,18 +100,6 @@ do
         }
     end
 
-    -- Kick decision leading teammate `number` by `vel` (m/s) during the estimated flight time.
-    local function pass_to_with_velocity(number, vel, builtin_prefix, reason)
-        local tm_pos = teammate_position(number)
-        local d = distance(my_position(), tm_pos)
-        local t_est = math.min(d / pass_estimate_speed(d), MAX_LEAD_TIME)
-        local target = clamp_to_field({
-            x = tm_pos.x + vel.x * t_est,
-            z = tm_pos.z + vel.z * t_est,
-        }, PASS_FIELD_MARGIN)
-        return kick_to_position(target, PASS_SPEED, compose_reason(reason, builtin_prefix .. number))
-    end
-
     -- Returns the teammate object with the given number, or nil if not found.
     local function get_teammate_by_number(n)
         for _, tm in ipairs(get_teammates()) do
@@ -128,6 +116,49 @@ do
         return nil
     end
 
+    -- Resolves a `player` value to that player's position in team orientation. Unknown squad
+    -- numbers are rejected here, so constructors stay pure and cheap.
+    local function player_position(player)
+        if player.side == "teammate" then
+            local tm = get_teammate_by_number(player.number)
+            if tm == nil then error("unknown teammate number: " .. tostring(player.number)) end
+            return tm.position
+        elseif player.side == "opponent" then
+            local opp = get_opponent_by_number(player.number)
+            if opp == nil then error("unknown opponent number: " .. tostring(player.number)) end
+            return opp.position
+        end
+        error("invalid player side: " .. tostring(player.side))
+    end
+
+    -- Resolves a query argument that is either a `player` or an opaque `position`.
+    local function to_position(value)
+        if value.side ~= nil then return player_position(value) end
+        return value
+    end
+
+    -- Metric center of a goal zone {min_x, max_x, min_z, max_z}.
+    local function goal_center(goal)
+        return {x = (goal.min_x + goal.max_x) / 2, z = (goal.min_z + goal.max_z) / 2}
+    end
+
+    -- Squad number of the current player.
+    local function my_squad_number()
+        local my_idx = my_index()
+        for _, tm in ipairs(get_teammates()) do
+            if tm.index == my_idx then return tm.number end
+        end
+        error("current player not found among teammates")
+    end
+
+    -- Validates that a pass target is a teammate and returns its squad number.
+    local function pass_target_number(player)
+        if player.side ~= "teammate" then
+            error("pass target must be a teammate, got side: " .. tostring(player.side))
+        end
+        return player.number
+    end
+
     -- Returns the velocity {x, z} of the teammate with the given number.
     local function teammate_velocity(number)
         local tm = get_teammate_by_number(number)
@@ -142,6 +173,57 @@ do
         return opp.velocity
     end
 
+    -- Kick decision leading teammate `number` by `vel` (m/s) during the estimated flight time.
+    local function pass_to_with_velocity(number, vel, builtin_prefix, reason)
+        local tm_pos = player_position(teammate(number))
+        local d = distance(my_position(), tm_pos)
+        local t_est = math.min(d / pass_estimate_speed(d), MAX_LEAD_TIME)
+        local target = clamp_to_field({
+            x = tm_pos.x + vel.x * t_est,
+            z = tm_pos.z + vel.z * t_est,
+        }, PASS_FIELD_MARGIN)
+        return kick_to_position(target, PASS_SPEED, compose_reason(reason, builtin_prefix .. number))
+    end
+
+    -- Yields `players` ordered by `key_fn`, preserving input order on equal keys.
+    local function make_order_by(players, key_fn, descending)
+        local ordered = {}
+        for i, player in ipairs(players) do
+            ordered[i] = {player = player, key = key_fn(player), idx = i}
+        end
+        table.sort(ordered, function(a, b)
+            if a.key ~= b.key then
+                if descending then return a.key > b.key end
+                return a.key < b.key
+            end
+            return a.idx < b.idx
+        end)
+        local i = 0
+        return function()
+            i = i + 1
+            local entry = ordered[i]
+            if entry == nil then return nil end
+            return entry.player
+        end
+    end
+
+    -- Distance ordering keys; goal distances use the goal center in team orientation.
+    local function distance_to_me(player)
+        return distance(my_position(), player)
+    end
+
+    local function distance_to_ball(player)
+        return distance(ball_position(), player)
+    end
+
+    local function distance_to_opponent_goal(player)
+        return distance(goal_center(get_opponent_goal()), player)
+    end
+
+    local function distance_to_own_goal(player)
+        return distance(goal_center(get_own_goal()), player)
+    end
+
     -- Returns true if I am the ball owner, false otherwise.
     local function am_i_ball_owner()
         local owner = ball_owner()
@@ -154,6 +236,52 @@ do
     -- =========================================================================
     -- Public API
     -- =========================================================================
+
+    -- -----------------------------------------------------------------------------
+    -- Players
+    -- -----------------------------------------------------------------------------
+
+    -- Player value: the sibling player with the given squad number.
+    function teammate(number)
+        return {side = "teammate", number = number}
+    end
+
+    -- Player value: the opponent with the given squad number.
+    function opponent(number)
+        return {side = "opponent", number = number}
+    end
+
+    -- Player list of my teammates, excluding me. Given `numbers`, preserves that order.
+    function teammates(numbers)
+        local result = {}
+        if numbers == nil then
+            local my_idx = my_index()
+            for _, tm in ipairs(get_teammates()) do
+                if tm.index ~= my_idx then table.insert(result, teammate(tm.number)) end
+            end
+        else
+            local mine = my_squad_number()
+            for _, number in ipairs(numbers) do
+                if number ~= mine then table.insert(result, teammate(number)) end
+            end
+        end
+        return result
+    end
+
+    -- Player list of the opponents. Given `numbers`, preserves that order.
+    function opponents(numbers)
+        local result = {}
+        if numbers == nil then
+            for _, opp in ipairs(get_opponents()) do
+                table.insert(result, opponent(opp.number))
+            end
+        else
+            for _, number in ipairs(numbers) do
+                table.insert(result, opponent(number))
+            end
+        end
+        return result
+    end
 
     -- -----------------------------------------------------------------------------
     -- Areas
@@ -200,47 +328,18 @@ do
     -- Queries
     -- -----------------------------------------------------------------------------
 
-    -- Calculate distance between two positions (2D, ignoring Y)
-    function distance(pos1, pos2)
+    -- Calculate distance between two positions or players (2D, ignoring Y)
+    function distance(a, b)
+        local pos1 = to_position(a)
+        local pos2 = to_position(b)
         local dx = pos1.x - pos2.x
         local dz = pos1.z - pos2.z
         return math.sqrt(dx * dx + dz * dz)
     end
 
-    -- Squad numbers are a provisional player identifier pending the DSL "player" type.
-    function teammate_position(number)
-        local tm = get_teammate_by_number(number)
-        if tm == nil then error("unknown teammate number: " .. tostring(number)) end
-        return tm.position
-    end
-
-    function opponent_position(number)
-        local opp = get_opponent_by_number(number)
-        if opp == nil then error("unknown opponent number: " .. tostring(number)) end
-        return opp.position
-    end
-
-    -- Squad numbers of my teammates, excluding me.
-    function teammate_numbers()
-        local my_idx = my_index()
-        local numbers = {}
-        for _, tm in ipairs(get_teammates()) do
-            if tm.index ~= my_idx then table.insert(numbers, tm.number) end
-        end
-        return numbers
-    end
-
-    -- Squad numbers of the opponents.
-    function opponent_numbers()
-        local numbers = {}
-        for _, opp in ipairs(get_opponents()) do
-            table.insert(numbers, opp.number)
-        end
-        return numbers
-    end
-
-    -- Number of teammates (including me) strictly closer than `radius` to `pos`.
-    function count_teammates_around(pos, radius)
+    -- Number of teammates (including me) strictly closer than `radius` to `target`.
+    function count_teammates_around(target, radius)
+        local pos = to_position(target)
         local count = 0
         for _, tm in ipairs(get_teammates()) do
             if distance(tm.position, pos) < radius then
@@ -250,8 +349,9 @@ do
         return count
     end
 
-    -- Number of opponents strictly closer than `radius` to `pos`.
-    function count_opponents_around(pos, radius)
+    -- Number of opponents strictly closer than `radius` to `target`.
+    function count_opponents_around(target, radius)
+        local pos = to_position(target)
         local count = 0
         for _, opp in ipairs(get_opponents()) do
             if distance(opp.position, pos) < radius then
@@ -262,66 +362,87 @@ do
     end
 
     -- Position shifted `dist` meters toward the opponent goal line.
-    function position_ahead(pos, dist)
-        return offset_position(pos, 0.0, dist)
+    function position_ahead(target, dist)
+        return offset_position(to_position(target), 0.0, dist)
     end
 
     -- Position shifted `dist` meters toward the own goal line.
-    function position_behind(pos, dist)
-        return offset_position(pos, 0.0, -dist)
+    function position_behind(target, dist)
+        return offset_position(to_position(target), 0.0, -dist)
     end
 
     -- Position shifted `dist` meters toward the left touchline.
-    function position_left(pos, dist)
-        return offset_position(pos, -dist, 0.0)
+    function position_left(target, dist)
+        return offset_position(to_position(target), -dist, 0.0)
     end
 
     -- Position shifted `dist` meters toward the right touchline.
-    function position_right(pos, dist)
-        return offset_position(pos, dist, 0.0)
+    function position_right(target, dist)
+        return offset_position(to_position(target), dist, 0.0)
     end
 
     -- -----------------------------------------------------------------------------
     -- Iterators
     -- -----------------------------------------------------------------------------
 
-    -- Yields each number of the given squad-number list in order, one value per step.
-    function each(numbers)
+    -- Yields each `player` of the given `player_list` in order, one value per step.
+    function each(players)
         local i = 0
         return function()
             i = i + 1
-            return numbers[i]
+            return players[i]
         end
     end
 
-    -- Yields teammate numbers ordered by ascending distance to me, preserving list order on ties.
-    function order_by_distance_asc(numbers)
-        local my_pos = my_position()
-        local ordered = {}
-        for i, number in ipairs(numbers) do
-            ordered[i] = {number = number, key = distance(my_pos, teammate_position(number)), idx = i}
-        end
-        table.sort(ordered, function(a, b)
-            if a.key ~= b.key then return a.key < b.key end
-            return a.idx < b.idx
-        end)
-        local i = 0
-        return function()
-            i = i + 1
-            local entry = ordered[i]
-            if entry == nil then return nil end
-            return entry.number
-        end
+    -- Yields the players ordered by ascending distance to me, preserving input order on ties.
+    function order_by_distance_to_me_asc(players)
+        return make_order_by(players, distance_to_me, false)
+    end
+
+    -- Yields the players ordered by descending distance to me, preserving input order on ties.
+    function order_by_distance_to_me_desc(players)
+        return make_order_by(players, distance_to_me, true)
+    end
+
+    -- Yields the players ordered by ascending distance to the ball.
+    function order_by_distance_to_ball_asc(players)
+        return make_order_by(players, distance_to_ball, false)
+    end
+
+    -- Yields the players ordered by descending distance to the ball.
+    function order_by_distance_to_ball_desc(players)
+        return make_order_by(players, distance_to_ball, true)
+    end
+
+    -- Yields the players ordered by ascending distance to the opponent goal center.
+    function order_by_distance_to_opponent_goal_asc(players)
+        return make_order_by(players, distance_to_opponent_goal, false)
+    end
+
+    -- Yields the players ordered by descending distance to the opponent goal center.
+    function order_by_distance_to_opponent_goal_desc(players)
+        return make_order_by(players, distance_to_opponent_goal, true)
+    end
+
+    -- Yields the players ordered by ascending distance to the own goal center.
+    function order_by_distance_to_own_goal_asc(players)
+        return make_order_by(players, distance_to_own_goal, false)
+    end
+
+    -- Yields the players ordered by descending distance to the own goal center.
+    function order_by_distance_to_own_goal_desc(players)
+        return make_order_by(players, distance_to_own_goal, true)
     end
 
     -- -----------------------------------------------------------------------------
     -- Predicates
     -- -----------------------------------------------------------------------------
 
-    -- Returns true when `pos` lies inside `area` (grid region or named zone). Interior max
-    -- edges are exclusive so adjacent areas partition the pitch; the outer pitch boundary
-    -- stays inclusive so touchline and goal-line positions belong to the containing area.
-    function is_in_area(pos, area)
+    -- Returns true when `subject` (player or position) lies inside `area` (grid region or named
+    -- zone). Interior max edges are exclusive so adjacent areas partition the pitch; the outer
+    -- pitch boundary stays inclusive so touchline and goal-line positions belong to the area.
+    function is_in_area(subject, area)
+        local pos = to_position(subject)
         local bounds = area
         if area.from ~= nil then bounds = region_bounds(area) end
 
@@ -362,48 +483,32 @@ do
         return stage_reason() == "kick off"
     end
 
-    -- Returns true if no opponent is strictly within FREE_PLAYER_RADIUS of the teammate.
-    function is_teammate_free(number)
-        return count_opponents_around(teammate_position(number), FREE_PLAYER_RADIUS) == 0
-    end
-
-    -- Returns true if no teammate (including me) is strictly within FREE_PLAYER_RADIUS of the opponent.
-    function is_opponent_free(number)
-        return count_teammates_around(opponent_position(number), FREE_PLAYER_RADIUS) == 0
+    -- Returns true when no opponent is strictly within FREE_PLAYER_RADIUS of a teammate, or no
+    -- teammate (including me) is strictly within that radius of an opponent.
+    function is_free(player)
+        local pos = player_position(player)
+        if player.side == "teammate" then
+            return count_opponents_around(pos, FREE_PLAYER_RADIUS) == 0
+        end
+        return count_teammates_around(pos, FREE_PLAYER_RADIUS) == 0
     end
 
     -- "Ahead" means closer to the opponent goal line (larger Z).
-    function is_teammate_ahead(number)
-        return teammate_position(number).z > my_position().z + DIRECTION_TOLERANCE
+    function is_ahead(player)
+        return player_position(player).z > my_position().z + DIRECTION_TOLERANCE
     end
 
-    function is_teammate_behind(number)
-        return teammate_position(number).z < my_position().z - DIRECTION_TOLERANCE
+    function is_behind(player)
+        return player_position(player).z < my_position().z - DIRECTION_TOLERANCE
     end
 
     -- "Left" means smaller X (X = 0 is the left wing).
-    function is_teammate_left(number)
-        return teammate_position(number).x < my_position().x - DIRECTION_TOLERANCE
+    function is_left(player)
+        return player_position(player).x < my_position().x - DIRECTION_TOLERANCE
     end
 
-    function is_teammate_right(number)
-        return teammate_position(number).x > my_position().x + DIRECTION_TOLERANCE
-    end
-
-    function is_opponent_ahead(number)
-        return opponent_position(number).z > my_position().z + DIRECTION_TOLERANCE
-    end
-
-    function is_opponent_behind(number)
-        return opponent_position(number).z < my_position().z - DIRECTION_TOLERANCE
-    end
-
-    function is_opponent_left(number)
-        return opponent_position(number).x < my_position().x - DIRECTION_TOLERANCE
-    end
-
-    function is_opponent_right(number)
-        return opponent_position(number).x > my_position().x + DIRECTION_TOLERANCE
+    function is_right(player)
+        return player_position(player).x > my_position().x + DIRECTION_TOLERANCE
     end
 
     -- Returns true when fewer than `count` teammates are strictly closer to the ball than me.
@@ -511,28 +616,33 @@ do
     end
 
     -- Returns a Kick decision leading the teammate to where they will be when the ball arrives.
-    function pass_to(number, reason)
+    function pass_to(player, reason)
+        local number = pass_target_number(player)
         return pass_to_with_velocity(number, teammate_velocity(number), "pass_to_#", reason)
     end
 
     -- Returns a Kick decision leading the teammate one average player speed ahead of their position.
-    function pass_ahead_to(number, reason)
-        return pass_to_with_velocity(number, {x = 0.0, z = AVG_PLAYER_SPEED}, "pass_ahead_to_#", reason)
+    function pass_ahead_to(player, reason)
+        return pass_to_with_velocity(pass_target_number(player),
+            {x = 0.0, z = AVG_PLAYER_SPEED}, "pass_ahead_to_#", reason)
     end
 
     -- Returns a Kick decision leading the teammate one average player speed behind their position.
-    function pass_behind_to(number, reason)
-        return pass_to_with_velocity(number, {x = 0.0, z = -AVG_PLAYER_SPEED}, "pass_behind_to_#", reason)
+    function pass_behind_to(player, reason)
+        return pass_to_with_velocity(pass_target_number(player),
+            {x = 0.0, z = -AVG_PLAYER_SPEED}, "pass_behind_to_#", reason)
     end
 
     -- Returns a Kick decision leading the teammate one average player speed to their left.
-    function pass_left_to(number, reason)
-        return pass_to_with_velocity(number, {x = -AVG_PLAYER_SPEED, z = 0.0}, "pass_left_to_#", reason)
+    function pass_left_to(player, reason)
+        return pass_to_with_velocity(pass_target_number(player),
+            {x = -AVG_PLAYER_SPEED, z = 0.0}, "pass_left_to_#", reason)
     end
 
     -- Returns a Kick decision leading the teammate one average player speed to their right.
-    function pass_right_to(number, reason)
-        return pass_to_with_velocity(number, {x = AVG_PLAYER_SPEED, z = 0.0}, "pass_right_to_#", reason)
+    function pass_right_to(player, reason)
+        return pass_to_with_velocity(pass_target_number(player),
+            {x = AVG_PLAYER_SPEED, z = 0.0}, "pass_right_to_#", reason)
     end
 
     -- Returns a Kick decision aimed at the center of the opponent's goal.
@@ -591,38 +701,36 @@ do
 
     -- Temporary helper: pass to the nearest teammate at least 15 m away, otherwise shoot.
     function default_goalkeeper_with_ball(reason)
-        local my_pos = my_position()
-        local best_number, best_distance = nil, math.huge
-        for _, tm in ipairs(get_teammates()) do
-            local d = distance(my_pos, tm.position)
-            if d >= 15.0 and d < best_distance then
-                best_distance = d
-                best_number = tm.number
+        local best = nil
+        for player in order_by_distance_to_me_asc(teammates()) do
+            if distance(my_position(), player) >= 15.0 then
+                best = player
+                break
             end
         end
-        if best_number == nil then
+        if best == nil then
             return kick_to_opponent_goal()
         end
         if is_kick_off() or is_goal_kick() then
-            return pass_ahead_to(best_number, reason)
+            return pass_ahead_to(best, reason)
         end
-        return pass_to(best_number, reason)
+        return pass_to(best, reason)
     end
 
     -- Restart default: pass to the nearest teammate (excluding me).
     function default_set_piece_kick(reason)
-        local nearest_number = nil
-        for number in order_by_distance_asc(teammate_numbers()) do
-            nearest_number = number
+        local nearest = nil
+        for player in order_by_distance_to_me_asc(teammates()) do
+            nearest = player
             break
         end
-        if nearest_number == nil then
+        if nearest == nil then
             error("default_set_piece_kick: no teammates to pass to")
         end
         if is_kick_off() or is_goal_kick() then
-            return pass_ahead_to(nearest_number, reason)
+            return pass_ahead_to(nearest, reason)
         end
-        return pass_to(nearest_number, reason)
+        return pass_to(nearest, reason)
     end
 
     -- -----------------------------------------------------------------------------

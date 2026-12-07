@@ -5,7 +5,7 @@ function i_have_ball()
         if decision_count == 1 then
             return stop("hold")
         end
-        return pass_to(2)
+        return pass_to(teammate(2))
     end
 
 function ball_is_free() return stop("wait") end
