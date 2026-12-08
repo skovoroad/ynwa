@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Football::Code — Интерактивный прототип</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- =================================================================
+       SCREEN 1: ГЛАВНЫЙ ЭКРАН
+       ================================================================= -->
+  <section id="screen-home" class="screen active">
+    <div class="home-card">
+      <div class="brand-header">
+        <h1 class="brand-title">Football<span class="brand-sep-blue">:</span><span class="brand-sep-green">:</span>Code</h1>
+      </div>
+
+      <div class="home-menu">
+        <button id="btn-home-create" class="home-btn ide-path">
+          <span class="home-btn-title">Создать команду</span>
+        </button>
+
+        <button id="btn-home-select" class="home-btn ide-path">
+          <span class="home-btn-title">Выбрать команду</span>
+        </button>
+
+        <button id="btn-home-play" class="home-btn play-path">
+          <span class="home-btn-title">Игра</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
+       SCREEN 2: СОЗДАНИЕ КОМАНДЫ
+       ================================================================= -->
+  <section id="screen-create" class="screen centered-screen">
+    <button class="btn-ghost screen-back-btn" data-nav="home">← Назад</button>
+
+    <div class="dialog-card clean-container">
+      <div class="dialog-body">
+        <div>
+          <label class="field-label" for="input-team-name">Название команды</label>
+          <input id="input-team-name" type="text" placeholder="Liverpool FC" style="width: 100%;" autocomplete="off">
+          <div id="create-team-error" class="field-error"></div>
+        </div>
+
+        <div>
+          <label class="field-label">Шаблон тактики</label>
+          <div id="create-template-grid" class="template-grid"></div>
+        </div>
+      </div>
+
+      <div class="dialog-footer clean-footer footer-end">
+        <button id="btn-confirm-create" class="btn-ide-primary">Создать →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
+       SCREEN 3: ВЫБОР КОМАНДЫ
+       ================================================================= -->
+  <section id="screen-select" class="screen centered-screen">
+    <button class="btn-ghost screen-back-btn" data-nav="home">← Назад</button>
+
+    <div class="dialog-card clean-container">
+      <div class="dialog-body">
+        <div id="select-team-list" class="team-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
+       SCREEN 4: РЕДАКТОР КОМАНДЫ (IDE)
+       ================================================================= -->
+  <section id="screen-editor" class="screen">
+    <!-- Top Toolbar -->
+    <header class="editor-toolbar">
+      <div class="toolbar-group">
+        <button id="btn-editor-back" class="btn-ghost" title="Вернуться на главный экран">← Назад</button>
+        <div class="toolbar-divider"></div>
+        <span id="editor-team-name" class="editor-team-name">Arsenal</span>
+        <div class="toolbar-divider"></div>
+        <select id="select-tactic" title="Выбор тактики"></select>
+        <select id="select-version" title="Выбор версии тактики"></select>
+        <button id="btn-primary-version" class="btn-primary-version" title="Отметить версию как основную для матчей">★ Основная</button>
+      </div>
+
+      <div class="toolbar-group">
+        <span id="editor-dirty-flag" class="mono" style="font-size: 11px; color: var(--status-warn); display: none;">● не сохранено</span>
+        <span id="editor-compile-dot" class="status-dot ok" title="Скомпилировано без ошибок"></span>
+        <button id="btn-save-version" class="btn-ide-primary" title="Скомпилировать и сохранить текущую версию (Ctrl+S)">Сохранить</button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <div class="editor-workspace">
+      <!-- Left Strip: 3 Pitch Mode Icons -->
+      <aside class="icon-strip" id="pitch-mode-strip">
+        <button class="strip-btn active" data-pitch-mode="base" title="Базовый сеттинг (позиция + стрелки атаки/защиты)">Б</button>
+        <button class="strip-btn" data-pitch-mode="corners" title="Угловые (у своих ворот и у ворот соперника)">У</button>
+        <button class="strip-btn" data-pitch-mode="restart" title="Ввод мяча в игру (базовая позиция + две стрелки)">В</button>
+      </aside>
+
+      <!-- Left Panel: Vertical 2D Tactical Pitch (26x40 grid) -->
+      <div class="pitch-pane">
+        <div class="pitch-header">
+          <span id="pitch-mode-title" class="pitch-mode-title">Базовый сеттинг</span>
+          <div class="panel-header-right">
+            <span id="pitch-cell-readout">Клетка: — · Игрок #09</span>
+            <button class="help-btn" data-help="pitch" title="Справка по тактическому полю">?</button>
+          </div>
+        </div>
+
+        <div class="pitch-canvas-wrap">
+          <canvas id="tactical-canvas"></canvas>
+        </div>
+
+        <div class="pitch-legend">
+          <div class="legend-items" id="pitch-legend-items">
+            <span><span class="legend-dot" style="background: #2ecc8b;"></span>База</span>
+            <span><span class="legend-dot" style="background: rgba(56, 189, 248, 0.55);"></span>Атака ↑</span>
+            <span><span class="legend-dot" style="background: rgba(148, 163, 184, 0.5);"></span>Защита ↓</span>
+          </div>
+          <span>Сетка 26×40 (A1..Z40)</span>
+        </div>
+      </div>
+
+      <!-- Draggable Splitter -->
+      <div id="editor-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
+
+      <!-- Right Panel: 3 VS Code-Style Collapsible Sections -->
+      <div class="code-pane">
+        <!-- Section 1: Preamble -->
+        <div class="accordion-section sec-preamble open" id="sec-preamble">
+          <div class="accordion-header" data-toggle="sec-preamble">
+            <div class="accordion-header-left">
+              <span class="accordion-chevron">▾</span>
+              <span>Преамбула команды</span>
+            </div>
+            <div class="panel-header-right">
+              <span id="preamble-lines" class="accordion-meta">0 строк</span>
+              <button class="help-btn" data-help="preamble" title="Справка по преамбуле">?</button>
+            </div>
+          </div>
+          <div class="accordion-body">
+            <textarea id="code-preamble" class="code-textarea" spellcheck="false"></textarea>
+          </div>
+        </div>
+
+        <div class="row-splitter" data-split-top="sec-preamble" data-split-bottom="sec-handler" title="Перетащите для изменения высоты"></div>
+
+        <!-- Section 2: Active Handler (with 7 handler icons inside) -->
+        <div class="accordion-section sec-handler open" id="sec-handler">
+          <div class="accordion-header" data-toggle="sec-handler">
+            <div class="accordion-header-left">
+              <span class="accordion-chevron">▾</span>
+              <span id="handler-section-title">Обработчик: i_have_ball</span>
+            </div>
+            <div class="panel-header-right">
+              <span id="handler-player-meta" class="accordion-meta">Игрок #09</span>
+              <button class="help-btn" data-help="handler" title="Справка по обработчикам">?</button>
+            </div>
+          </div>
+          <div class="accordion-body handler-body">
+            <aside class="icon-strip in-handler" id="handler-strip"></aside>
+            <textarea id="code-handler" class="code-textarea" spellcheck="false"></textarea>
+          </div>
+        </div>
+
+        <div class="row-splitter" data-split-top="sec-handler" data-split-bottom="sec-errors" title="Перетащите для изменения высоты"></div>
+
+        <!-- Section 3: Compilation Errors -->
+        <div class="accordion-section sec-errors errors-section" id="sec-errors">
+          <div class="accordion-header" data-toggle="sec-errors">
+            <div class="accordion-header-left">
+              <span class="accordion-chevron">▾</span>
+              <span>Ошибки компиляции</span>
+              <span id="errors-compile-dot" class="status-dot ok"></span>
+            </div>
+            <div class="panel-header-right">
+              <button class="help-btn" data-help="errors" title="Справка по ошибкам компиляции">?</button>
+            </div>
+          </div>
+          <div class="accordion-body">
+            <div id="errors-list" class="errors-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Status Bar -->
+    <footer class="editor-statusbar">
+      <span id="statusbar-left">Team Orientation · Перетаскивайте фигурки и полупрозрачные маркеры по сетке</span>
+      <div class="statusbar-right">
+        <span id="statusbar-player">Игрок #09</span>
+        <span>FootballScript DSL</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Modal: New Tactic from Template -->
+  <div id="modal-new-tactic" class="modal-backdrop">
+    <div class="dialog-card" style="width: 520px;">
+      <div class="dialog-header">
+        <span class="dialog-title">&gt; НОВАЯ ТАКТИКА ИЗ ШАБЛОНА</span>
+        <button id="btn-close-tactic-modal" class="btn-ghost">✕</button>
+      </div>
+      <div class="dialog-body">
+        <div>
+          <label class="field-label" for="input-new-tactic-name">Название тактики</label>
+          <input id="input-new-tactic-name" type="text" placeholder="Например: Контратака 4-4-2" style="width: 100%;" autocomplete="off">
+        </div>
+        <div>
+          <label class="field-label">Выберите шаблон</label>
+          <div id="modal-template-grid" class="template-grid"></div>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button id="btn-cancel-tactic-modal">Отмена</button>
+        <button id="btn-confirm-new-tactic" class="btn-ide-primary">Создать тактику</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Contextual Help -->
+  <div id="modal-help" class="modal-backdrop">
+    <div class="dialog-card" style="width: 480px;">
+      <div class="dialog-header">
+        <span id="help-modal-title" class="dialog-title">&gt; СПРАВКА</span>
+        <button id="btn-close-help-modal" class="btn-ghost">✕</button>
+      </div>
+      <div id="help-modal-body" class="dialog-body help-modal-body"></div>
+      <div class="dialog-footer footer-end">
+        <button id="btn-ok-help-modal" class="btn-ide-primary">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       SCREEN 5: НАСТРОЙКА МАТЧА (Champions League Theme)
+       ================================================================= -->
+  <section id="screen-match-setup" class="screen">
+    <button class="btn-ghost screen-back-btn" data-nav="home">← Назад</button>
+
+    <div class="ucl-card">
+      <div class="match-pickers">
+        <div class="side-picker">
+          <span class="side-label">Дома</span>
+          <select id="match-team-a" class="match-select"></select>
+          <div class="tactic-row">
+            <select id="match-tactic-a" class="match-select"></select>
+            <span id="match-status-a" class="version-pill"></span>
+          </div>
+        </div>
+
+        <div class="vs-divider">VS</div>
+
+        <div class="side-picker">
+          <span class="side-label">В гостях</span>
+          <select id="match-team-b" class="match-select"></select>
+          <div class="tactic-row">
+            <select id="match-tactic-b" class="match-select"></select>
+            <span id="match-status-b" class="version-pill"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ucl-footer">
+        <button id="btn-start-match" class="btn-ucl-primary btn-start-match">Начать матч →</button>
+        <span id="match-setup-warning" class="match-setup-warning"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
+       SCREEN 6: ЭКРАН МАТЧА (Champions League Broadcast)
+       ================================================================= -->
+  <section id="screen-match" class="screen">
+    <header class="match-header">
+      <button id="btn-match-exit" class="btn-ghost btn-ucl-back">← Назад</button>
+    </header>
+
+    <!-- Main Match Body: Pitch column (aligned scoreboard + canvas) on left + Reserved Sidebar on right -->
+    <div class="match-main">
+      <div class="match-stage">
+        <div id="match-pitch-col" class="match-pitch-col">
+          <div class="match-scoreboard-row">
+            <div class="tv-scoreboard">
+              <div class="tv-accent-bar"></div>
+              <div class="tv-team">
+                <span id="tv-kit-a" class="tv-kit" style="background: #ef4444;"></span>
+                <span id="tv-name-a">ARS</span>
+              </div>
+              <div id="tv-score" class="tv-score">0 : 0</div>
+              <div class="tv-team">
+                <span id="tv-name-b">BOU</span>
+                <span id="tv-kit-b" class="tv-kit" style="background: #38bdf8;"></span>
+              </div>
+              <div id="tv-clock" class="tv-clock">00:00</div>
+            </div>
+
+            <div id="tv-paused-pill" class="tv-paused-pill">PAUSED</div>
+          </div>
+
+          <canvas id="match-canvas"></canvas>
+        </div>
+      </div>
+
+      <aside class="match-sidebar">
+        <div class="match-sidebar-header">
+          <span>ИНФОРМАЦИЯ О МАТЧЕ</span>
+        </div>
+        <div class="match-sidebar-placeholder">
+          <div class="placeholder-title">Зарезервировано</div>
+          <p>Пространство под статистику матча, события и управление тактикой в следующих версиях.</p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Compact Bottom Panel -->
+    <div class="match-controls">
+      <button id="btn-match-pause" class="btn-ucl-primary" style="min-width: 120px;">⏸ Пауза</button>
+
+      <div class="timeline-wrap">
+        <div id="timeline-bar" class="timeline-bar" title="Перемотка доступна только в пределах просимулированного времени">
+          <div class="timeline-track">
+            <div id="timeline-simulated" class="timeline-simulated"></div>
+            <div id="timeline-played" class="timeline-played"></div>
+          </div>
+          <div id="timeline-thumb" class="timeline-thumb"></div>
+        </div>
+        <div class="timeline-meta">
+          <span id="timeline-current">Просмотр: 00:00</span>
+          <span id="timeline-sim-limit">Симуляция: 00:00 / 02:00 (перемотка вперёд ограничена этой точкой)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
+
