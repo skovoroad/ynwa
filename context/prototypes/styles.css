@@ -1943,6 +1943,45 @@ input[type="text"]:focus, select:focus {
   gap: 12px;
 }
 
+.match-top-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.view-mode-toggle {
+  display: inline-flex;
+  background: var(--ucl-surface);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  gap: 2px;
+}
+
+.view-mode-btn {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+}
+
+.view-mode-btn:hover:not(.active) {
+  color: #ffffff;
+  background: rgba(56, 189, 248, 0.1);
+  border: none;
+}
+
+.view-mode-btn.active {
+  color: #ffffff;
+  background: var(--ucl-gradient);
+  border: none;
+}
+
 .match-sidebar {
   width: clamp(270px, 23vw, 360px);
   flex-shrink: 0;

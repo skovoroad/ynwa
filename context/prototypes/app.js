@@ -1735,6 +1735,7 @@ end block`;
   const matchCtx = matchCanvas.getContext('2d');
   const MATCH_DURATION = 120; // 2:00 demo match
   let matchState = null;
+  let matchViewMode = '3d'; // '2d' | '3d' (3D broadcast default)
   let matchRaf = null;
   let lastFrameTs = 0;
 
@@ -1934,6 +1935,148 @@ end block`;
 
   function drawMatchFrame() {
     if (!matchState) return;
+    if (matchViewMode === '3d') {
+      drawMatchFrame3D();
+      return;
+    }
+    drawMatchFrame2D();
+  }
+
+  // Shared helper: compute normalized (u, v) in [0..1] for ball & all 22 players
+  function computeMatchEntities(t) {
+    const bu = 0.5 + 0.36 * Math.sin(t * 0.55) * Math.cos(t * 0.21);
+    const bv = 0.5 + 0.32 * Math.sin(t * 0.78);
+    const bvu = 0.36 * (0.55 * Math.cos(t * 0.55) * Math.cos(t * 0.21) - 0.21 * Math.sin(t * 0.55) * Math.sin(t * 0.21));
+
+    const players = [];
+    matchState.playersA.forEach((p) => {
+      const baseU = (p.base.r - 0.5) / GRID_ROWS;
+      const baseV = (p.base.c - 0.5) / GRID_COLS;
+      const du = p.num === 1 ? 0 : Math.sin(t * 0.9 + p.num) * (1.1 / GRID_ROWS) + (bu - 0.5) * 0.18;
+      const dv = p.num === 1 ? Math.sin(t * 1.1) * (0.7 / GRID_COLS) : Math.cos(t * 0.7 + p.num) * (0.9 / GRID_COLS);
+      const vu = p.num === 1 ? 1 : (0.9 * Math.cos(t * 0.9 + p.num) * (1.1 / GRID_ROWS) + bvu * 0.18);
+      players.push({
+        u: clamp(baseU + du, 0.02, 0.98),
+        v: clamp(baseV + dv, 0.04, 0.96),
+        shirtColor: p.num === 1 ? '#eab308' : matchState.teamA.color,
+        num: p.num,
+        phaseOffset: p.num % 2,
+        dir: vu >= 0 ? 1 : -1,
+      });
+    });
+
+    matchState.playersB.forEach((p) => {
+      const baseU = 1 - (p.base.r - 0.5) / GRID_ROWS;
+      const baseV = 1 - (p.base.c - 0.5) / GRID_COLS;
+      const du = p.num === 1 ? 0 : Math.cos(t * 0.85 + p.num) * (1.1 / GRID_ROWS) + (bu - 0.5) * 0.18;
+      const dv = p.num === 1 ? Math.cos(t * 1.1) * (0.7 / GRID_COLS) : Math.sin(t * 0.75 + p.num) * (0.9 / GRID_COLS);
+      const vu = p.num === 1 ? -1 : (-0.85 * Math.sin(t * 0.85 + p.num) * (1.1 / GRID_ROWS) + bvu * 0.18);
+      players.push({
+        u: clamp(baseU + du, 0.02, 0.98),
+        v: clamp(baseV + dv, 0.04, 0.96),
+        shirtColor: p.num === 1 ? '#10b981' : matchState.teamB.color,
+        num: p.num,
+        phaseOffset: (p.num + 1) % 2,
+        dir: vu >= 0 ? 1 : -1,
+      });
+    });
+
+    return { ball: { u: bu, v: bv }, players };
+  }
+
+  // Shared directional pixel-art runner renderer (used by both 2D and pseudo-3D views)
+  function drawMatchPixelRunner(ctx, cx, cy, shirtColor, num, phaseOffset, dir, px, strideFrame, monoFont) {
+    const ix = Math.round(cx);
+    const iy = Math.round(cy);
+    const step = (strideFrame + phaseOffset) % 2;
+    const d = dir >= 0 ? 1 : -1;
+    const pFont = Math.max(8, Math.min(11, Math.round(px * 4.2)));
+
+    function pRect(lx, ly, lw, lh, color) {
+      ctx.fillStyle = color;
+      const rx = d === 1 ? ix + lx * px : ix - (lx + lw) * px;
+      ctx.fillRect(Math.round(rx), Math.round(iy + ly * px), Math.round(lw * px), Math.round(lh * px));
+    }
+
+    // Subtle compact ground shadow
+    ctx.beginPath();
+    ctx.ellipse(ix, Math.round(iy + px * 4.4), px * 2.1, px * 0.65, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(6, 16, 34, 0.24)';
+    ctx.fill();
+
+    // Back leg
+    if (step === 0) {
+      pRect(-2.2, 2.1, 1.3, 2.0, '#d8a466');
+      pRect(-2.4, 3.6, 1.6, 0.8, '#0f172a');
+    } else {
+      pRect(-0.6, 2.3, 1.3, 1.9, '#d8a466');
+      pRect(-0.6, 3.7, 1.6, 0.8, '#0f172a');
+    }
+
+    // Torso
+    pRect(-1.7, -2.0, 3.6, 3.5, '#061022');
+    pRect(-1.3, -1.6, 2.8, 2.8, shirtColor);
+
+    // Shorts
+    pRect(-1.5, 1.2, 3.0, 1.4, '#0f172a');
+
+    // Front leg
+    if (step === 0) {
+      pRect(0.9, 2.2, 1.3, 1.9, '#f1c27d');
+      pRect(1.0, 3.6, 1.8, 0.8, '#0f172a');
+    } else {
+      pRect(-1.6, 2.1, 1.3, 2.0, '#f1c27d');
+      pRect(-1.4, 3.6, 1.7, 0.8, '#0f172a');
+    }
+
+    // Head
+    pRect(-0.8, -4.8, 2.8, 2.8, '#061022');
+    pRect(-0.4, -4.4, 2.0, 2.0, '#f1c27d');
+    pRect(-0.6, -4.6, 1.8, 0.9, '#1e293b');
+    pRect(-0.6, -3.9, 0.7, 1.1, '#1e293b');
+
+    // Compact sleeve + forearm
+    pRect(step === 0 ? 0.4 : -0.4, -1.0, 1.2, 1.2, shirtColor);
+    pRect(step === 0 ? 1.1 : -0.7, -0.2, 1.0, 1.2, '#f1c27d');
+
+    // Player number at ~2 o'clock (top-right superscript)
+    const numX = Math.round(ix + px * 2.8);
+    const numY = Math.round(iy - px * 4.8);
+    ctx.font = `700 ${pFont}px ${monoFont}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(6, 16, 34, 0.9)';
+    ctx.strokeText(String(num), numX, numY);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+    ctx.fillText(String(num), numX, numY);
+  }
+
+  function drawMatchPixelBall(ctx, bx, by, bR, t) {
+    const bix = Math.round(bx);
+    const biy = Math.round(by);
+
+    ctx.beginPath();
+    ctx.ellipse(bix + 1, biy + bR * 0.85, bR * 0.95, bR * 0.45, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(6, 16, 34, 0.42)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(bix, biy, bR, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#061022';
+    ctx.stroke();
+
+    const spin = t * 5;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(Math.round(bix + Math.cos(spin) * bR * 0.35 - 1), Math.round(biy + Math.sin(spin) * bR * 0.35 - 1), 2, 2);
+    ctx.fillRect(Math.round(bix - Math.cos(spin) * bR * 0.45 - 1), Math.round(biy - Math.sin(spin) * bR * 0.35 - 1), 2, 2);
+  }
+
+  function drawMatchFrame2D() {
     const ctx = matchCtx;
     const w = matchCssSize.w;
     const h = matchCssSize.h;
@@ -1950,11 +2093,9 @@ end block`;
     const monoFont = getComputedStyle(document.body).getPropertyValue('--font-mono');
 
     ctx.imageSmoothingEnabled = false;
-
-    // Transparent coordinate gutter so numbers float cleanly on the midnight-blue background
     ctx.clearRect(0, 0, w, h);
 
-    // Natural evening stadium grass under floodlights (warm chlorophyll green, not artificial emerald)
+    // Natural evening stadium grass (warm chlorophyll green)
     const stripes = 10;
     const sw = fw / stripes;
     for (let i = 0; i < stripes; i++) {
@@ -1962,15 +2103,7 @@ end block`;
       ctx.fillRect(Math.floor(padL + i * sw), padT, Math.ceil(sw), fh);
     }
 
-    // Subtle warm-white stadium floodlight glow in center + cool evening vignette at edges
-    const glow = ctx.createRadialGradient(padL + fw / 2, padT + fh / 2, fh * 0.08, padL + fw / 2, padT + fh / 2, fw * 0.65);
-    glow.addColorStop(0, 'rgba(255, 252, 228, 0.09)');
-    glow.addColorStop(0.6, 'rgba(255, 255, 255, 0.0)');
-    glow.addColorStop(1, 'rgba(5, 14, 34, 0.24)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(padL, padT, fw, fh);
-
-    // Subtle 40x26 tactical grid overlay (no hover highlight in match view)
+    // Subtle 40x26 tactical grid overlay (2D tactical analysis mode)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -2015,7 +2148,6 @@ end block`;
     ctx.lineWidth = 2;
     ctx.strokeRect(padL, padT, fw, fh);
 
-    // Center line & circle
     const midX = padL + fw / 2;
     const midY = padT + fh / 2;
     ctx.beginPath();
@@ -2027,13 +2159,12 @@ end block`;
     ctx.arc(midX, midY, fh * 0.14, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Penalty boxes (left = Team A, right = Team B)
     const boxW = fw * 0.16;
     const boxH = fh * 0.56;
     ctx.strokeRect(padL, midY - boxH / 2, boxW, boxH);
     ctx.strokeRect(padL + fw - boxW, midY - boxH / 2, boxW, boxH);
 
-    // Goals
+    // 2D Goals
     const goalH = fh * 0.18;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.fillRect(padL - 8, midY - goalH / 2, 8, goalH);
@@ -2041,143 +2172,390 @@ end block`;
     ctx.strokeRect(padL - 8, midY - goalH / 2, 8, goalH);
     ctx.strokeRect(padL + fw, midY - goalH / 2, 8, goalH);
 
-    // Deterministic demo ball motion
-    const bx = padL + fw * (0.5 + 0.36 * Math.sin(t * 0.55) * Math.cos(t * 0.21));
-    const by = padT + fh * (0.5 + 0.32 * Math.sin(t * 0.78));
-
-    // Directional side-profile pixel-art runners (facing left or right by velocity) + superscript number at ~2 o'clock
-    const px = Math.max(1.5, Math.round((cellSize / 8) * 2) / 2); // pixel unit
-    const pFont = Math.max(8, Math.min(10, Math.round(cellSize * 0.46)));
+    const { ball, players } = computeMatchEntities(t);
+    const px = Math.max(1.5, Math.round((cellSize / 8) * 2) / 2);
     const strideFrame = Math.floor(t * 2.4) % 2;
 
-    function drawPixelPlayer(cx, cy, shirtColor, num, phaseOffset, dir) {
-      const ix = Math.round(cx);
-      const iy = Math.round(cy);
-      const step = (strideFrame + phaseOffset) % 2;
-      const d = dir >= 0 ? 1 : -1; // +1 = running right, -1 = running left
+    players.forEach((p) => {
+      drawMatchPixelRunner(ctx, padL + p.u * fw, padT + p.v * fh, p.shirtColor, p.num, p.phaseOffset, p.dir, px, strideFrame, monoFont);
+    });
 
-      // Helper: draw pixel-aligned rect in local space mirrored by facing direction d
-      function pRect(lx, ly, lw, lh, color) {
-        ctx.fillStyle = color;
-        const rx = d === 1 ? ix + lx * px : ix - (lx + lw) * px;
-        ctx.fillRect(Math.round(rx), Math.round(iy + ly * px), Math.round(lw * px), Math.round(lh * px));
-      }
+    const bR = Math.max(3.5, Math.round(cellSize * 0.25));
+    drawMatchPixelBall(ctx, padL + ball.u * fw, padT + ball.v * fh, bR, t);
+  }
 
-      // Subtle compact ground shadow
-      ctx.beginPath();
-      ctx.ellipse(ix, Math.round(iy + px * 4.4), px * 2.1, px * 0.65, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(6, 16, 34, 0.24)';
-      ctx.fill();
+  function drawMatchFrame3D() {
+    const ctx = matchCtx;
+    const w = matchCssSize.w;
+    const h = matchCssSize.h;
+    const t = matchState.playTime;
+    const monoFont = getComputedStyle(document.body).getPropertyValue('--font-mono');
 
-      // Back leg
-      if (step === 0) {
-        pRect(-2.2, 2.1, 1.3, 2.0, '#d8a466');
-        pRect(-2.4, 3.6, 1.6, 0.8, '#0f172a');
-      } else {
-        pRect(-0.6, 2.3, 1.3, 1.9, '#d8a466');
-        pRect(-0.6, 3.7, 1.6, 0.8, '#0f172a');
-      }
+    ctx.imageSmoothingEnabled = true;
+    ctx.clearRect(0, 0, w, h);
 
-      // Torso (slight forward lean in running direction)
-      pRect(-1.7, -2.0, 3.6, 3.5, '#061022'); // dark outline
-      pRect(-1.3, -1.6, 2.8, 2.8, shirtColor);
+    // True 3D perspective geometry: room for towering sloped 3-sided stadium bowl
+    const topY = Math.round(h * 0.28);
+    const botY = Math.round(h * 0.94);
+    const topW = w * 0.60;
+    const botW = w * 0.80;
+    const baseCell = Math.min(botW / GRID_ROWS, (botY - topY) / GRID_COLS);
 
-      // Shorts
-      pRect(-1.5, 1.2, 3.0, 1.4, '#0f172a');
-
-      // Front leg (striding forward in running direction)
-      if (step === 0) {
-        pRect(0.9, 2.2, 1.3, 1.9, '#f1c27d');
-        pRect(1.0, 3.6, 1.8, 0.8, '#0f172a');
-      } else {
-        pRect(-1.6, 2.1, 1.3, 2.0, '#f1c27d');
-        pRect(-1.4, 3.6, 1.7, 0.8, '#0f172a');
-      }
-
-      // Head (shifted slightly forward in running direction)
-      pRect(-0.8, -4.8, 2.8, 2.8, '#061022'); // outline
-      pRect(-0.4, -4.4, 2.0, 2.0, '#f1c27d'); // face
-      pRect(-0.6, -4.6, 1.8, 0.9, '#1e293b'); // hair top/back
-      pRect(-0.6, -3.9, 0.7, 1.1, '#1e293b'); // back of hair
-
-      // Compact sleeve + forearm (gentle swing, no teleporting/flicker)
-      pRect(step === 0 ? 0.4 : -0.4, -1.0, 1.2, 1.2, shirtColor);
-      pRect(step === 0 ? 1.1 : -0.7, -0.2, 1.0, 1.2, '#f1c27d');
-
-      // Player number at ~2 o'clock (top-right superscript) so silhouette & ball area stay clean
-      const numX = Math.round(ix + px * 2.8);
-      const numY = Math.round(iy - px * 4.8);
-      ctx.font = `700 ${pFont}px ${monoFont}`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 2.2;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(6, 16, 34, 0.9)';
-      ctx.strokeText(String(num), numX, numY);
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
-      ctx.fillText(String(num), numX, numY);
+    function project(u, v, z = 0) {
+      // Smooth perspective depth curve (valid for v < 0 behind far touchline as well)
+      const tP = v * (0.86 + 0.14 * clamp(v, -0.6, 1.3));
+      const yGround = topY + tP * (botY - topY);
+      const rowW = Math.max(w * 0.25, topW + tP * (botW - topW));
+      const x = (w - rowW) / 2 + u * rowW;
+      const scale = Math.max(0.4, 0.72 + tP * 0.44);
+      return { x, y: yGround - z * scale, yGround, scale };
     }
 
-    // Approximate horizontal velocity of ball for directional facing
-    const bvx = fw * 0.36 * (0.55 * Math.cos(t * 0.55) * Math.cos(t * 0.21) - 0.21 * Math.sin(t * 0.55) * Math.sin(t * 0.21));
+    function drawQuad(p1, p2, p3, p4, fill, stroke = null, lineW = 1) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.lineTo(p4.x, p4.y);
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineW;
+        ctx.stroke();
+      }
+    }
 
-    matchState.playersA.forEach((p) => {
-      const baseX = padL + ((p.base.r - 0.5) / GRID_ROWS) * fw;
-      const baseY = padT + ((p.base.c - 0.5) / GRID_COLS) * fh;
-      const dx = p.num === 1 ? 0 : Math.sin(t * 0.9 + p.num) * cellSize * 1.1 + (bx - midX) * 0.18;
-      const dy = p.num === 1 ? Math.sin(t * 1.1) * cellSize * 0.7 : Math.cos(t * 0.7 + p.num) * cellSize * 0.9;
-      const vx = p.num === 1 ? 1 : (0.9 * Math.cos(t * 0.9 + p.num) * cellSize * 1.1 + bvx * 0.18);
-      drawPixelPlayer(
-        clamp(baseX + dx, padL + px * 4, padL + fw - px * 4),
-        clamp(baseY + dy, padT + px * 6, padT + fh - px * 8),
-        p.num === 1 ? '#eab308' : matchState.teamA.color,
-        p.num,
-        p.num % 2,
-        vx >= 0 ? 1 : -1
-      );
+    // 1. Base arena backdrop
+    ctx.fillStyle = '#061022';
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. True 3D gently-raked amphitheater stands projected in (u, v, z) world space
+    const uApronL = -0.055;
+    const uApronR = 1.055;
+    const vApronT = -0.04;
+    const vApronB = 1.04;
+
+    const standRows = 10;
+    const stepU = 0.042; // generous horizontal outward step (gentle stadium rake)
+    const stepV = 0.052; // generous horizontal backward step
+    const stepZ = 5.5;   // gentle ~25-28 deg seating elevation (amphitheater, not wall)
+    const wallZ = 3;     // low pitch-side barrier
+
+    const crowdColors = [
+      'rgba(226, 232, 240, 0.62)',
+      'rgba(125, 211, 252, 0.58)',
+      'rgba(248, 113, 113, 0.52)',
+      'rgba(251, 191, 36, 0.48)',
+      'rgba(148, 163, 184, 0.50)',
+    ];
+
+    // Draw from highest/furthest row down to front row (painter's order)
+    for (let r = standRows - 1; r >= 0; r--) {
+      const isConcourse = r === 4; // Balcony concourse between lower & upper tier
+      const fillBack = isConcourse
+        ? '#23478a'
+        : (r > 4 ? (r % 2 === 0 ? '#11264f' : '#163163') : (r % 2 === 0 ? '#18356b' : '#1f4180'));
+      const fillSide = isConcourse
+        ? '#1f407d'
+        : (r > 4 ? (r % 2 === 0 ? '#0e2145' : '#132b57') : (r % 2 === 0 ? '#152f61' : '#1b3a73'));
+      const edgeLine = isConcourse ? 'rgba(125, 211, 252, 0.55)' : 'rgba(147, 197, 253, 0.16)';
+
+      const z0 = wallZ + r * stepZ;
+      const z1 = wallZ + (r + 1) * stepZ;
+
+      // Mitered corner coordinates for row r (inner) and r+1 (outer)
+      const uL0 = uApronL - r * stepU;
+      const uL1 = uApronL - (r + 1) * stepU;
+      const uR0 = uApronR + r * stepU;
+      const uR1 = uApronR + (r + 1) * stepU;
+      const vT0 = vApronT - r * stepV;
+      const vT1 = vApronT - (r + 1) * stepV;
+
+      // Back stand row: dark vertical riser + lighter horizontal seating tread
+      const bFL = project(uL0, vT0, z0);
+      const bFR = project(uR0, vT0, z0);
+      const bFLTop = project(uL0, vT0, z1);
+      const bFRTop = project(uR0, vT0, z1);
+      const bBR = project(uR1, vT1, z1);
+      const bBL = project(uL1, vT1, z1);
+      drawQuad(bBL, bBR, bFRTop, bFLTop, fillBack, edgeLine, isConcourse ? 1.5 : 0.7); // horizontal tread
+      drawQuad(bFLTop, bFRTop, bFR, bFL, '#0a1836'); // vertical step riser
+
+      // Left stand row: horizontal tread + dark step riser
+      const lFT = project(uL0, vT0, z0);
+      const lFB = project(uL0, vApronB, z0);
+      const lFTTop = project(uL0, vT0, z1);
+      const lFBTop = project(uL0, vApronB, z1);
+      const lBB = project(uL1, vApronB, z1);
+      const lBT = project(uL1, vT1, z1);
+      drawQuad(lBT, lFTTop, lFBTop, lBB, fillSide, edgeLine, isConcourse ? 1.5 : 0.7);
+      drawQuad(lFTTop, lFT, lFB, lFBTop, '#091530');
+
+      // Right stand row: horizontal tread + dark step riser
+      const rFT = project(uR0, vT0, z0);
+      const rFB = project(uR0, vApronB, z0);
+      const rFTTop = project(uR0, vT0, z1);
+      const rFBTop = project(uR0, vApronB, z1);
+      const rBB = project(uR1, vApronB, z1);
+      const rBT = project(uR1, vT1, z1);
+      drawQuad(rFTTop, rBT, rBB, rFBTop, fillSide, edgeLine, isConcourse ? 1.5 : 0.7);
+      drawQuad(rFT, rFTTop, rFBTop, rFB, '#091530');
+
+      // Spectator crowd specks projected directly onto each sloped row
+      if (!isConcourse) {
+        const zMid = (z0 + z1) * 0.5;
+        const vMidT = (vT0 + vT1) * 0.5;
+        const uMidL = (uL0 + uL1) * 0.5;
+        const uMidR = (uR0 + uR1) * 0.5;
+
+        // Back stand crowd
+        const backDots = 46;
+        for (let k = 1; k < backDots; k++) {
+          const hash = (k * 17 + r * 31) % 11;
+          if (hash < 8) {
+            const u = uMidL + (uMidR - uMidL) * (k / backDots);
+            const pt = project(u, vMidT, zMid);
+            const sz = Math.max(2, Math.round(3.2 * pt.scale));
+            ctx.fillStyle = crowdColors[hash % crowdColors.length];
+            ctx.fillRect(Math.round(pt.x), Math.round(pt.y - sz * 0.5), sz, sz);
+          }
+        }
+
+        // Left & Right stand crowd
+        const sideDots = 24;
+        for (let k = 1; k < sideDots; k++) {
+          const hash = (k * 19 + r * 29) % 10;
+          if (hash < 7) {
+            const v = vMidT + (vApronB - vMidT) * (k / sideDots);
+            const ptL = project(uMidL, v, zMid);
+            const szL = Math.max(2, Math.round(3.2 * ptL.scale));
+            ctx.fillStyle = crowdColors[hash % crowdColors.length];
+            ctx.fillRect(Math.round(ptL.x), Math.round(ptL.y - szL * 0.5), szL, szL);
+
+            const ptR = project(uMidR, v, zMid);
+            const szR = Math.max(2, Math.round(3.2 * ptR.scale));
+            ctx.fillStyle = crowdColors[(hash + 2) % crowdColors.length];
+            ctx.fillRect(Math.round(ptR.x), Math.round(ptR.y - szR * 0.5), szR, szR);
+          }
+        }
+      }
+    }
+
+    // Radial stair aisles along the 3D sloped surfaces
+    ctx.strokeStyle = 'rgba(6, 14, 32, 0.78)';
+    ctx.lineWidth = 3.2;
+    const zTop = wallZ + standRows * stepZ;
+    const vTopOuter = vApronT - standRows * stepV;
+    const uLeftOuter = uApronL - standRows * stepU;
+    const uRightOuter = uApronR + standRows * stepU;
+
+    // Back stand aisles
+    [0.15, 0.32, 0.5, 0.68, 0.85].forEach((fu) => {
+      const p0 = project(uApronL + (uApronR - uApronL) * fu, vApronT, wallZ);
+      const p1 = project(uLeftOuter + (uRightOuter - uLeftOuter) * fu, vTopOuter, zTop);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
     });
 
-    matchState.playersB.forEach((p) => {
-      const baseX = padL + (1 - (p.base.r - 0.5) / GRID_ROWS) * fw;
-      const baseY = padT + (1 - (p.base.c - 0.5) / GRID_COLS) * fh;
-      const dx = p.num === 1 ? 0 : Math.cos(t * 0.85 + p.num) * cellSize * 1.1 + (bx - midX) * 0.18;
-      const dy = p.num === 1 ? Math.cos(t * 1.1) * cellSize * 0.7 : Math.sin(t * 0.75 + p.num) * cellSize * 0.9;
-      const vx = p.num === 1 ? -1 : (-0.85 * Math.sin(t * 0.85 + p.num) * cellSize * 1.1 + bvx * 0.18);
-      drawPixelPlayer(
-        clamp(baseX + dx, padL + px * 4, padL + fw - px * 4),
-        clamp(baseY + dy, padT + px * 6, padT + fh - px * 8),
-        p.num === 1 ? '#10b981' : matchState.teamB.color,
-        p.num,
-        (p.num + 1) % 2,
-        vx >= 0 ? 1 : -1
-      );
+    // Left & right stand aisles
+    [0.28, 0.68].forEach((fv) => {
+      const l0 = project(uApronL, vApronT + (vApronB - vApronT) * fv, wallZ);
+      const l1 = project(uLeftOuter, vTopOuter + (vApronB - vTopOuter) * fv, zTop);
+      ctx.beginPath();
+      ctx.moveTo(l0.x, l0.y);
+      ctx.lineTo(l1.x, l1.y);
+      ctx.stroke();
+
+      const r0 = project(uApronR, vApronT + (vApronB - vApronT) * fv, wallZ);
+      const r1 = project(uRightOuter, vTopOuter + (vApronB - vTopOuter) * fv, zTop);
+      ctx.beginPath();
+      ctx.moveTo(r0.x, r0.y);
+      ctx.lineTo(r1.x, r1.y);
+      ctx.stroke();
     });
 
-    // Round pixel-art football with shadow and classic black/white panels
-    const bR = Math.max(3.5, Math.round(cellSize * 0.25));
-    const bix = Math.round(bx);
-    const biy = Math.round(by);
+    // Low perimeter wall around the pitch apron
+    const apronTL = project(uApronL, vApronT, 0);
+    const apronTR = project(uApronR, vApronT, 0);
+    const apronBL = project(uApronL, vApronB, 0);
+    const apronBR = project(uApronR, vApronB, 0);
+    const wallTL = project(uApronL, vApronT, wallZ);
+    const wallTR = project(uApronR, vApronT, wallZ);
+    const wallBL = project(uApronL, vApronB, wallZ);
+    const wallBR = project(uApronR, vApronB, wallZ);
 
-    // Shadow
-    ctx.beginPath();
-    ctx.ellipse(bix + 1, biy + bR * 0.85, bR * 0.95, bR * 0.45, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(6, 16, 34, 0.42)';
-    ctx.fill();
+    drawQuad(wallTL, wallTR, apronTR, apronTL, '#0f234a', 'rgba(125,211,252,0.35)', 1.2);
+    drawQuad(wallTL, apronTL, apronBL, wallBL, '#0d1e40', 'rgba(125,211,252,0.28)', 1.2);
+    drawQuad(wallTR, wallBR, apronBR, apronTR, '#0d1e40', 'rgba(125,211,252,0.28)', 1.2);
 
-    // Ball body
+    // 3. Dark green grass apron slightly outside touchlines
+    drawQuad(apronTL, apronTR, apronBR, apronBL, '#245222');
+
+    // 3. Natural mowed grass stripes in perspective (no grid in 3D mode)
+    const stripes = 10;
+    for (let i = 0; i < stripes; i++) {
+      const u0 = i / stripes;
+      const u1 = (i + 1) / stripes;
+      drawQuad(
+        project(u0, 0),
+        project(u1, 0),
+        project(u1, 1),
+        project(u0, 1),
+        i % 2 === 0 ? '#316e2e' : '#397c35'
+      );
+    }
+
+    // 4. Crisp white regulation pitch lines in perspective
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 1.8;
+    // Outer boundary
+    drawQuad(project(0, 0), project(1, 0), project(1, 1), project(0, 1), null, 'rgba(255,255,255,0.9)', 2);
+
+    // Halfway line
+    const midTop = project(0.5, 0);
+    const midBot = project(0.5, 1);
     ctx.beginPath();
-    ctx.arc(bix, biy, bR, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = '#061022';
+    ctx.moveTo(midTop.x, midTop.y);
+    ctx.lineTo(midBot.x, midBot.y);
     ctx.stroke();
 
-    // Classic dark pentagon detail (rotates slightly with time)
-    const spin = t * 5;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(Math.round(bix + Math.cos(spin) * bR * 0.35 - 1), Math.round(biy + Math.sin(spin) * bR * 0.35 - 1), 2, 2);
-    ctx.fillRect(Math.round(bix - Math.cos(spin) * bR * 0.45 - 1), Math.round(biy - Math.sin(spin) * bR * 0.35 - 1), 2, 2);
+    // True perspective center circle
+    ctx.beginPath();
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      const pt = project(0.5 + 0.088 * Math.cos(ang), 0.5 + 0.135 * Math.sin(ang));
+      if (i === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // Center spot
+    const cSpot = project(0.5, 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cSpot.x, cSpot.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Penalty boxes & 6-yard boxes
+    drawQuad(project(0, 0.22), project(0.16, 0.22), project(0.16, 0.78), project(0, 0.78), null, 'rgba(255,255,255,0.88)', 1.6);
+    drawQuad(project(0.84, 0.22), project(1, 0.22), project(1, 0.78), project(0.84, 0.78), null, 'rgba(255,255,255,0.88)', 1.6);
+    drawQuad(project(0, 0.36), project(0.055, 0.36), project(0.055, 0.64), project(0, 0.64), null, 'rgba(255,255,255,0.82)', 1.4);
+    drawQuad(project(0.945, 0.36), project(1, 0.36), project(1, 0.64), project(0.945, 0.64), null, 'rgba(255,255,255,0.82)', 1.4);
+
+    // Helper: draw vertical corner flag
+    function drawCornerFlag(u, v, flagDir) {
+      const base = project(u, v, 0);
+      const top = project(u, v, 14);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = Math.max(1.2, 1.5 * base.scale);
+      ctx.beginPath();
+      ctx.moveTo(base.x, base.y);
+      ctx.lineTo(top.x, top.y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(top.x + flagDir * 7 * base.scale, top.y + 2.5 * base.scale);
+      ctx.lineTo(top.x, top.y + 5 * base.scale);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Helper: draw 3D volumetric goal (side = -1 for left goal, +1 for right goal)
+    function drawGoal3D(side) {
+      const uLine = side === -1 ? 0 : 1;
+      const uBack = side === -1 ? -0.036 : 1.036;
+      const vFar = 0.405;
+      const vNear = 0.595;
+      const goalH = Math.max(18, baseCell * 1.45);
+
+      const gFarBot = project(uLine, vFar, 0);
+      const gFarTop = project(uLine, vFar, goalH);
+      const gNearBot = project(uLine, vNear, 0);
+      const gNearTop = project(uLine, vNear, goalH);
+
+      const bFarBot = project(uBack, vFar, 0);
+      const bFarTop = project(uBack, vFar, goalH * 0.86);
+      const bNearBot = project(uBack, vNear, 0);
+      const bNearTop = project(uBack, vNear, goalH * 0.86);
+
+      // Net fills
+      const netFill = 'rgba(255, 255, 255, 0.14)';
+      const netStroke = 'rgba(255, 255, 255, 0.28)';
+      drawQuad(bFarBot, bFarTop, bNearTop, bNearBot, netFill, netStroke, 1); // back net
+      drawQuad(gFarTop, bFarTop, bNearTop, gNearTop, 'rgba(255,255,255,0.10)', netStroke, 1); // roof net
+      drawQuad(gFarBot, gFarTop, bFarTop, bFarBot, netFill, netStroke, 1); // far side net
+      drawQuad(gNearBot, gNearTop, bNearTop, bNearBot, 'rgba(255,255,255,0.18)', netStroke, 1); // near side net
+
+      // Subtle net mesh lines on back panel
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 0.8;
+      for (let i = 1; i <= 3; i++) {
+        const f = i / 4;
+        const pA = project(uBack, vFar + (vNear - vFar) * f, 0);
+        const pB = project(uBack, vFar + (vNear - vFar) * f, goalH * 0.86);
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.stroke();
+      }
+
+      // Crisp white posts & crossbar
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(gFarBot.x, gFarBot.y);
+      ctx.lineTo(gFarTop.x, gFarTop.y);
+      ctx.lineTo(gNearTop.x, gNearTop.y);
+      ctx.lineTo(gNearBot.x, gNearBot.y);
+      ctx.stroke();
+    }
+
+    // 5. Far corner flags & 3D goals
+    drawCornerFlag(0, 0, 1);
+    drawCornerFlag(1, 0, -1);
+    drawGoal3D(-1);
+    drawGoal3D(1);
+
+    // 6. Z-sorted entities (22 players + ball, scaled proportionally by depth v)
+    const { ball, players } = computeMatchEntities(t);
+    const basePx = Math.max(1.5, Math.round((baseCell / 7.8) * 2) / 2);
+    const baseBallR = Math.max(3.5, baseCell * 0.25);
+    const strideFrame = Math.floor(t * 2.4) % 2;
+
+    const renderables = [
+      ...players.map((p) => ({ kind: 'player', v: p.v, data: p })),
+      { kind: 'ball', v: ball.v, data: ball },
+    ].sort((a, b) => a.v - b.v);
+
+    renderables.forEach((item) => {
+      if (item.kind === 'player') {
+        const p = item.data;
+        const pr = project(p.u, p.v, 0);
+        const scaledPx = basePx * pr.scale;
+        // Anchor feet on ground line (sprite feet sit at iy + 4.4 * scaledPx)
+        drawMatchPixelRunner(ctx, pr.x, pr.y - 4.4 * scaledPx, p.shirtColor, p.num, p.phaseOffset, p.dir, scaledPx, strideFrame, monoFont);
+      } else {
+        const b = item.data;
+        const pr = project(b.u, b.v, 0);
+        const r = baseBallR * pr.scale;
+        drawMatchPixelBall(ctx, pr.x, pr.y - r * 0.7, r, t);
+      }
+    });
+
+    // 7. Near corner flags on top
+    drawCornerFlag(0, 1, 1);
+    drawCornerFlag(1, 1, -1);
   }
 
   function toggleMatchPauseOrReplay() {
@@ -2192,6 +2570,16 @@ end block`;
   }
 
   document.getElementById('btn-match-pause').addEventListener('click', toggleMatchPauseOrReplay);
+
+  document.querySelectorAll('#match-view-toggle .view-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      matchViewMode = btn.dataset.view;
+      document.querySelectorAll('#match-view-toggle .view-mode-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.view === matchViewMode);
+      });
+      if (matchState) drawMatchFrame();
+    });
+  });
 
   document.getElementById('btn-match-exit').addEventListener('click', () => {
     if (!state.isDemoMatch && matchState && matchState.simTime > 0 && matchState.simTime < MATCH_DURATION) {

@@ -574,7 +574,13 @@
               </div>
             </div>
 
-            <span id="tv-fulltime-label" class="tv-fulltime-label">МАТЧ ЗАВЕРШЁН</span>
+            <div class="match-top-right">
+              <span id="tv-fulltime-label" class="tv-fulltime-label">МАТЧ ЗАВЕРШЁН</span>
+              <div class="view-mode-toggle" id="match-view-toggle" role="group" aria-label="Режим отображения поля">
+                <button class="view-mode-btn active" data-view="3d">Realistic</button>
+                <button class="view-mode-btn" data-view="2d">Tactic</button>
+              </div>
+            </div>
           </div>
 
           <canvas id="match-canvas"></canvas>
