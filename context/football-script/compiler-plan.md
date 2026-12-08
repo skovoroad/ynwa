@@ -36,15 +36,14 @@
 
 1. **`fs-stdlib-registry`** *(выполнен)*
    - Крейт `ynwa-fs-compiler`, `Type` и ключевые слова, `ynwa-scripts/stdlib.toml`, модуль `registry` (DTO + `StdlibRegistry`), контрактный тест `stdlib.toml <-> stdlib.lua` в `ynwa-script-tests`, обновление раздела 6 в `dsl-spec.md`.
-2. **`fs-lexer-parser`** *(оформлен в `openspec/changes/fs-lexer-parser/`)*
+2. **`fs-lexer-parser`** *(выполнен)*
    - Полноценная структурированная система диагностик (`Diagnostic`, `DiagnosticKind` с `#[serde(tag = "code")]`, `Span` с `line:col`, `Severity`), лексер, AST, единый Recursive Descent + Pratt-парсер (`parse(src) -> Result<Program, Diagnostic>`).
-   - Максимальный набор параметризованных позитивных и негативных тестов (все токены, числа включая `.5`/`10.`, регионы в любом регистре, оба порядка `order by`/`where`, все лексические и синтаксические ошибки с проверкой `DiagnosticKind` и `line:col`); примеры из `context/football-script/examples/*.dsl` — как дополнительный smoke-тест.
-3. **`fs-compiler-cli`** *(оформлен в `openspec/changes/fs-compiler-cli/`, выполняется после `fs-lexer-parser`)*
-   - Отдельный тонкий бинарный крейт `ynwa-fsc` поверх `ynwa-fs-compiler` (ручной разбор `std::env::args`, без `clap`): `parse <file | -> [--json]`, `registry [--json]`, коды возврата `0`/`1`/`2`; позволяет экспериментировать со скриптами без перекомпиляции и гонять внешний тестовый корпус. В последующих ченжах расширяется подкомандами `check`, `compile`, `build-team`.
+3. **`fs-compiler-cli`** *(выполнен)*
+   - Отдельный тонкий бинарный крейт `ynwa-fsc` поверх `ynwa-fs-compiler` (ручной разбор `std::env::args`, без `clap`): `parse <file | -> [--json]`, `registry [--json]`, коды возврата `0`/`1`/`2`.
 4. **`fs-diagnostic-localization`** *(черновик proposal в `openspec/changes/fs-diagnostic-localization/`)*
    - Вынос шаблонов текстов диагностик из кода во внешний файл локализации (Fluent / TOML) поверх структурированного `DiagnosticKind`.
-5. **`fs-semantic-analysis`** *(входной список ошибок собирается в `context/football-script/semantic-errors.md`)*
-   - Валидация структуры преамбулы и обработчика (`validate_preamble` / `validate_handler`), разрешение имён и блочные области видимости, запрет shadowing и конфликтов со `stdlib`/блоками, вывод и проверка типов по `StdlibRegistry` (включая перегрузки, именованные аргументы и `foo()`), ацикличность `use`, проверка `1..11` и границ сетки `region` (включая `A0`), сбор всех независимых ошибок (с `Type::Error`) и `warning`.
+5. **`fs-semantic-analysis`** *(оформлен в `openspec/changes/fs-semantic-analysis/`, каталог проверок — `context/football-script/semantic-errors.md`)*
+   - `check_preamble` (в два прохода) и `check_handler` (с опциональным `current_player`), типизированный IR (`CheckedPreamble`, `CheckedHandler`) как контракт для `fs-lua-codegen`, полный набор семантических ошибок (включая роли символов, `set` на глобалах, самоинициализацию, `MAX_LOCALS`), расширенные предупреждения (`UnreachableCode` включая ветвления, неиспользуемые `let` и `for`, свой номер в `teammates[...]`) и подкоманда `ynwa-fsc check`.
 6. **`fs-lua-codegen`**
    - Трансляция валидированного AST в Lua (name mangling, `_blk_<name>`, сквозной выход `decision:`, `for`/`where`/`order by`, `eq_*`, `is_in_area`, экранирование строк) + e2e-тесты в `ynwa-script-tests` (компиляция FootballScript → исполнение в реальной Lua VM → проверка `Decision` и `reason`).
 7. **`fs-team-assembly`**
