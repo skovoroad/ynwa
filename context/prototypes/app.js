@@ -84,12 +84,12 @@
   ];
 
   const PITCH_MODES = {
-    base_attack:  { title: 'База и атака',       kind: 'pair',   baseKey: 'base',        shiftKey: 'attack',      tone: 'attack',  shiftLabel: 'Атака ↑' },
-    base_defense: { title: 'База и защита',      kind: 'pair',   baseKey: 'base',        shiftKey: 'defense',     tone: 'defense', shiftLabel: 'Защита ↓' },
-    corner_opp:   { title: 'Угловой в атаке',    kind: 'single', key: 'cornerOpp',       tone: 'attack',  label: 'У ворот соперника' },
-    corner_own:   { title: 'Угловой в защите',   kind: 'single', key: 'cornerOwn',       tone: 'defense', label: 'У своих ворот' },
-    restart_own:  { title: 'Ввод мяча (свой)',   kind: 'pair',   baseKey: 'base',        shiftKey: 'restartFwd',  tone: 'attack',  shiftLabel: 'Свой ввод ↑' },
-    restart_opp:  { title: 'Ввод мяча (чужой)',  kind: 'pair',   baseKey: 'base',        shiftKey: 'restartBack', tone: 'defense', shiftLabel: 'Чужой ввод ↓' },
+    base_attack: { title: 'База и атака', kind: 'pair', baseKey: 'base', shiftKey: 'attack', tone: 'attack', shiftLabel: 'Атака ↑' },
+    base_defense: { title: 'База и защита', kind: 'pair', baseKey: 'base', shiftKey: 'defense', tone: 'defense', shiftLabel: 'Защита ↓' },
+    corner_opp: { title: 'Угловой в атаке', kind: 'single', key: 'cornerOpp', tone: 'attack', label: 'У ворот соперника' },
+    corner_own: { title: 'Угловой в защите', kind: 'single', key: 'cornerOwn', tone: 'defense', label: 'У своих ворот' },
+    restart_own: { title: 'Ввод мяча (свой)', kind: 'pair', baseKey: 'base', shiftKey: 'restartFwd', tone: 'attack', shiftLabel: 'Свой ввод ↑' },
+    restart_opp: { title: 'Ввод мяча (чужой)', kind: 'pair', baseKey: 'base', shiftKey: 'restartBack', tone: 'defense', shiftLabel: 'Чужой ввод ↓' },
   };
 
   function colToLetter(col) {
@@ -169,43 +169,43 @@ end block`;
     // 11 players: { num, role, base:{c,r}, attack:{c,r}, defense:{c,r}, cornerOwn:{c,r}, cornerOpp:{c,r}, restartBase:{c,r}, restartFwd:{c,r}, restartBack:{c,r} }
     const layouts = {
       '4-3-3': [
-        [1,  'ВР', 13, 3,  13, 6,  13, 2],
-        [2,  'ПЗ', 21, 11, 22, 22, 20, 7],
-        [3,  'ЦЗ', 16, 10, 16, 17, 16, 6],
-        [4,  'ЦЗ', 10, 10, 10, 17, 10, 6],
-        [5,  'ЛЗ', 5,  11, 4,  22, 6,  7],
-        [6,  'ОП', 13, 17, 13, 24, 13, 12],
-        [7,  'ЦП', 18, 21, 19, 29, 17, 15],
-        [8,  'ЦП', 8,  21, 7,  29, 9,  15],
-        [9,  'ПН', 21, 28, 22, 35, 19, 21],
+        [1, 'ВР', 13, 3, 13, 6, 13, 2],
+        [2, 'ПЗ', 21, 11, 22, 22, 20, 7],
+        [3, 'ЦЗ', 16, 10, 16, 17, 16, 6],
+        [4, 'ЦЗ', 10, 10, 10, 17, 10, 6],
+        [5, 'ЛЗ', 5, 11, 4, 22, 6, 7],
+        [6, 'ОП', 13, 17, 13, 24, 13, 12],
+        [7, 'ЦП', 18, 21, 19, 29, 17, 15],
+        [8, 'ЦП', 8, 21, 7, 29, 9, 15],
+        [9, 'ПН', 21, 28, 22, 35, 19, 21],
         [10, 'ЦН', 13, 30, 13, 37, 13, 23],
-        [11, 'ЛН', 5,  28, 4,  35, 7,  21],
+        [11, 'ЛН', 5, 28, 4, 35, 7, 21],
       ],
       '4-4-2': [
-        [1,  'ВР', 13, 3,  13, 5,  13, 2],
-        [2,  'ПЗ', 21, 10, 22, 20, 20, 6],
-        [3,  'ЦЗ', 16, 9,  16, 15, 16, 5],
-        [4,  'ЦЗ', 10, 9,  10, 15, 10, 5],
-        [5,  'ЛЗ', 5,  10, 4,  20, 6,  6],
-        [6,  'ПП', 21, 20, 22, 30, 20, 14],
-        [7,  'ЦП', 16, 19, 16, 27, 15, 13],
-        [8,  'ЦП', 10, 19, 10, 27, 11, 13],
-        [9,  'ЛП', 5,  20, 4,  30, 6,  14],
+        [1, 'ВР', 13, 3, 13, 5, 13, 2],
+        [2, 'ПЗ', 21, 10, 22, 20, 20, 6],
+        [3, 'ЦЗ', 16, 9, 16, 15, 16, 5],
+        [4, 'ЦЗ', 10, 9, 10, 15, 10, 5],
+        [5, 'ЛЗ', 5, 10, 4, 20, 6, 6],
+        [6, 'ПП', 21, 20, 22, 30, 20, 14],
+        [7, 'ЦП', 16, 19, 16, 27, 15, 13],
+        [8, 'ЦП', 10, 19, 10, 27, 11, 13],
+        [9, 'ЛП', 5, 20, 4, 30, 6, 14],
         [10, 'ЦН', 16, 29, 17, 36, 15, 22],
-        [11, 'ЦН', 10, 29, 9,  36, 11, 22],
+        [11, 'ЦН', 10, 29, 9, 36, 11, 22],
       ],
       '3-5-2': [
-        [1,  'ВР', 13, 3,  13, 6,  13, 2],
-        [2,  'ЦЗ', 19, 10, 19, 16, 18, 6],
-        [3,  'ЦЗ', 13, 9,  13, 15, 13, 5],
-        [4,  'ЦЗ', 7,  10, 7,  16, 8,  6],
-        [5,  'ПЛ', 23, 19, 23, 30, 21, 12],
-        [6,  'ОП', 15, 17, 15, 23, 15, 11],
-        [7,  'ОП', 11, 17, 11, 23, 11, 11],
-        [8,  'ЛЛ', 3,  19, 3,  30, 5,  12],
-        [9,  'АП', 13, 24, 13, 31, 13, 18],
+        [1, 'ВР', 13, 3, 13, 6, 13, 2],
+        [2, 'ЦЗ', 19, 10, 19, 16, 18, 6],
+        [3, 'ЦЗ', 13, 9, 13, 15, 13, 5],
+        [4, 'ЦЗ', 7, 10, 7, 16, 8, 6],
+        [5, 'ПЛ', 23, 19, 23, 30, 21, 12],
+        [6, 'ОП', 15, 17, 15, 23, 15, 11],
+        [7, 'ОП', 11, 17, 11, 23, 11, 11],
+        [8, 'ЛЛ', 3, 19, 3, 30, 5, 12],
+        [9, 'АП', 13, 24, 13, 31, 13, 18],
         [10, 'ЦН', 17, 30, 18, 37, 16, 24],
-        [11, 'ЦН', 9,  30, 8,  37, 10, 24],
+        [11, 'ЦН', 9, 30, 8, 37, 10, 24],
       ],
     };
 
@@ -213,21 +213,21 @@ end block`;
     return rows.map(([num, role, bc, br, ac, ar, dc, dr]) => ({
       num,
       role,
-      base:        { c: bc, r: br },
-      attack:      { c: ac, r: ar },
-      defense:     { c: dc, r: dr },
-      cornerOwn:   { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(br * 0.35 + 1), 2, 16) },
-      cornerOpp:   { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(24 + br * 0.45), 18, 39) },
-      restartFwd:  { c: ac, r: clamp(Math.round(ar * 0.9), 4, 34) },
+      base: { c: bc, r: br },
+      attack: { c: ac, r: ar },
+      defense: { c: dc, r: dr },
+      cornerOwn: { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(br * 0.35 + 1), 2, 16) },
+      cornerOpp: { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(24 + br * 0.45), 18, 39) },
+      restartFwd: { c: ac, r: clamp(Math.round(ar * 0.9), 4, 34) },
       restartBack: { c: dc, r: clamp(Math.round(dr * 0.85), 2, 18) },
-      handlers:    buildDefaultHandlers(num),
+      handlers: buildDefaultHandlers(num),
     }));
   }
 
   const TEMPLATES = [
-    { id: 'tpl-433', name: '4-3-3 Прессинг',  preset: '4-3-3', desc: 'Высокий прессинг тремя игроками и широкие фланги' },
-    { id: 'tpl-442', name: '4-4-2 Классика',  preset: '4-4-2', desc: 'Компактные линии и быстрые передачи на пару форвардов' },
-    { id: 'tpl-352', name: '3-5-2 Контроль',  preset: '3-5-2', desc: 'Плотный центр поля и активные латерали' },
+    { id: 'tpl-433', name: '4-3-3 Прессинг', preset: '4-3-3', desc: 'Высокий прессинг тремя игроками и широкие фланги' },
+    { id: 'tpl-442', name: '4-4-2 Классика', preset: '4-4-2', desc: 'Компактные линии и быстрые передачи на пару форвардов' },
+    { id: 'tpl-352', name: '3-5-2 Контроль', preset: '3-5-2', desc: 'Плотный центр поля и активные латерали' },
   ];
 
   function createVersionFromPreset(name, preset, isPrimary = true) {
@@ -2194,22 +2194,44 @@ end block`;
     ctx.imageSmoothingEnabled = true;
     ctx.clearRect(0, 0, w, h);
 
-    // True 3D perspective geometry: room for towering sloped 3-sided stadium bowl
-    const topY = Math.round(h * 0.28);
-    const botY = Math.round(h * 0.94);
-    const topW = w * 0.60;
-    const botW = w * 0.80;
-    const baseCell = Math.min(botW / GRID_ROWS, (botY - topY) / GRID_COLS);
+    // True 3D pinhole camera projection in world meters:
+    // X in [-L/2, +L/2] (u: 0..1), Y in [-W/2, +W/2] (v: 0..1), Z >= 0 upward
+    const PITCH_L = 104.6;
+    const PITCH_W = 68.0;
+    const camY = 74;
+    const camZ = 102;
+    const targetY = -2;
+    const fovRad = (35.8 * Math.PI) / 180;
 
-    function project(u, v, z = 0) {
-      // Smooth perspective depth curve (valid for v < 0 behind far touchline as well)
-      const tP = v * (0.86 + 0.14 * clamp(v, -0.6, 1.3));
-      const yGround = topY + tP * (botY - topY);
-      const rowW = Math.max(w * 0.25, topW + tP * (botW - topW));
-      const x = (w - rowW) / 2 + u * rowW;
-      const scale = Math.max(0.4, 0.72 + tP * 0.44);
-      return { x, y: yGround - z * scale, yGround, scale };
+    const fwdLen = Math.hypot(targetY - camY, -camZ);
+    const fwdY = (targetY - camY) / fwdLen;
+    const fwdZ = -camZ / fwdLen;
+    // right = (1, 0, 0); up = fwd x right = (0, fwdZ, -fwdY)
+    const upY = fwdZ;
+    const upZ = -fwdY;
+    const focal = (h * 0.5) / Math.tan(fovRad * 0.5);
+    const czRef = (0 - camY) * fwdY + (0 - camZ) * fwdZ;
+
+    function projectWorld(X, Y, Z = 0) {
+      const dy = Y - camY;
+      const dz = Z - camZ;
+      const cx = X;
+      const cy = dy * upY + dz * upZ;
+      const cz = Math.max(1, dy * fwdY + dz * fwdZ);
+      const x = w * 0.5 + (cx / cz) * focal;
+      const y = h * 0.5 - (cy / cz) * focal;
+      const scale = Math.max(0.4, (czRef / cz) * 0.94);
+      return { x, y, scale };
     }
+
+    function project(u, v, zMeters = 0) {
+      return projectWorld((u - 0.5) * PITCH_L, (v - 0.5) * PITCH_W, zMeters);
+    }
+
+    const pTL = project(0, 0, 0);
+    const pBL = project(0, 1, 0);
+    const pBR = project(1, 1, 0);
+    const baseCell = Math.min((pBR.x - pBL.x) / GRID_ROWS, (pBL.y - pTL.y) / GRID_COLS);
 
     function drawQuad(p1, p2, p3, p4, fill, stroke = null, lineW = 1) {
       ctx.beginPath();
@@ -2233,24 +2255,31 @@ end block`;
     ctx.fillStyle = '#061022';
     ctx.fillRect(0, 0, w, h);
 
-    // 2. True 3D gently-raked amphitheater stands projected in (u, v, z) world space
-    const uApronL = -0.055;
-    const uApronR = 1.055;
-    const vApronT = -0.04;
-    const vApronB = 1.04;
+    // 2. True 3D raked stadium bowl (~34 deg rake) in world meters
+    const apronX = 5.5;
+    const apronY = 4.5;
+    const xLBase = -PITCH_L / 2 - apronX;
+    const xRBase = PITCH_L / 2 + apronX;
+    const yTBase = -PITCH_W / 2 - apronY;
+    const yBBase = PITCH_W / 2 + apronY;
+    const yBStand = yBBase + 18; // Extend side stands cleanly past near frame edge
 
     const standRows = 10;
-    const stepU = 0.042; // generous horizontal outward step (gentle stadium rake)
-    const stepV = 0.052; // generous horizontal backward step
-    const stepZ = 5.5;   // gentle ~25-28 deg seating elevation (amphitheater, not wall)
-    const wallZ = 3;     // low pitch-side barrier
+    const stepH = 2.4; // horizontal tread depth in meters
+    const rakeRad = (34 * Math.PI) / 180;
+    const stepZ = stepH * Math.tan(rakeRad); // ~34 deg stadium seating elevation
+    const wallZ = 1.2; // pitch-side perimeter barrier height in meters
 
+    // Muted multi-color square mosaic palette for stadium crowd
     const crowdColors = [
-      'rgba(226, 232, 240, 0.62)',
-      'rgba(125, 211, 252, 0.58)',
-      'rgba(248, 113, 113, 0.52)',
-      'rgba(251, 191, 36, 0.48)',
-      'rgba(148, 163, 184, 0.50)',
+      'rgba(74, 108, 152, 0.78)',  // muted steel blue
+      'rgba(132, 74, 82, 0.76)',   // muted crimson
+      'rgba(146, 128, 86, 0.72)',  // muted ochre
+      'rgba(94, 112, 134, 0.80)',  // slate grey-blue
+      'rgba(158, 168, 180, 0.68)', // muted light grey
+      'rgba(68, 122, 114, 0.74)',  // muted teal
+      'rgba(114, 96, 136, 0.72)',  // muted plum
+      'rgba(52, 74, 108, 0.82)',   // dark navy
     ];
 
     // Draw from highest/furthest row down to front row (painter's order)
@@ -2267,113 +2296,121 @@ end block`;
       const z0 = wallZ + r * stepZ;
       const z1 = wallZ + (r + 1) * stepZ;
 
-      // Mitered corner coordinates for row r (inner) and r+1 (outer)
-      const uL0 = uApronL - r * stepU;
-      const uL1 = uApronL - (r + 1) * stepU;
-      const uR0 = uApronR + r * stepU;
-      const uR1 = uApronR + (r + 1) * stepU;
-      const vT0 = vApronT - r * stepV;
-      const vT1 = vApronT - (r + 1) * stepV;
+      // Mitered corner coordinates for row r (inner) and r+1 (outer) in world meters
+      const xL0 = xLBase - r * stepH;
+      const xL1 = xLBase - (r + 1) * stepH;
+      const xR0 = xRBase + r * stepH;
+      const xR1 = xRBase + (r + 1) * stepH;
+      const yT0 = yTBase - r * stepH;
+      const yT1 = yTBase - (r + 1) * stepH;
 
-      // Back stand row: dark vertical riser + lighter horizontal seating tread
-      const bFL = project(uL0, vT0, z0);
-      const bFR = project(uR0, vT0, z0);
-      const bFLTop = project(uL0, vT0, z1);
-      const bFRTop = project(uR0, vT0, z1);
-      const bBR = project(uR1, vT1, z1);
-      const bBL = project(uL1, vT1, z1);
-      drawQuad(bBL, bBR, bFRTop, bFLTop, fillBack, edgeLine, isConcourse ? 1.5 : 0.7); // horizontal tread
-      drawQuad(bFLTop, bFRTop, bFR, bFL, '#0a1836'); // vertical step riser
+      // Back stand row: horizontal seating tread + vertical step riser
+      const bFL = projectWorld(xL0, yT0, z0);
+      const bFR = projectWorld(xR0, yT0, z0);
+      const bFLTop = projectWorld(xL0, yT0, z1);
+      const bFRTop = projectWorld(xR0, yT0, z1);
+      const bBR = projectWorld(xR1, yT1, z1);
+      const bBL = projectWorld(xL1, yT1, z1);
+      drawQuad(bBL, bBR, bFRTop, bFLTop, fillBack, edgeLine, isConcourse ? 1.5 : 0.7);
+      drawQuad(bFLTop, bFRTop, bFR, bFL, '#0a1836');
 
       // Left stand row: horizontal tread + dark step riser
-      const lFT = project(uL0, vT0, z0);
-      const lFB = project(uL0, vApronB, z0);
-      const lFTTop = project(uL0, vT0, z1);
-      const lFBTop = project(uL0, vApronB, z1);
-      const lBB = project(uL1, vApronB, z1);
-      const lBT = project(uL1, vT1, z1);
+      const lFT = projectWorld(xL0, yT0, z0);
+      const lFB = projectWorld(xL0, yBStand, z0);
+      const lFTTop = projectWorld(xL0, yT0, z1);
+      const lFBTop = projectWorld(xL0, yBStand, z1);
+      const lBB = projectWorld(xL1, yBStand, z1);
+      const lBT = projectWorld(xL1, yT1, z1);
       drawQuad(lBT, lFTTop, lFBTop, lBB, fillSide, edgeLine, isConcourse ? 1.5 : 0.7);
       drawQuad(lFTTop, lFT, lFB, lFBTop, '#091530');
 
       // Right stand row: horizontal tread + dark step riser
-      const rFT = project(uR0, vT0, z0);
-      const rFB = project(uR0, vApronB, z0);
-      const rFTTop = project(uR0, vT0, z1);
-      const rFBTop = project(uR0, vApronB, z1);
-      const rBB = project(uR1, vApronB, z1);
-      const rBT = project(uR1, vT1, z1);
+      const rFT = projectWorld(xR0, yT0, z0);
+      const rFB = projectWorld(xR0, yBStand, z0);
+      const rFTTop = projectWorld(xR0, yT0, z1);
+      const rFBTop = projectWorld(xR0, yBStand, z1);
+      const rBB = projectWorld(xR1, yBStand, z1);
+      const rBT = projectWorld(xR1, yT1, z1);
       drawQuad(rFTTop, rBT, rBB, rFBTop, fillSide, edgeLine, isConcourse ? 1.5 : 0.7);
       drawQuad(rFT, rFTTop, rFBTop, rFB, '#091530');
 
-      // Spectator crowd specks projected directly onto each sloped row
+      // Spectator crowd: dense mosaic of small muted colored squares (2 staggered sub-rows per tier)
       if (!isConcourse) {
-        const zMid = (z0 + z1) * 0.5;
-        const vMidT = (vT0 + vT1) * 0.5;
-        const uMidL = (uL0 + uL1) * 0.5;
-        const uMidR = (uR0 + uR1) * 0.5;
+        for (let sub = 0; sub < 2; sub++) {
+          const frac = sub === 0 ? 0.25 : 0.72;
+          const ySub = yT0 + (yT1 - yT0) * frac;
+          const xSubL = xL0 + (xL1 - xL0) * frac;
+          const xSubR = xR0 + (xR1 - xR0) * frac;
+          const zSub = z1 + (sub === 0 ? 0.15 : 0.35);
 
-        // Back stand crowd
-        const backDots = 46;
-        for (let k = 1; k < backDots; k++) {
-          const hash = (k * 17 + r * 31) % 11;
-          if (hash < 8) {
-            const u = uMidL + (uMidR - uMidL) * (k / backDots);
-            const pt = project(u, vMidT, zMid);
-            const sz = Math.max(2, Math.round(3.2 * pt.scale));
-            ctx.fillStyle = crowdColors[hash % crowdColors.length];
-            ctx.fillRect(Math.round(pt.x), Math.round(pt.y - sz * 0.5), sz, sz);
+          // Back stand crowd
+          const backDots = 128;
+          for (let k = 1; k < backDots; k++) {
+            const hash = (k * 23 + r * 41 + sub * 13) % 19;
+            if (hash < 15) {
+              const uPos = (k + sub * 0.5) / backDots;
+              const xw = xSubL + (xSubR - xSubL) * uPos;
+              const pt = projectWorld(xw, ySub, zSub);
+              const sz = Math.max(2, Math.round(3.0 * pt.scale));
+              ctx.fillStyle = crowdColors[hash % crowdColors.length];
+              ctx.fillRect(Math.round(pt.x - sz * 0.5), Math.round(pt.y - sz), sz, sz);
+            }
           }
-        }
 
-        // Left & Right stand crowd
-        const sideDots = 24;
-        for (let k = 1; k < sideDots; k++) {
-          const hash = (k * 19 + r * 29) % 10;
-          if (hash < 7) {
-            const v = vMidT + (vApronB - vMidT) * (k / sideDots);
-            const ptL = project(uMidL, v, zMid);
-            const szL = Math.max(2, Math.round(3.2 * ptL.scale));
-            ctx.fillStyle = crowdColors[hash % crowdColors.length];
-            ctx.fillRect(Math.round(ptL.x), Math.round(ptL.y - szL * 0.5), szL, szL);
+          // Left & Right stand crowd
+          const sideDots = 64;
+          for (let k = 1; k < sideDots; k++) {
+            const hash = (k * 19 + r * 37 + sub * 11) % 17;
+            if (hash < 13) {
+              const vPos = (k + sub * 0.5) / sideDots;
+              const yw = ySub + (yBStand - ySub) * vPos;
 
-            const ptR = project(uMidR, v, zMid);
-            const szR = Math.max(2, Math.round(3.2 * ptR.scale));
-            ctx.fillStyle = crowdColors[(hash + 2) % crowdColors.length];
-            ctx.fillRect(Math.round(ptR.x), Math.round(ptR.y - szR * 0.5), szR, szR);
+              const ptL = projectWorld(xSubL, yw, zSub);
+              const szL = Math.max(2, Math.round(3.0 * ptL.scale));
+              ctx.fillStyle = crowdColors[hash % crowdColors.length];
+              ctx.fillRect(Math.round(ptL.x - szL * 0.5), Math.round(ptL.y - szL), szL, szL);
+
+              const ptR = projectWorld(xSubR, yw, zSub);
+              const szR = Math.max(2, Math.round(3.0 * ptR.scale));
+              ctx.fillStyle = crowdColors[(hash + 3) % crowdColors.length];
+              ctx.fillRect(Math.round(ptR.x - szR * 0.5), Math.round(ptR.y - szR), szR, szR);
+            }
           }
         }
       }
     }
 
-    // Radial stair aisles along the 3D sloped surfaces
+    // Straight stair aisles perpendicular to touchlines in true 3D space
     ctx.strokeStyle = 'rgba(6, 14, 32, 0.78)';
     ctx.lineWidth = 3.2;
     const zTop = wallZ + standRows * stepZ;
-    const vTopOuter = vApronT - standRows * stepV;
-    const uLeftOuter = uApronL - standRows * stepU;
-    const uRightOuter = uApronR + standRows * stepU;
+    const yTopOuter = yTBase - standRows * stepH;
+    const xLeftOuter = xLBase - standRows * stepH;
+    const xRightOuter = xRBase + standRows * stepH;
 
-    // Back stand aisles
+    // Back stand aisles (constant X)
     [0.15, 0.32, 0.5, 0.68, 0.85].forEach((fu) => {
-      const p0 = project(uApronL + (uApronR - uApronL) * fu, vApronT, wallZ);
-      const p1 = project(uLeftOuter + (uRightOuter - uLeftOuter) * fu, vTopOuter, zTop);
+      const ax = xLBase + (xRBase - xLBase) * fu;
+      const p0 = projectWorld(ax, yTBase, wallZ);
+      const p1 = projectWorld(ax, yTopOuter, zTop);
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
       ctx.stroke();
     });
 
-    // Left & right stand aisles
+    // Left & right stand aisles (constant Y)
     [0.28, 0.68].forEach((fv) => {
-      const l0 = project(uApronL, vApronT + (vApronB - vApronT) * fv, wallZ);
-      const l1 = project(uLeftOuter, vTopOuter + (vApronB - vTopOuter) * fv, zTop);
+      const ay = yTBase + (yBBase - yTBase) * fv;
+      const l0 = projectWorld(xLBase, ay, wallZ);
+      const l1 = projectWorld(xLeftOuter, ay, zTop);
       ctx.beginPath();
       ctx.moveTo(l0.x, l0.y);
       ctx.lineTo(l1.x, l1.y);
       ctx.stroke();
 
-      const r0 = project(uApronR, vApronT + (vApronB - vApronT) * fv, wallZ);
-      const r1 = project(uRightOuter, vTopOuter + (vApronB - vTopOuter) * fv, zTop);
+      const r0 = projectWorld(xRBase, ay, wallZ);
+      const r1 = projectWorld(xRightOuter, ay, zTop);
       ctx.beginPath();
       ctx.moveTo(r0.x, r0.y);
       ctx.lineTo(r1.x, r1.y);
@@ -2381,14 +2418,14 @@ end block`;
     });
 
     // Low perimeter wall around the pitch apron
-    const apronTL = project(uApronL, vApronT, 0);
-    const apronTR = project(uApronR, vApronT, 0);
-    const apronBL = project(uApronL, vApronB, 0);
-    const apronBR = project(uApronR, vApronB, 0);
-    const wallTL = project(uApronL, vApronT, wallZ);
-    const wallTR = project(uApronR, vApronT, wallZ);
-    const wallBL = project(uApronL, vApronB, wallZ);
-    const wallBR = project(uApronR, vApronB, wallZ);
+    const apronTL = projectWorld(xLBase, yTBase, 0);
+    const apronTR = projectWorld(xRBase, yTBase, 0);
+    const apronBL = projectWorld(xLBase, yBStand, 0);
+    const apronBR = projectWorld(xRBase, yBStand, 0);
+    const wallTL = projectWorld(xLBase, yTBase, wallZ);
+    const wallTR = projectWorld(xRBase, yTBase, wallZ);
+    const wallBL = projectWorld(xLBase, yBStand, wallZ);
+    const wallBR = projectWorld(xRBase, yBStand, wallZ);
 
     drawQuad(wallTL, wallTR, apronTR, apronTL, '#0f234a', 'rgba(125,211,252,0.35)', 1.2);
     drawQuad(wallTL, apronTL, apronBL, wallBL, '#0d1e40', 'rgba(125,211,252,0.28)', 1.2);
@@ -2453,7 +2490,7 @@ end block`;
     // Helper: draw vertical corner flag
     function drawCornerFlag(u, v, flagDir) {
       const base = project(u, v, 0);
-      const top = project(u, v, 14);
+      const top = project(u, v, 2.2);
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.lineWidth = Math.max(1.2, 1.5 * base.scale);
       ctx.beginPath();
@@ -2476,7 +2513,7 @@ end block`;
       const uBack = side === -1 ? -0.036 : 1.036;
       const vFar = 0.405;
       const vNear = 0.595;
-      const goalH = Math.max(18, baseCell * 1.45);
+      const goalH = 3.6;
 
       const gFarBot = project(uLine, vFar, 0);
       const gFarTop = project(uLine, vFar, goalH);
