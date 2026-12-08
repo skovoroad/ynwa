@@ -5,6 +5,7 @@ members = [
     "ynwa-decisions",
     "ynwa-football",
     "ynwa-fs-compiler",
+    "ynwa-fsc",
     "ynwa-integration-testing",
     "ynwa-player",
     "ynwa-repository",

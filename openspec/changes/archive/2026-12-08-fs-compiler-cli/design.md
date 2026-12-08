@@ -38,13 +38,13 @@ Once `fs-lexer-parser` is implemented, `ynwa-fs-compiler` exposes `StdlibRegistr
   ```
 - Pure `pub fn parse_args(args: &[String]) -> Result<Command, String>` makes all CLI argument combinations trivially unit-testable without spawning processes.
 
-### 3. Execution and output formatting (`src/main.rs` / `src/run.rs`)
-- `run(cmd, stdin, stdout, stderr) -> ExitCode` (generic over `Read`/`Write` or `io::Cursor` in unit tests) keeps command execution unit-testable, complemented by a few real binary integration tests via `std::process::Command` in `ynwa-fsc/tests/cli_integration.rs`.
+### 3. Execution and output formatting (`src/main.rs`)
+- `run(args, stdin, stdout, stderr) -> ExitCode` parses arguments via `cli::parse_args` and delegates to `execute(command, stdin, stdout, stderr) -> ExitCode`. The `Read`/`Write` generics keep command execution IO-free and unit-testable, complemented by a few real binary integration tests via `std::process::Command` in `ynwa-fsc/tests/cli_integration.rs`.
 - Exit codes:
   - `0`: valid parse, `registry`, or `--help`/`-h`.
   - `1`: compiler `Diagnostic` (human-readable `<input>:<line>:<col>: error [<code>]: <message>` or JSON when `--json` is set).
   - `2`: CLI argument error or file I/O error.
-- Note: if `Program` in `ynwa-fs-compiler` needs `#[derive(Serialize)]` for `parse --json`, add `Serialize` on AST nodes (small, non-breaking addition in `ynwa-fs-compiler/src/ast.rs`).
+- Note: if `Program` in `ynwa-fs-compiler` needs `#[derive(Serialize)]` for `parse --json`, add `Serialize` on AST nodes (small, non-breaking addition in `ynwa-fs-compiler/src/ast.rs`). AST enums use `#[serde(rename_all = "snake_case")]` with external tagging, matching the `Type`/`Diagnostic` conventions; internal tagging is not usable because the AST contains newtype variants such as `ExprKind::Number(f64)`.
 
 ## Risks / Trade-offs
 

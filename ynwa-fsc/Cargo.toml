@@ -1,0 +1,13 @@
+[package]
+name = "ynwa-fsc"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+ynwa-fs-compiler = { path = "../ynwa-fs-compiler" }
+serde_json = "1"
+
+[[bin]]
+name = "ynwa-fsc"
+path = "src/main.rs"

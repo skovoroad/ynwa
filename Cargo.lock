@@ -1117,6 +1117,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ynwa-fsc"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "ynwa-fs-compiler",
+]
+
+[[package]]
 name = "ynwa-integration-testing"
 version = "0.1.0"
 dependencies = [
