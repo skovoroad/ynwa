@@ -12,19 +12,84 @@
   const GRID_ROWS = 40; // 1..40 (Z axis, 1 = own goal at bottom, 40 = opp goal at top)
 
   const HANDLERS = [
-    { id: 'i_have_ball',            short: 'М',  group: 'play',     label: 'i_have_ball — Мяч у меня' },
-    { id: 'ball_is_free',           short: 'С',  group: 'play',     label: 'ball_is_free — Мяч свободен' },
-    { id: 'team_has_ball',          short: 'К',  group: 'play',     label: 'team_has_ball — Мяч у команды' },
-    { id: 'opponent_has_ball',      short: 'П',  group: 'play',     label: 'opponent_has_ball — Мяч у соперника' },
-    { id: 'team_has_set_piece',     short: 'СК', group: 'setpiece', label: 'team_has_set_piece — Стандарт команды' },
-    { id: 'opponent_has_set_piece', short: 'СП', group: 'setpiece', label: 'opponent_has_set_piece — Стандарт соперника' },
-    { id: 'i_have_set_piece',       short: 'СЯ', group: 'setpiece', label: 'i_have_set_piece — Я исполняю стандарт' },
+    {
+      id: 'i_have_ball',
+      ruName: 'Мяч у меня',
+      group: 'play',
+      // Ball inside focus crosshair ("I have the ball")
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+        <circle cx="9" cy="9" r="3.2"/>
+        <path d="M9 2v2.2M9 13.8V16M2 9h2.2M13.8 9H16"/>
+      </svg>`,
+    },
+    {
+      id: 'ball_is_free',
+      ruName: 'Мяч свободен',
+      group: 'play',
+      // Ball inside dashed circle (loose / free ball)
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">
+        <circle cx="9" cy="9" r="6" stroke-dasharray="2.5 2.5"/>
+        <circle cx="9" cy="9" r="2.2" fill="currentColor" stroke="none"/>
+      </svg>`,
+    },
+    {
+      id: 'team_has_ball',
+      ruName: 'Мяч у команды',
+      group: 'play',
+      // Upward attack arrow + ball dot
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
+        <path d="M9 11.5V3.5M5.2 7L9 3.2L12.8 7"/>
+        <circle cx="9" cy="14.2" r="1.8" fill="currentColor" stroke="none"/>
+      </svg>`,
+    },
+    {
+      id: 'opponent_has_ball',
+      ruName: 'Мяч у соперника',
+      group: 'play',
+      // Defense shield
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter">
+        <path d="M9 2.5L14.5 4.5V9.2C14.5 12.5 12.1 14.7 9 16C5.9 14.7 3.5 12.5 3.5 9.2V4.5L9 2.5Z"/>
+      </svg>`,
+    },
+    {
+      id: 'i_have_set_piece',
+      ruName: 'Я исполняю стандарт',
+      group: 'setpiece',
+      // Set-piece flag + star ("I take the set piece")
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+        <path d="M4 15.5V3M4 3l5.5 2-5.5 2"/>
+        <path d="M12.5 8.5v5M10 11h5"/>
+      </svg>`,
+    },
+    {
+      id: 'team_has_set_piece',
+      ruName: 'Стандарт команды',
+      group: 'setpiece',
+      // Set-piece flag + upward attack arrow
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+        <path d="M4 15.5V3M4 3l5.5 2-5.5 2"/>
+        <path d="M12.5 15V8.5M10.2 10.8L12.5 8.5l2.3 2.3"/>
+      </svg>`,
+    },
+    {
+      id: 'opponent_has_set_piece',
+      ruName: 'Стандарт соперника',
+      group: 'setpiece',
+      // Set-piece flag + defense shield
+      svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+        <path d="M3.5 15.5V3M3.5 3l5 1.8-5 1.8"/>
+        <path d="M12.2 8.2L15.5 9.4V12C15.5 13.8 14.1 15 12.2 15.7C10.3 15 8.9 13.8 8.9 12V9.4L12.2 8.2Z"/>
+      </svg>`,
+    },
   ];
 
   const PITCH_MODES = {
-    base:    { title: 'Базовый сеттинг',  desc: 'Фигурка — база, стрелки — атака и защита' },
-    corners: { title: 'Угловые',          desc: 'Два комплекта фигурок: у своих ворот и у ворот соперника' },
-    restart: { title: 'Ввод мяча в игру', desc: 'Базовая позиция и две стрелки (свой / чужой ввод)' },
+    base_attack:  { title: 'База и атака',       kind: 'pair',   baseKey: 'base',        shiftKey: 'attack',      tone: 'attack',  shiftLabel: 'Атака ↑' },
+    base_defense: { title: 'База и защита',      kind: 'pair',   baseKey: 'base',        shiftKey: 'defense',     tone: 'defense', shiftLabel: 'Защита ↓' },
+    corner_opp:   { title: 'Угловой в атаке',    kind: 'single', key: 'cornerOpp',       tone: 'attack',  label: 'У ворот соперника' },
+    corner_own:   { title: 'Угловой в защите',   kind: 'single', key: 'cornerOwn',       tone: 'defense', label: 'У своих ворот' },
+    restart_own:  { title: 'Ввод мяча (свой)',   kind: 'pair',   baseKey: 'base',        shiftKey: 'restartFwd',  tone: 'attack',  shiftLabel: 'Свой ввод ↑' },
+    restart_opp:  { title: 'Ввод мяча (чужой)',  kind: 'pair',   baseKey: 'base',        shiftKey: 'restartBack', tone: 'defense', shiftLabel: 'Чужой ввод ↓' },
   };
 
   function colToLetter(col) {
@@ -153,7 +218,6 @@ end block`;
       defense:     { c: dc, r: dr },
       cornerOwn:   { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(br * 0.35 + 1), 2, 16) },
       cornerOpp:   { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(24 + br * 0.45), 18, 39) },
-      restartBase: { c: bc, r: clamp(Math.round(br * 0.85), 2, 20) },
       restartFwd:  { c: ac, r: clamp(Math.round(ar * 0.9), 4, 34) },
       restartBack: { c: dc, r: clamp(Math.round(dr * 0.85), 2, 18) },
       handlers:    buildDefaultHandlers(num),
@@ -207,7 +271,7 @@ end block`;
         short: 'ARS',
         color: '#ef4444',
         tactics: [
-          createTacticFromTemplate('4-3-3 Основная', TEMPLATES[0]),
+          createTacticFromTemplate('4-3-3 Прессинг', TEMPLATES[0]),
           createTacticFromTemplate('4-4-2 Оборона', TEMPLATES[1]),
         ],
       },
@@ -239,7 +303,7 @@ end block`;
     activeVersionId: null,
     selectedPlayerNum: 9,
     activeHandlerId: 'i_have_ball',
-    pitchMode: 'base', // 'base' | 'corners' | 'restart'
+    pitchMode: 'base_attack', // 'base_attack' | 'base_defense' | 'corner_opp' | 'corner_own' | 'restart_own' | 'restart_opp'
     dirty: false,
     hoverCell: null,
     // Create / modal state
@@ -248,12 +312,41 @@ end block`;
   };
 
   // =========================================================================
-  // NAVIGATION
+  // NAVIGATION & HOME SCREEN
   // =========================================================================
+  function renderHomeScreen() {
+    const count = state.teams.length;
+    const btnSelect = document.getElementById('btn-home-select');
+    const btnCreate = document.getElementById('btn-home-create');
+    const createTitle = document.getElementById('btn-home-create-title');
+    const createSub = document.getElementById('btn-home-create-sub');
+    const btnPlay = document.getElementById('btn-home-play');
+    const playSub = document.getElementById('btn-home-play-sub');
+    const countPill = document.getElementById('home-team-count');
+
+    if (count === 0) {
+      btnSelect.style.display = 'none';
+      btnCreate.classList.add('ide-featured');
+      createTitle.textContent = 'Создать первую команду';
+      createSub.style.display = 'block';
+      btnPlay.disabled = true;
+      playSub.textContent = 'Сначала создайте команду';
+    } else {
+      btnSelect.style.display = 'flex';
+      countPill.textContent = String(count);
+      btnCreate.classList.remove('ide-featured');
+      createTitle.textContent = 'Создать команду';
+      createSub.style.display = 'none';
+      btnPlay.disabled = false;
+      playSub.textContent = 'Запустить игру против соперника';
+    }
+  }
+
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach((el) => el.classList.remove('active'));
     document.getElementById(`screen-${id}`).classList.add('active');
 
+    if (id === 'home') renderHomeScreen();
     if (id === 'create') renderCreateScreen();
     if (id === 'select') renderSelectScreen();
     if (id === 'editor') {
@@ -279,44 +372,84 @@ end block`;
   // =========================================================================
   // SCREEN 2: CREATE TEAM
   // =========================================================================
+  function buildMiniFormationSvg(preset) {
+    const players = makeFormation(preset);
+    const w = 48;
+    const h = 64;
+    const pad = 4;
+    const fw = w - pad * 2;
+    const fh = h - pad * 2;
+    const dots = players.map((p) => {
+      const cx = (pad + ((p.base.c - 0.5) / GRID_COLS) * fw).toFixed(1);
+      const cy = (pad + ((GRID_ROWS - p.base.r + 0.5) / GRID_ROWS) * fh).toFixed(1);
+      const fill = p.num === 1 ? '#38bdf8' : '#34d399';
+      return `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${fill}"/>`;
+    }).join('');
+
+    return `<svg class="template-mini-pitch" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+      <rect x="${pad}" y="${pad}" width="${fw}" height="${fh}" rx="2" fill="#0c1714" stroke="rgba(16,185,129,0.38)" stroke-width="1"/>
+      <line x1="${pad}" y1="${h / 2}" x2="${w - pad}" y2="${h / 2}" stroke="rgba(16,185,129,0.22)" stroke-width="1"/>
+      <circle cx="${w / 2}" cy="${h / 2}" r="6" fill="none" stroke="rgba(16,185,129,0.22)" stroke-width="1"/>
+      ${dots}
+    </svg>`;
+  }
+
   function renderTemplateCards(containerId, selectedId, onSelect) {
     const grid = document.getElementById(containerId);
     grid.innerHTML = '';
     TEMPLATES.forEach((tpl) => {
       const card = document.createElement('div');
       card.className = 'template-card' + (tpl.id === selectedId ? ' selected' : '');
-      card.innerHTML = `<div class="template-name">${tpl.name}</div>`;
+      card.innerHTML = `
+        ${buildMiniFormationSvg(tpl.preset)}
+        <div class="template-name">${tpl.name}</div>
+        <div class="template-desc">${tpl.desc}</div>
+      `;
       card.addEventListener('click', () => onSelect(tpl.id));
       grid.appendChild(card);
     });
   }
 
+  function updateCreateSubmitState() {
+    const input = document.getElementById('input-team-name');
+    const errEl = document.getElementById('create-team-error');
+    const btn = document.getElementById('btn-confirm-create');
+    const name = input.value.trim();
+
+    if (!name) {
+      errEl.textContent = '';
+      btn.disabled = true;
+      return false;
+    }
+    if (state.teams.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+      errEl.textContent = 'Команда с таким названием уже существует.';
+      btn.disabled = true;
+      return false;
+    }
+    errEl.textContent = '';
+    btn.disabled = false;
+    return true;
+  }
+
   function renderCreateScreen() {
     document.getElementById('input-team-name').value = '';
     document.getElementById('create-team-error').textContent = '';
-    renderTemplateCards('create-template-grid', state.createTemplateId, (id) => {
+    const onSelect = (id) => {
       state.createTemplateId = id;
-      renderTemplateCards('create-template-grid', state.createTemplateId, arguments.callee);
-    });
+      renderTemplateCards('create-template-grid', state.createTemplateId, onSelect);
+    };
+    renderTemplateCards('create-template-grid', state.createTemplateId, onSelect);
+    updateCreateSubmitState();
     setTimeout(() => document.getElementById('input-team-name').focus(), 30);
   }
 
   function submitCreateTeam() {
+    if (!updateCreateSubmitState()) return;
     const input = document.getElementById('input-team-name');
-    const errEl = document.getElementById('create-team-error');
     const name = input.value.trim();
 
-    if (!name) {
-      errEl.textContent = 'Введите название команды.';
-      return;
-    }
-    if (state.teams.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
-      errEl.textContent = 'Команда с таким названием уже существует.';
-      return;
-    }
-
     const tpl = TEMPLATES.find((t) => t.id === state.createTemplateId) || TEMPLATES[0];
-    const palette = ['#2ecc8b', '#f97316', '#ec4899', '#38bdf8', '#eab308'];
+    const palette = ['#10b981', '#f97316', '#ec4899', '#38bdf8', '#eab308'];
     const newTeam = {
       id: 'team-' + Date.now(),
       name,
@@ -330,30 +463,68 @@ end block`;
   }
 
   document.getElementById('btn-confirm-create').addEventListener('click', submitCreateTeam);
+  document.getElementById('input-team-name').addEventListener('input', updateCreateSubmitState);
   document.getElementById('input-team-name').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) submitCreateTeam();
   });
 
   // =========================================================================
-  // SCREEN 3: SELECT TEAM
+  // SCREEN 3: MY TEAMS (SELECT TEAM)
   // =========================================================================
-  function renderSelectScreen() {
+  function pluralizeTactics(n) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return `${n} тактика`;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return `${n} тактики`;
+    return `${n} тактик`;
+  }
+
+  function renderSelectTeamList() {
     const list = document.getElementById('select-team-list');
+    const query = (document.getElementById('input-select-search').value || '').trim().toLowerCase();
     list.innerHTML = '';
 
-    state.teams.forEach((team) => {
+    const filtered = state.teams.filter((t) => t.name.toLowerCase().includes(query));
+    if (filtered.length === 0) {
+      list.innerHTML = `<div class="empty-search-state">Команды не найдены</div>`;
+      return;
+    }
+
+    filtered.forEach((team) => {
+      const hasValidTactic = team.tactics.some((tac) => getPrimaryVersion(tac).valid);
+      const badgeClass = hasValidTactic ? 'ok' : 'err';
+      const badgeGlyph = hasValidTactic ? '✓' : '!';
+      const badgeTip = hasValidTactic ? 'Готова к матчу' : 'Есть ошибки компиляции';
+
       const row = document.createElement('div');
       row.className = 'team-row';
       row.innerHTML = `
         <div class="team-row-info">
           <div class="team-swatch" style="background: ${team.color};"></div>
-          <div class="team-row-name">${team.name}</div>
+          <div class="team-row-text">
+            <div class="team-row-name">${team.name}</div>
+            <div class="team-row-meta">${pluralizeTactics(team.tactics.length)}</div>
+          </div>
+        </div>
+        <div class="team-row-right">
+          <span class="status-badge ${badgeClass}" data-tooltip="${badgeTip}">${badgeGlyph}</span>
+          <span class="team-row-arrow">→</span>
         </div>
       `;
       row.addEventListener('click', () => openTeamInEditor(team.id));
       list.appendChild(row);
     });
   }
+
+  function renderSelectScreen() {
+    const searchInput = document.getElementById('input-select-search');
+    searchInput.value = '';
+    renderSelectTeamList();
+    setTimeout(() => searchInput.focus(), 30);
+  }
+
+  document.getElementById('input-select-search').addEventListener('input', renderSelectTeamList);
+  document.getElementById('btn-select-create').addEventListener('click', () => showScreen('create'));
 
   // =========================================================================
   // SCREEN 4: TEAM EDITOR (IDE)
@@ -376,15 +547,15 @@ end block`;
     return tactic.versions.find((v) => v.id === state.activeVersionId) || getPrimaryVersion(tactic);
   }
 
-  function openTeamInEditor(teamId) {
+  function openTeamInEditor(teamId, tacticId = null) {
     state.activeTeamId = teamId;
     const team = getActiveTeam();
-    const tactic = team.tactics[0];
+    const tactic = (tacticId && team.tactics.find((t) => t.id === tacticId)) || team.tactics[0];
     state.activeTacticId = tactic.id;
     state.activeVersionId = getPrimaryVersion(tactic).id;
     state.selectedPlayerNum = 9;
     state.activeHandlerId = 'i_have_ball';
-    state.pitchMode = 'base';
+    state.pitchMode = 'base_attack';
     state.dirty = false;
     showScreen('editor');
   }
@@ -429,23 +600,20 @@ end block`;
     const player = version.players.find((p) => p.num === state.selectedPlayerNum) || version.players[0];
 
     document.getElementById('editor-team-name').textContent = team.name;
+    document.getElementById('editor-team-swatch').style.background = team.color;
 
-    // Tactic dropdown (+ New tactic option)
+    // Tactic dropdown (pure selection, creation via + button)
     const tacSelect = document.getElementById('select-tactic');
     tacSelect.innerHTML = '';
     team.tactics.forEach((t) => {
       const opt = document.createElement('option');
       opt.value = t.id;
-      opt.textContent = `Тактика: ${t.name}`;
+      opt.textContent = t.name;
       if (t.id === tactic.id) opt.selected = true;
       tacSelect.appendChild(opt);
     });
-    const newTacOpt = document.createElement('option');
-    newTacOpt.value = '__new_tactic__';
-    newTacOpt.textContent = '+ Новая тактика (из шаблона)...';
-    tacSelect.appendChild(newTacOpt);
 
-    // Version dropdown (+ New version clone option)
+    // Version dropdown (pure selection, cloning via + button)
     const verSelect = document.getElementById('select-version');
     verSelect.innerHTML = '';
     tactic.versions.forEach((v) => {
@@ -455,30 +623,26 @@ end block`;
       if (v.id === version.id) opt.selected = true;
       verSelect.appendChild(opt);
     });
-    const newVerOpt = document.createElement('option');
-    newVerOpt.value = '__new_version__';
-    newVerOpt.textContent = '+ Новая версия (клон текущей)';
-    verSelect.appendChild(newVerOpt);
 
-    // Primary button
+    // Primary version star indicator / action (unified ★ symbol, quiet in version group)
     const btnPrimary = document.getElementById('btn-primary-version');
     btnPrimary.classList.toggle('is-primary', version.isPrimary);
-    btnPrimary.textContent = version.isPrimary ? '★ Основная' : '☆ Сделать основной';
+    if (version.isPrimary) {
+      btnPrimary.textContent = '★';
+      btnPrimary.disabled = false;
+      btnPrimary.dataset.tooltip = 'Основная версия этой тактики (используется в матчах)';
+    } else if (!version.valid) {
+      btnPrimary.textContent = '☆';
+      btnPrimary.disabled = true;
+      btnPrimary.dataset.tooltip = 'Нельзя сделать основной версию с ошибками компиляции';
+    } else {
+      btnPrimary.textContent = '☆';
+      btnPrimary.disabled = false;
+      btnPrimary.dataset.tooltip = 'Сделать основной версией для матчей';
+    }
 
-    // Dirty & compile status dots (green = ok, yellow = warnings, red = errors)
-    document.getElementById('editor-dirty-flag').style.display = state.dirty ? 'inline' : 'none';
-    const hasWarnings = (version.warnings && version.warnings.length > 0);
-    const dotState = !version.valid ? 'err' : (hasWarnings ? 'warn' : 'ok');
-    const dotTitle = !version.valid
-      ? `Ошибки компиляции: ${version.errors.length}`
-      : (hasWarnings ? `Предупреждения: ${version.warnings.length}` : 'Скомпилировано без ошибок');
-    ['editor-compile-dot', 'errors-compile-dot'].forEach((id) => {
-      const dot = document.getElementById(id);
-      if (dot) {
-        dot.className = `status-dot ${dotState}`;
-        dot.title = dotTitle;
-      }
-    });
+    // Dirty & compile status badges (ok = ✓, err = !, stale = • when dirty)
+    updateCompileStatusUi(version);
 
     // Pitch mode strip & header
     document.querySelectorAll('#pitch-mode-strip .strip-btn').forEach((btn) => {
@@ -488,7 +652,7 @@ end block`;
     updatePitchLegend();
     updatePitchReadout();
 
-    // 7 Handler icons strip
+    // 7 Handler SVG icons strip
     const handlerStrip = document.getElementById('handler-strip');
     handlerStrip.innerHTML = '';
     HANDLERS.forEach((h, idx) => {
@@ -500,8 +664,10 @@ end block`;
       const hasErr = version.errors.some((e) => e.scope === h.id && e.player === player.num);
       const btn = document.createElement('button');
       btn.className = 'strip-btn' + (h.id === state.activeHandlerId ? ' active' : '') + (hasErr ? ' has-error' : '');
-      btn.title = h.label;
-      btn.innerHTML = `${h.short}<span class="err-dot"></span>`;
+      btn.dataset.tooltip = h.ruName;
+      btn.dataset.tooltipCode = h.id;
+      btn.setAttribute('aria-label', `${h.ruName} (${h.id})`);
+      btn.innerHTML = `${h.svg}<span class="err-dot"></span>`;
       btn.addEventListener('click', () => {
         state.activeHandlerId = h.id;
         renderEditor();
@@ -516,15 +682,14 @@ end block`;
 
     const activeH = HANDLERS.find((h) => h.id === state.activeHandlerId) || HANDLERS[0];
     const pNumStr = String(player.num).padStart(2, '0');
-    document.getElementById('handler-section-title').textContent = `Обработчик: ${activeH.id}`;
+    document.getElementById('handler-section-title').textContent = activeH.ruName;
     document.getElementById('handler-player-meta').textContent = `Игрок #${pNumStr} (${player.role})`;
-    document.getElementById('statusbar-player').textContent = `Игрок #${pNumStr} (${player.role}) · ${activeH.id}`;
 
     const hArea = document.getElementById('code-handler');
     const hVal = player.handlers[activeH.id] || '';
     if (hArea.value !== hVal) hArea.value = hVal;
 
-    // Errors section
+    // Errors section (clickable jump-to-error)
     const errList = document.getElementById('errors-list');
     errList.innerHTML = '';
     if (version.errors.length === 0) {
@@ -534,6 +699,19 @@ end block`;
         const div = document.createElement('div');
         div.className = 'error-item';
         div.textContent = err.msg;
+        div.dataset.tooltip = 'Перейти к месту ошибки';
+        div.addEventListener('click', () => {
+          if (err.scope === 'preamble') {
+            document.getElementById('sec-preamble').classList.add('open');
+            document.getElementById('code-preamble').focus();
+          } else {
+            if (err.player) state.selectedPlayerNum = err.player;
+            state.activeHandlerId = err.scope;
+            document.getElementById('sec-handler').classList.add('open');
+            renderEditor();
+            document.getElementById('code-handler').focus();
+          }
+        });
         errList.appendChild(div);
       });
     }
@@ -541,24 +719,57 @@ end block`;
     drawTacticalPitch();
   }
 
+  function updateCompileStatusUi(version) {
+    document.getElementById('editor-dirty-flag').style.display = state.dirty ? 'inline' : 'none';
+    const hasWarnings = (version.warnings && version.warnings.length > 0);
+    let badgeState, badgeGlyph, badgeTip;
+
+    if (state.dirty) {
+      badgeState = 'stale';
+      badgeGlyph = '•';
+      badgeTip = 'Код изменён — сохраните для проверки компиляции (Ctrl+S)';
+    } else if (!version.valid) {
+      badgeState = 'err';
+      badgeGlyph = '!';
+      badgeTip = `Ошибки компиляции: ${version.errors.length}`;
+    } else if (hasWarnings) {
+      badgeState = 'warn';
+      badgeGlyph = '!';
+      badgeTip = `Предупреждения: ${version.warnings.length}`;
+    } else {
+      badgeState = 'ok';
+      badgeGlyph = '✓';
+      badgeTip = 'Скомпилировано без ошибок';
+    }
+
+    ['editor-compile-dot', 'errors-compile-dot'].forEach((id) => {
+      const badge = document.getElementById(id);
+      if (badge) {
+        badge.className = `status-badge ${badgeState}`;
+        badge.textContent = badgeGlyph;
+        badge.dataset.tooltip = badgeTip;
+      }
+    });
+  }
+
+  function markDirty() {
+    state.dirty = true;
+    updateCompileStatusUi(getActiveVersion());
+  }
+
   function updatePitchLegend() {
     const el = document.getElementById('pitch-legend-items');
-    if (state.pitchMode === 'corners') {
+    const mode = PITCH_MODES[state.pitchMode] || PITCH_MODES.base_attack;
+    if (mode.kind === 'single') {
+      const dotColor = mode.tone === 'attack' ? '#10b981' : '#38bdf8';
       el.innerHTML = `
-        <span><span class="legend-dot" style="background: #2ecc8b;"></span>Угловой (соперник)</span>
-        <span><span class="legend-dot" style="background: #38bdf8;"></span>Угловой (свой)</span>
-      `;
-    } else if (state.pitchMode === 'restart') {
-      el.innerHTML = `
-        <span><span class="legend-dot" style="background: #2ecc8b;"></span>База</span>
-        <span><span class="legend-dot" style="background: rgba(56, 189, 248, 0.55);"></span>Свой ввод ↑</span>
-        <span><span class="legend-dot" style="background: rgba(148, 163, 184, 0.5);"></span>Чужой ввод ↓</span>
+        <span><span class="legend-dot" style="background: ${dotColor};"></span>${mode.label}</span>
       `;
     } else {
+      const shiftColor = mode.tone === 'attack' ? '#38bdf8' : '#f59e0b';
       el.innerHTML = `
-        <span><span class="legend-dot" style="background: #2ecc8b;"></span>База</span>
-        <span><span class="legend-dot" style="background: rgba(56, 189, 248, 0.55);"></span>Атака ↑</span>
-        <span><span class="legend-dot" style="background: rgba(148, 163, 184, 0.5);"></span>Защита ↓</span>
+        <span><span class="legend-dot" style="background: #10b981;"></span>Стандартная</span>
+        <span><span class="legend-dot" style="background: ${shiftColor};"></span>${mode.shiftLabel}</span>
       `;
     }
   }
@@ -576,11 +787,6 @@ end block`;
 
   document.getElementById('select-tactic').addEventListener('change', (e) => {
     const val = e.target.value;
-    if (val === '__new_tactic__') {
-      openNewTacticModal();
-      renderEditor();
-      return;
-    }
     if (!confirmDiscardIfDirty()) {
       renderEditor();
       return;
@@ -591,19 +797,13 @@ end block`;
     renderEditor();
   });
 
+  document.getElementById('btn-new-tactic').addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    openNewTacticModal();
+  });
+
   document.getElementById('select-version').addEventListener('change', (e) => {
     const val = e.target.value;
-    if (val === '__new_version__') {
-      const tactic = getActiveTactic();
-      const current = getActiveVersion();
-      const nextNum = tactic.versions.length + 1;
-      const cloned = cloneVersion(current, `v${nextNum}`);
-      tactic.versions.push(cloned);
-      state.activeVersionId = cloned.id;
-      state.dirty = false;
-      renderEditor();
-      return;
-    }
     if (!confirmDiscardIfDirty()) {
       renderEditor();
       return;
@@ -613,9 +813,21 @@ end block`;
     renderEditor();
   });
 
+  document.getElementById('btn-new-version').addEventListener('click', () => {
+    const tactic = getActiveTactic();
+    const current = getActiveVersion();
+    const nextNum = tactic.versions.length + 1;
+    const cloned = cloneVersion(current, `v${nextNum}`);
+    tactic.versions.push(cloned);
+    state.activeVersionId = cloned.id;
+    // Preserve dirty flag if cloning from unsaved edits so user knows clone needs save/compile
+    renderEditor();
+  });
+
   document.getElementById('btn-primary-version').addEventListener('click', () => {
     const tactic = getActiveTactic();
     const version = getActiveVersion();
+    if (version.isPrimary || !version.valid) return;
     tactic.versions.forEach((v) => { v.isPrimary = v.id === version.id; });
     renderEditor();
   });
@@ -639,6 +851,38 @@ end block`;
       if (document.getElementById('screen-editor').classList.contains('active')) {
         e.preventDefault();
         saveAndCompileCurrent();
+      }
+      return;
+    }
+
+    if (e.key === ' ' && document.getElementById('screen-match').classList.contains('active')) {
+      e.preventDefault();
+      toggleMatchPauseOrReplay();
+      return;
+    }
+
+    if (document.getElementById('screen-match').classList.contains('active') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      if (!matchState) return;
+      e.preventDefault();
+      const delta = e.key === 'ArrowLeft' ? -5 : 5;
+      matchState.playTime = clamp(matchState.playTime + delta, 0, matchState.simTime);
+      drawMatchFrame();
+      updateMatchHud();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (document.getElementById('modal-help').classList.contains('open')) {
+        closeHelpModal();
+        return;
+      }
+      if (document.getElementById('modal-new-tactic').classList.contains('open')) {
+        closeNewTacticModal();
+        return;
+      }
+      const backScreens = ['screen-create', 'screen-select', 'screen-match-setup'];
+      if (backScreens.some((id) => document.getElementById(id).classList.contains('active'))) {
+        showScreen('home');
       }
     }
   });
@@ -696,10 +940,11 @@ end block`;
 
     splitter.addEventListener('pointermove', (e) => {
       if (!dragging || !topEl || !bottomEl) return;
-      const minH = 90;
+      const minTop = topEl.id === 'sec-handler' ? 228 : 90;
+      const minBot = bottomEl.id === 'sec-handler' ? 228 : 90;
       const total = startTopH + startBottomH;
       const delta = e.clientY - startY;
-      const newTopH = clamp(startTopH + delta, minH, total - minH);
+      const newTopH = clamp(startTopH + delta, minTop, Math.max(minTop, total - minBot));
       const newBottomH = total - newTopH;
       topEl.style.flex = `0 0 ${Math.round(newTopH)}px`;
       bottomEl.style.flex = `0 0 ${Math.round(newBottomH)}px`;
@@ -714,8 +959,7 @@ end block`;
   // Code textareas
   document.getElementById('code-preamble').addEventListener('input', (e) => {
     getActiveVersion().preamble = e.target.value;
-    state.dirty = true;
-    document.getElementById('editor-dirty-flag').style.display = 'inline';
+    markDirty();
     document.getElementById('preamble-lines').textContent = `${e.target.value.split('\n').length} строк`;
   });
 
@@ -724,8 +968,7 @@ end block`;
     const player = version.players.find((p) => p.num === state.selectedPlayerNum);
     if (player) {
       player.handlers[state.activeHandlerId] = e.target.value;
-      state.dirty = true;
-      document.getElementById('editor-dirty-flag').style.display = 'inline';
+      markDirty();
     }
   });
 
@@ -762,18 +1005,18 @@ end block`;
   // Modal: Contextual Help (?) for each editor window
   const HELP_CONTENT = {
     pitch: {
-      title: '> СПРАВКА · ТАКТИЧЕСКОЕ ПОЛЕ',
+      title: 'Справка · Тактическое поле',
       html: `
         <p>Поле отображается в ориентации «от себя» (свои ворота снизу, чужие сверху) с дискретной сеткой <code>26×40</code> (<code>A1..Z40</code>).</p>
         <ul>
           <li><b>Клик по игроку</b> — выбирает его для редактирования кода справа.</li>
           <li><b>Перетаскивание</b> — привязывается к клеткам сетки.</li>
-          <li><b>Иконки слева</b>: <code>Б</code> (базовая позиция + стрелки атаки/защиты), <code>У</code> (угловые у своих и чужих ворот), <code>В</code> (ввод мяча в игру).</li>
+          <li><b>Иконки слева (3 пары)</b> — База и атака / База и защита, Угловой в атаке / в защите, Ввод мяча свой / чужой.</li>
         </ul>
       `,
     },
     preamble: {
-      title: '> СПРАВКА · ПРЕАМБУЛА КОМАНДЫ',
+      title: 'Справка · Преамбула команды',
       html: `
         <p>Общий код FootballScript для всей команды: именованные блоки <code>block ... end block</code>, которые можно переиспользовать у любого игрока через <code>use имя_блока</code>.</p>
         <ul>
@@ -783,21 +1026,21 @@ end block`;
       `,
     },
     handler: {
-      title: '> СПРАВКА · ОБРАБОТЧИКИ ИГРОКА',
+      title: 'Справка · Обработчики игрока',
       html: `
         <p>У каждого из 11 игроков есть <b>7 обязательных обработчиков</b>, переключаемых столбцом иконок слева:</p>
         <ul>
           <li>Игровые: <code>i_have_ball</code>, <code>ball_is_free</code>, <code>team_has_ball</code>, <code>opponent_has_ball</code>.</li>
-          <li>Стандарты: <code>team_has_set_piece</code>, <code>opponent_has_set_piece</code>, <code>i_have_set_piece</code>.</li>
+          <li>Стандарты: <code>i_have_set_piece</code>, <code>team_has_set_piece</code>, <code>opponent_has_set_piece</code>.</li>
         </ul>
       `,
     },
     errors: {
-      title: '> СПРАВКА · ОШИБКИ КОМПИЛЯЦИИ',
+      title: 'Справка · Ошибки компиляции',
       html: `
         <p>Компиляция запускается автоматически при нажатии <b>«Сохранить»</b> (<code>Ctrl+S</code>).</p>
         <ul>
-          <li>Цветная точка показывает статус: зелёная — ок, жёлтая — предупреждения, красная — ошибки.</li>
+          <li>Индикатор показывает статус: <code>✓</code> — без ошибок, <code>•</code> — код изменён и не проверен, <code>!</code> — есть ошибки.</li>
           <li>Невалидную версию можно сохранить как черновик, но запустить матч с ней нельзя.</li>
         </ul>
       `,
@@ -837,15 +1080,28 @@ end block`;
   let tacMetrics = { padL: 24, padR: 12, padT: 18, padB: 18, cell: 10, w: 296, h: 436, dpr: 1 };
   let dragTarget = null; // { playerNum, field: 'base'|'attack'|'defense'|'cornerOwn'|'cornerOpp'|'restartBase'|'restartFwd'|'restartBack' }
 
+  let pitchPaneManualWidth = false;
+
   function resizeTacticalCanvas() {
     const wrap = tacCanvas.parentElement;
-    if (!wrap) return;
+    const workspace = document.querySelector('.editor-workspace');
+    if (!wrap || !workspace) return;
     const padL = 26;
     const padR = 12;
     const padT = 20;
     const padB = 20;
-    const availW = Math.max(220, wrap.clientWidth - 4);
     const availH = Math.max(320, wrap.clientHeight - 4);
+
+    // Auto-fit pitch pane width tightly to 26x40 pitch unless user dragged splitter manually
+    if (!pitchPaneManualWidth && pitchPane) {
+      const wsW = workspace.clientWidth;
+      const maxPaneW = Math.floor(wsW * 0.42);
+      const cellByH = Math.floor((availH - padT - padB) / GRID_ROWS);
+      const idealPaneW = clamp(cellByH * GRID_COLS + padL + padR + 32, 290, maxPaneW);
+      pitchPane.style.width = `${idealPaneW}px`;
+    }
+
+    const availW = Math.max(220, wrap.clientWidth - 4);
     const cell = Math.floor(Math.min((availW - padL - padR) / GRID_COLS, (availH - padT - padB) / GRID_ROWS));
     const w = cell * GRID_COLS + padL + padR;
     const h = cell * GRID_ROWS + padT + padB;
@@ -867,6 +1123,7 @@ end block`;
 
   editorSplitter.addEventListener('pointerdown', (e) => {
     splitting = true;
+    pitchPaneManualWidth = true;
     editorSplitter.classList.add('dragging');
     editorSplitter.setPointerCapture(e.pointerId);
   });
@@ -876,7 +1133,7 @@ end block`;
     const workspace = document.querySelector('.editor-workspace');
     const wsRect = workspace.getBoundingClientRect();
     const stripW = 44;
-    const newW = clamp(e.clientX - wsRect.left - stripW, 320, wsRect.width * 0.65);
+    const newW = clamp(e.clientX - wsRect.left - stripW, 280, wsRect.width * 0.55);
     pitchPane.style.width = `${Math.round(newW)}px`;
     resizeTacticalCanvas();
   });
@@ -943,8 +1200,8 @@ end block`;
 
     ctx.clearRect(0, 0, w, h);
 
-    // Outer coordinate gutter background
-    ctx.fillStyle = '#080e0c';
+    // Outer coordinate gutter blends seamlessly into canvas background (no double frame)
+    ctx.fillStyle = '#0a0e13';
     ctx.fillRect(0, 0, w, h);
 
     // Pitch dark terminal background
@@ -955,16 +1212,16 @@ end block`;
     if (state.hoverCell) {
       const hx = padL + (state.hoverCell.c - 1) * cell;
       const hy = padT + (GRID_ROWS - state.hoverCell.r) * cell;
-      ctx.fillStyle = 'rgba(46, 204, 139, 0.08)';
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
       ctx.fillRect(hx, padT, cell, fieldH);
       ctx.fillRect(padL, hy, fieldW, cell);
 
-      ctx.fillStyle = 'rgba(46, 204, 139, 0.22)';
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
       ctx.fillRect(hx, hy, cell, cell);
     }
 
     // Discrete 26x40 Grid
-    ctx.strokeStyle = 'rgba(46, 204, 139, 0.08)';
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.09)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let c = 0; c <= GRID_COLS; c++) {
@@ -1008,7 +1265,7 @@ end block`;
     }
 
     // Regulation pitch lines (subtle terminal emerald)
-    ctx.strokeStyle = 'rgba(46, 204, 139, 0.42)';
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.42)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(padL, padT, fieldW, fieldH);
 
@@ -1032,78 +1289,124 @@ end block`;
 
     // Goals
     const goalW = cell * 4;
-    ctx.strokeStyle = 'rgba(46, 204, 139, 0.7)';
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.7)';
     ctx.strokeRect(midX - goalW / 2, padT - 4, goalW, 4);
     ctx.strokeRect(midX - goalW / 2, padT + fieldH, goalW, 4);
 
     const version = getActiveVersion();
     const players = version.players;
+    const errorPlayers = new Set(version.errors.filter((e) => e.player).map((e) => e.player));
     const rBase = Math.max(8, cell * 0.72);
     const rGhost = Math.max(6, cell * 0.54);
 
-    // Layer 1: Semi-transparent arrows & ghost markers (always visible for whole team!)
-    if (state.pitchMode === 'base' || state.pitchMode === 'restart') {
-      const fwdKey = state.pitchMode === 'base' ? 'attack' : 'restartFwd';
-      const backKey = state.pitchMode === 'base' ? 'defense' : 'restartBack';
-      const baseKey = state.pitchMode === 'base' ? 'base' : 'restartBase';
+    // Order players so selected player always renders on top
+    const orderedPlayers = [
+      ...players.filter((p) => p.num !== state.selectedPlayerNum),
+      ...players.filter((p) => p.num === state.selectedPlayerNum),
+    ];
 
-      players.forEach((p) => {
+    // Render current pitch mode (either bright Base + pale Shift pair, or single clean Corner formation)
+    const mode = PITCH_MODES[state.pitchMode] || PITCH_MODES.base_attack;
+
+    if (mode.kind === 'pair') {
+      const isAtk = mode.tone === 'attack';
+      const arrowSel = isAtk ? 'rgba(56, 189, 248, 0.9)' : 'rgba(245, 158, 11, 0.88)';
+      const arrowDim = isAtk ? 'rgba(56, 189, 248, 0.28)' : 'rgba(245, 158, 11, 0.26)';
+      const ghostFillSel = isAtk ? 'rgba(56, 189, 248, 0.34)' : 'rgba(245, 158, 11, 0.30)';
+      const ghostFillDim = isAtk ? 'rgba(56, 189, 248, 0.14)' : 'rgba(245, 158, 11, 0.12)';
+      const ghostStrokeSel = isAtk ? 'rgba(56, 189, 248, 0.92)' : 'rgba(245, 158, 11, 0.90)';
+      const ghostStrokeDim = isAtk ? 'rgba(56, 189, 248, 0.48)' : 'rgba(245, 158, 11, 0.45)';
+      const ghostTextSel = isAtk ? '#e0f2fe' : '#fef3c7';
+      const ghostTextDim = isAtk ? 'rgba(186, 230, 253, 0.78)' : 'rgba(253, 230, 138, 0.74)';
+      const ghostDash = isAtk ? null : [2.5, 2];
+
+      // Layer 1: Displacement arrows & pale shifted markers (all 11 clearly show team shift)
+      orderedPlayers.forEach((p) => {
         const isSel = p.num === state.selectedPlayerNum;
-        const bp = cellToPx(p[baseKey].c, p[baseKey].r);
-        const fp = cellToPx(p[fwdKey].c, p[fwdKey].r);
-        const dp = cellToPx(p[backKey].c, p[backKey].r);
+        const bp = cellToPx(p[mode.baseKey].c, p[mode.baseKey].r);
+        const sp = cellToPx(p[mode.shiftKey].c, p[mode.shiftKey].r);
 
-        // Semi-transparent arrows (brighter for selected player)
-        drawArrow(ctx, bp.x, bp.y, fp.x, fp.y, isSel ? 'rgba(56, 189, 248, 0.72)' : 'rgba(56, 189, 248, 0.22)', isSel ? 2.2 : 1.3);
-        drawArrow(ctx, bp.x, bp.y, dp.x, dp.y, isSel ? 'rgba(148, 163, 184, 0.72)' : 'rgba(148, 163, 184, 0.22)', isSel ? 2.2 : 1.3);
-
-        // Always-visible semi-transparent gray/tinted player markers in attack & defense
-        drawMarker(ctx, fp.x, fp.y, rGhost, String(p.num), isSel ? 'rgba(56, 189, 248, 0.35)' : 'rgba(148, 163, 184, 0.16)', isSel ? 'rgba(56, 189, 248, 0.85)' : 'rgba(148, 163, 184, 0.4)', isSel ? '#e0f2fe' : 'rgba(214, 226, 236, 0.55)', 9);
-        drawMarker(ctx, dp.x, dp.y, rGhost, String(p.num), isSel ? 'rgba(148, 163, 184, 0.32)' : 'rgba(148, 163, 184, 0.14)', isSel ? 'rgba(203, 213, 225, 0.8)' : 'rgba(148, 163, 184, 0.35)', isSel ? '#f1f5f9' : 'rgba(214, 226, 236, 0.5)', 9);
+        drawArrow(ctx, bp.x, bp.y, sp.x, sp.y, isSel ? arrowSel : arrowDim, isSel ? 2.2 : 1.3);
+        drawMarker(
+          ctx, sp.x, sp.y, rGhost, String(p.num),
+          isSel ? ghostFillSel : ghostFillDim,
+          isSel ? ghostStrokeSel : ghostStrokeDim,
+          isSel ? ghostTextSel : ghostTextDim,
+          9,
+          ghostDash
+        );
       });
 
-      // Layer 2: Base player markers
-      players.forEach((p) => {
+      // Layer 2: Bright standard/base player markers (selected player drawn last = on top)
+      orderedPlayers.forEach((p) => {
         const isSel = p.num === state.selectedPlayerNum;
-        const bp = cellToPx(p[baseKey].c, p[baseKey].r);
+        const hasErr = errorPlayers.has(p.num);
+        const bp = cellToPx(p[mode.baseKey].c, p[mode.baseKey].r);
         const rad = isSel ? rBase * 1.32 : rBase;
         if (isSel) {
           ctx.beginPath();
           ctx.arc(bp.x, bp.y, rad + 4, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(46, 204, 139, 0.22)';
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
           ctx.fill();
         }
         drawMarker(
           ctx, bp.x, bp.y, rad, String(p.num),
-          isSel ? '#2ecc8b' : (p.num === 1 ? '#1e3a5f' : '#133128'),
-          isSel ? '#a7f3d0' : '#2ecc8b',
-          isSel ? '#07140f' : '#d6e2ec',
+          isSel ? '#10b981' : (p.num === 1 ? '#1e3a5f' : '#133128'),
+          hasErr ? '#f87171' : (isSel ? '#a7f3d0' : '#34d399'),
+          isSel ? '#07140f' : '#e2eaf2',
           isSel ? 12 : 10
         );
+        if (hasErr) {
+          ctx.beginPath();
+          ctx.arc(bp.x + rad * 0.72, bp.y - rad * 0.72, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#f87171';
+          ctx.fill();
+        }
       });
-    } else if (state.pitchMode === 'corners') {
-      // Two sets of markers: own corners (blue) & opponent corners (emerald)
-      players.forEach((p) => {
+    } else {
+      // Single clean set of 11 markers for attacking or defending corners
+      const isAtk = mode.tone === 'attack';
+      orderedPlayers.forEach((p) => {
         const isSel = p.num === state.selectedPlayerNum;
-        const ownP = cellToPx(p.cornerOwn.c, p.cornerOwn.r);
-        const oppP = cellToPx(p.cornerOpp.c, p.cornerOpp.r);
-        const rad = isSel ? rBase * 1.28 : rBase * 0.92;
+        const hasErr = errorPlayers.has(p.num);
+        const pt = cellToPx(p[mode.key].c, p[mode.key].r);
+        const rad = isSel ? rBase * 1.3 : rBase;
 
-        drawMarker(ctx, ownP.x, ownP.y, rad, String(p.num), isSel ? '#0284c7' : '#0f2744', '#38bdf8', '#e0f2fe', isSel ? 11 : 9);
-        drawMarker(ctx, oppP.x, oppP.y, rad, String(p.num), isSel ? '#2ecc8b' : '#133128', '#34d399', isSel ? '#07140f' : '#d6e2ec', isSel ? 11 : 9);
+        if (isSel) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, rad + 4, 0, Math.PI * 2);
+          ctx.fillStyle = isAtk ? 'rgba(16, 185, 129, 0.22)' : 'rgba(56, 189, 248, 0.22)';
+          ctx.fill();
+        }
+
+        drawMarker(
+          ctx, pt.x, pt.y, rad, String(p.num),
+          isSel ? (isAtk ? '#10b981' : '#0284c7') : (isAtk ? '#133128' : '#0f2744'),
+          hasErr ? '#f87171' : (isAtk ? '#34d399' : '#38bdf8'),
+          isSel ? (isAtk ? '#07140f' : '#e0f2fe') : '#e2eaf2',
+          isSel ? 12 : 10
+        );
+        if (hasErr) {
+          ctx.beginPath();
+          ctx.arc(pt.x + rad * 0.72, pt.y - rad * 0.72, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#f87171';
+          ctx.fill();
+        }
       });
     }
   }
 
-  function drawMarker(ctx, x, y, r, label, fill, stroke, textColor, fontSize) {
+  function drawMarker(ctx, x, y, r, label, fill, stroke, textColor, fontSize, dash = null) {
     ctx.save();
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.lineWidth = 1.5;
+    if (dash) ctx.setLineDash(dash);
     ctx.strokeStyle = stroke;
     ctx.stroke();
+    ctx.setLineDash([]);
 
     ctx.fillStyle = textColor;
     ctx.font = `700 ${fontSize}px ${getComputedStyle(document.body).getPropertyValue('--font-mono')}`;
@@ -1116,30 +1419,29 @@ end block`;
   function hitTestTactical(mx, my) {
     const version = getActiveVersion();
     const rHit = Math.max(12, tacMetrics.cell * 0.95);
+    // Prioritize currently selected player first when markers overlap
+    const players = [
+      ...version.players.filter((p) => p.num === state.selectedPlayerNum),
+      ...version.players.filter((p) => p.num !== state.selectedPlayerNum),
+    ];
 
-    if (state.pitchMode === 'base' || state.pitchMode === 'restart') {
-      const baseKey = state.pitchMode === 'base' ? 'base' : 'restartBase';
-      const fwdKey = state.pitchMode === 'base' ? 'attack' : 'restartFwd';
-      const backKey = state.pitchMode === 'base' ? 'defense' : 'restartBack';
+    const mode = PITCH_MODES[state.pitchMode] || PITCH_MODES.base_attack;
 
-      // Prioritize base markers first
-      for (const p of version.players) {
-        const pt = cellToPx(p[baseKey].c, p[baseKey].r);
-        if (Math.hypot(mx - pt.x, my - pt.y) <= rHit) return { playerNum: p.num, field: baseKey };
+    if (mode.kind === 'pair') {
+      // Prioritize bright base markers first
+      for (const p of players) {
+        const pt = cellToPx(p[mode.baseKey].c, p[mode.baseKey].r);
+        if (Math.hypot(mx - pt.x, my - pt.y) <= rHit) return { playerNum: p.num, field: mode.baseKey };
       }
-      // Then attack / defense ghost markers
-      for (const p of version.players) {
-        const fp = cellToPx(p[fwdKey].c, p[fwdKey].r);
-        if (Math.hypot(mx - fp.x, my - fp.y) <= rHit) return { playerNum: p.num, field: fwdKey };
-        const dp = cellToPx(p[backKey].c, p[backKey].r);
-        if (Math.hypot(mx - dp.x, my - dp.y) <= rHit) return { playerNum: p.num, field: backKey };
+      // Then pale shifted markers
+      for (const p of players) {
+        const sp = cellToPx(p[mode.shiftKey].c, p[mode.shiftKey].r);
+        if (Math.hypot(mx - sp.x, my - sp.y) <= rHit) return { playerNum: p.num, field: mode.shiftKey };
       }
-    } else if (state.pitchMode === 'corners') {
-      for (const p of version.players) {
-        const opp = cellToPx(p.cornerOpp.c, p.cornerOpp.r);
-        if (Math.hypot(mx - opp.x, my - opp.y) <= rHit) return { playerNum: p.num, field: 'cornerOpp' };
-        const own = cellToPx(p.cornerOwn.c, p.cornerOwn.r);
-        if (Math.hypot(mx - own.x, my - own.y) <= rHit) return { playerNum: p.num, field: 'cornerOwn' };
+    } else {
+      for (const p of players) {
+        const pt = cellToPx(p[mode.key].c, p[mode.key].r);
+        if (Math.hypot(mx - pt.x, my - pt.y) <= rHit) return { playerNum: p.num, field: mode.key };
       }
     }
     return null;
@@ -1172,8 +1474,7 @@ end block`;
         const cur = player[dragTarget.field];
         if (cur.c !== cell.c || cur.r !== cell.r) {
           player[dragTarget.field] = { c: cell.c, r: cell.r };
-          state.dirty = true;
-          document.getElementById('editor-dirty-flag').style.display = 'inline';
+          markDirty();
         }
       }
     }
@@ -1193,68 +1494,121 @@ end block`;
   });
 
   // =========================================================================
-  // SCREEN 5: MATCH SETUP (Champions League Theme)
+  // SCREEN 5: MATCH SETUP (Champions League Theme — My Team vs Searchable Opponent)
   // =========================================================================
   const matchSelection = {
-    teamA: 'arsenal',
-    tacticA: null,
-    teamB: 'bournemouth',
-    tacticB: null,
+    mySide: 'home', // 'home' | 'away'
+    myTeamId: 'arsenal',
+    myTacticId: null,
+    oppTeamId: 'bournemouth',
+    oppSearch: '',
   };
 
-  function populateSidePicker(side) {
-    const teamSel = document.getElementById(`match-team-${side}`);
-    const tacSel = document.getElementById(`match-tactic-${side}`);
-    const statusEl = document.getElementById(`match-status-${side}`);
-    const keyTeam = side === 'a' ? 'teamA' : 'teamB';
-    const keyTac = side === 'a' ? 'tacticA' : 'tacticB';
+  function getMatchPair() {
+    const myTeam = state.teams.find((t) => t.id === matchSelection.myTeamId) || state.teams[0];
+    const oppTeam = state.teams.find((t) => t.id === matchSelection.oppTeamId) || state.teams[1] || state.teams[0];
+    const myTac = myTeam.tactics.find((t) => t.id === matchSelection.myTacticId) || myTeam.tactics[0];
+    const oppTac = oppTeam.tactics[0];
+    if (matchSelection.mySide === 'home') {
+      return { teamA: myTeam, tacA: myTac, teamB: oppTeam, tacB: oppTac };
+    }
+    return { teamA: oppTeam, tacA: oppTac, teamB: myTeam, tacB: myTac };
+  }
 
-    teamSel.innerHTML = '';
+  function renderMatchSetup() {
+    if (state.teams.length === 0) return;
+
+    // Role labels (Home / Away)
+    const isMyHome = matchSelection.mySide === 'home';
+    document.getElementById('match-my-role').textContent = isMyHome ? 'Дома' : 'В гостях';
+    document.getElementById('match-opp-role').textContent = isMyHome ? 'В гостях' : 'Дома';
+
+    // My Team select
+    const myTeamSel = document.getElementById('match-my-team');
+    myTeamSel.innerHTML = '';
     state.teams.forEach((t) => {
       const opt = document.createElement('option');
       opt.value = t.id;
       opt.textContent = t.name;
-      if (t.id === matchSelection[keyTeam]) opt.selected = true;
-      teamSel.appendChild(opt);
+      if (t.id === matchSelection.myTeamId) opt.selected = true;
+      myTeamSel.appendChild(opt);
     });
+    const myTeam = state.teams.find((t) => t.id === matchSelection.myTeamId) || state.teams[0];
+    matchSelection.myTeamId = myTeam.id;
+    document.getElementById('match-my-swatch').style.background = myTeam.color;
 
-    const team = state.teams.find((t) => t.id === matchSelection[keyTeam]) || state.teams[0];
-    matchSelection[keyTeam] = team.id;
-
-    tacSel.innerHTML = '';
-    team.tactics.forEach((tac) => {
+    // My Tactic select
+    const myTacSel = document.getElementById('match-my-tactic');
+    myTacSel.innerHTML = '';
+    myTeam.tactics.forEach((tac) => {
       const opt = document.createElement('option');
       opt.value = tac.id;
       opt.textContent = tac.name;
-      if (tac.id === matchSelection[keyTac]) opt.selected = true;
-      tacSel.appendChild(opt);
+      if (tac.id === matchSelection.myTacticId) opt.selected = true;
+      myTacSel.appendChild(opt);
     });
+    const myTac = myTeam.tactics.find((t) => t.id === matchSelection.myTacticId) || myTeam.tactics[0];
+    matchSelection.myTacticId = myTac.id;
+    const myPrimary = getPrimaryVersion(myTac);
 
-    const tactic = team.tactics.find((t) => t.id === matchSelection[keyTac]) || team.tactics[0];
-    matchSelection[keyTac] = tactic.id;
-    const primary = getPrimaryVersion(tactic);
-
-    if (primary.valid) {
-      statusEl.className = 'version-pill ok';
-      statusEl.textContent = primary.name;
-      statusEl.title = `Основная версия ${primary.name} — готова к матчу`;
+    const myStatusEl = document.getElementById('match-my-status');
+    const myFixBtn = document.getElementById('btn-fix-my-tactic');
+    if (myPrimary.valid) {
+      myStatusEl.className = 'version-pill ok';
+      myStatusEl.textContent = `✓ ${myPrimary.name} · готова`;
+      myFixBtn.style.display = 'none';
     } else {
-      statusEl.className = 'version-pill err';
-      statusEl.textContent = `${primary.name} !`;
-      statusEl.title = `Ошибки компиляции (${primary.errors.length})`;
+      myStatusEl.className = 'version-pill err';
+      myStatusEl.textContent = `! ${myPrimary.name} · ошибки (${myPrimary.errors.length})`;
+      myFixBtn.style.display = 'inline-flex';
     }
 
-    return primary.valid;
-  }
+    // Opponent Searchable List
+    const oppSearchInput = document.getElementById('input-opponent-search');
+    if (oppSearchInput.value !== matchSelection.oppSearch) {
+      oppSearchInput.value = matchSelection.oppSearch;
+    }
+    const q = matchSelection.oppSearch.trim().toLowerCase();
+    const oppListEl = document.getElementById('match-opponent-list');
+    oppListEl.innerHTML = '';
 
-  function renderMatchSetup() {
-    const okA = populateSidePicker('a');
-    const okB = populateSidePicker('b');
+    const oppTeam = state.teams.find((t) => t.id === matchSelection.oppTeamId) || state.teams[1] || state.teams[0];
+    matchSelection.oppTeamId = oppTeam.id;
+
+    const filteredOpps = state.teams.filter((t) => t.name.toLowerCase().includes(q));
+    if (filteredOpps.length === 0) {
+      oppListEl.innerHTML = `<div class="empty-search-state">Соперники не найдены</div>`;
+    } else {
+      filteredOpps.forEach((t) => {
+        const defaultTac = t.tactics[0];
+        const ok = getPrimaryVersion(defaultTac).valid;
+        const item = document.createElement('div');
+        item.className = 'opponent-item'
+          + (t.id === oppTeam.id ? ' selected' : '')
+          + (!ok ? ' invalid' : '');
+        item.innerHTML = `
+          <div class="opponent-item-left">
+            <span class="opponent-swatch" style="background: ${t.color};"></span>
+            <span class="opponent-name">${t.name}</span>
+          </div>
+          ${!ok ? `<span class="status-badge err" data-tooltip="У соперника ошибки компиляции в основной тактике">!</span>` : ''}
+        `;
+        item.addEventListener('click', () => {
+          matchSelection.oppTeamId = t.id;
+          renderMatchSetup();
+        });
+        oppListEl.appendChild(item);
+      });
+    }
+
+    const oppPrimary = getPrimaryVersion(oppTeam.tactics[0]);
     const warn = document.getElementById('match-setup-warning');
     const startBtn = document.getElementById('btn-start-match');
-
-    if (!okA || !okB) {
-      warn.textContent = 'Нельзя запустить матч: основная версия одной из выбранных тактик содержит ошибки.';
+    if (!myPrimary.valid) {
+      warn.textContent = 'Нельзя запустить матч: основная версия вашей тактики содержит ошибки.';
+      startBtn.disabled = true;
+    } else if (!oppPrimary.valid) {
+      warn.textContent = 'Нельзя запустить матч: у выбранного соперника ошибки компиляции в основной тактике.';
       startBtn.disabled = true;
     } else {
       warn.textContent = '';
@@ -1262,16 +1616,29 @@ end block`;
     }
   }
 
-  ['a', 'b'].forEach((side) => {
-    document.getElementById(`match-team-${side}`).addEventListener('change', (e) => {
-      matchSelection[side === 'a' ? 'teamA' : 'teamB'] = e.target.value;
-      matchSelection[side === 'a' ? 'tacticA' : 'tacticB'] = null;
-      renderMatchSetup();
-    });
-    document.getElementById(`match-tactic-${side}`).addEventListener('change', (e) => {
-      matchSelection[side === 'a' ? 'tacticA' : 'tacticB'] = e.target.value;
-      renderMatchSetup();
-    });
+  document.getElementById('match-my-team').addEventListener('change', (e) => {
+    matchSelection.myTeamId = e.target.value;
+    matchSelection.myTacticId = null;
+    renderMatchSetup();
+  });
+
+  document.getElementById('match-my-tactic').addEventListener('change', (e) => {
+    matchSelection.myTacticId = e.target.value;
+    renderMatchSetup();
+  });
+
+  document.getElementById('input-opponent-search').addEventListener('input', (e) => {
+    matchSelection.oppSearch = e.target.value;
+    renderMatchSetup();
+  });
+
+  document.getElementById('btn-swap-sides').addEventListener('click', () => {
+    matchSelection.mySide = matchSelection.mySide === 'home' ? 'away' : 'home';
+    renderMatchSetup();
+  });
+
+  document.getElementById('btn-fix-my-tactic').addEventListener('click', () => {
+    openTeamInEditor(matchSelection.myTeamId, matchSelection.myTacticId);
   });
 
   document.getElementById('btn-start-match').addEventListener('click', () => showScreen('match'));
@@ -1323,15 +1690,17 @@ end block`;
   }
 
   function startMatchSimulation() {
-    const teamA = state.teams.find((t) => t.id === matchSelection.teamA) || state.teams[0];
-    const teamB = state.teams.find((t) => t.id === matchSelection.teamB) || state.teams[1];
-    const tacA = teamA.tactics.find((t) => t.id === matchSelection.tacticA) || teamA.tactics[0];
-    const tacB = teamB.tactics.find((t) => t.id === matchSelection.tacticB) || teamB.tactics[0];
+    const { teamA, tacA, teamB, tacB } = getMatchPair();
 
     document.getElementById('tv-name-a').textContent = teamA.short;
     document.getElementById('tv-name-b').textContent = teamB.short;
     document.getElementById('tv-kit-a').style.background = teamA.color;
     document.getElementById('tv-kit-b').style.background = teamB.color;
+
+    document.getElementById('stats-name-a').textContent = teamA.short;
+    document.getElementById('stats-name-b').textContent = teamB.short;
+    document.getElementById('stats-kit-a').style.background = teamA.color;
+    document.getElementById('stats-kit-b').style.background = teamB.color;
 
     matchState = {
       teamA,
@@ -1345,9 +1714,7 @@ end block`;
       goalTimesB: [54],
     };
 
-    document.getElementById('btn-match-pause').textContent = '⏸ Пауза';
-    document.getElementById('tv-paused-pill').classList.remove('visible');
-
+    updateMatchHud();
     resizeMatchCanvas();
     lastFrameTs = performance.now();
     stopMatchLoop();
@@ -1380,24 +1747,96 @@ end block`;
     matchRaf = requestAnimationFrame(matchLoop);
   }
 
+  function renderMatchStats(t) {
+    if (!matchState) return;
+    const progress = clamp(t / MATCH_DURATION, 0, 1);
+    const possA = Math.round(52 + 6 * Math.sin(t * 0.08));
+    const possB = 100 - possA;
+    const shotsA = Math.floor(progress * 9) + matchState.goalTimesA.filter((g) => g <= t).length;
+    const shotsB = Math.floor(progress * 6) + matchState.goalTimesB.filter((g) => g <= t).length;
+    const onTargetA = Math.min(shotsA, Math.floor(progress * 4) + matchState.goalTimesA.filter((g) => g <= t).length);
+    const onTargetB = Math.min(shotsB, Math.floor(progress * 3) + matchState.goalTimesB.filter((g) => g <= t).length);
+    const passesA = Math.floor(progress * 112);
+    const passesB = Math.floor(progress * 94);
+    const tacklesA = Math.floor(progress * 14);
+    const tacklesB = Math.floor(progress * 12);
+    const cornersA = Math.floor(progress * 4);
+    const cornersB = Math.floor(progress * 3);
+
+    const rows = [
+      { label: 'Владение', a: possA, b: possB, fmtA: `${possA}%`, fmtB: `${possB}%` },
+      { label: 'Удары', a: shotsA, b: shotsB },
+      { label: 'В створ', a: onTargetA, b: onTargetB },
+      { label: 'Передачи', a: passesA, b: passesB },
+      { label: 'Отборы', a: tacklesA, b: tacklesB },
+      { label: 'Угловые', a: cornersA, b: cornersB },
+    ];
+
+    const list = document.getElementById('match-stats-list');
+    const colorA = matchState.teamA.color;
+    const colorB = matchState.teamB.color;
+
+    list.innerHTML = rows.map((r) => {
+      const total = r.a + r.b;
+      const pctA = total > 0 ? Math.round((r.a / total) * 100) : 50;
+      const pctB = total > 0 ? Math.round((r.b / total) * 100) : 50;
+      return `
+        <div class="stat-row">
+          <div class="stat-values">
+            <span class="stat-val">${r.fmtA || r.a}</span>
+            <span class="stat-label">${r.label}</span>
+            <span class="stat-val right">${r.fmtB || r.b}</span>
+          </div>
+          <div class="stat-bars">
+            <div class="stat-bar-half left"><div class="stat-bar-fill" style="width: ${pctA}%; background: ${colorA};"></div></div>
+            <div class="stat-bar-half right"><div class="stat-bar-fill" style="width: ${pctB}%; background: ${colorB};"></div></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
   function updateMatchHud() {
     if (!matchState) return;
     const t = matchState.playTime;
+    const isFinished = matchState.simTime >= MATCH_DURATION && t >= MATCH_DURATION;
     const scoreA = matchState.goalTimesA.filter((g) => g <= t).length;
     const scoreB = matchState.goalTimesB.filter((g) => g <= t).length;
 
     document.getElementById('tv-score').textContent = `${scoreA} : ${scoreB}`;
-    document.getElementById('tv-clock').textContent = formatClock(t);
+    const clockEl = document.getElementById('tv-clock');
+    const fulltimeEl = document.getElementById('tv-fulltime-label');
+    const pauseBtn = document.getElementById('btn-match-pause');
+
+    if (isFinished) {
+      clockEl.textContent = formatClock(t);
+      clockEl.classList.remove('paused');
+      fulltimeEl.classList.add('visible');
+      pauseBtn.textContent = '↺ Повтор';
+    } else if (matchState.paused) {
+      clockEl.textContent = `⏸ ${formatClock(t)}`;
+      clockEl.classList.add('paused');
+      fulltimeEl.classList.remove('visible');
+      pauseBtn.textContent = '▶ Продолжить';
+    } else {
+      clockEl.textContent = formatClock(t);
+      clockEl.classList.remove('paused');
+      fulltimeEl.classList.remove('visible');
+      pauseBtn.textContent = '⏸ Пауза';
+    }
 
     const simPct = (matchState.simTime / MATCH_DURATION) * 100;
     const playPct = (matchState.playTime / MATCH_DURATION) * 100;
     document.getElementById('timeline-simulated').style.width = `${simPct}%`;
     document.getElementById('timeline-played').style.width = `${playPct}%`;
+    document.getElementById('timeline-sim-marker').style.left = `${simPct}%`;
     document.getElementById('timeline-thumb').style.left = `${playPct}%`;
 
-    document.getElementById('timeline-current').textContent = `Просмотр: ${formatClock(t)}`;
+    document.getElementById('timeline-current').textContent = formatClock(t);
     document.getElementById('timeline-sim-limit').textContent =
-      `Симуляция: ${formatClock(matchState.simTime)} / ${formatClock(MATCH_DURATION)} (перемотка вперёд ограничена этой точкой)`;
+      `${formatClock(matchState.simTime)} / ${formatClock(MATCH_DURATION)}`;
+
+    renderMatchStats(t);
   }
 
   function drawMatchFrame() {
@@ -1512,34 +1951,95 @@ end block`;
     const bx = padL + fw * (0.5 + 0.36 * Math.sin(t * 0.55) * Math.cos(t * 0.21));
     const by = padT + fh * (0.5 + 0.32 * Math.sin(t * 0.78));
 
-    // Pixel-art players scaled proportionally to cellSize (Team A attacks right, Team B attacks left)
-    const pHalf = Math.max(5, Math.round(cellSize * 0.42));
-    const pSize = pHalf * 2;
-    const pFont = Math.max(8, Math.round(cellSize * 0.56));
+    // Directional side-profile pixel-art runners (facing left or right by velocity) + number below feet
+    const px = Math.max(1.5, Math.round((cellSize / 8) * 2) / 2); // pixel unit
+    const spriteHalfH = px * 5;
+    const pFont = Math.max(9, Math.min(11, Math.round(cellSize * 0.52)));
+    const strideFrame = Math.floor(t * 2.4) % 2;
 
-    function drawPixelPlayer(px, py, shirtColor, num) {
-      const ix = Math.round(px);
-      const iy = Math.round(py);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.fillRect(ix - pHalf, iy + pHalf - 1, pSize, Math.max(3, Math.round(pHalf * 0.6)));
-      ctx.fillStyle = shirtColor;
-      ctx.fillRect(ix - pHalf, iy - pHalf, pSize, pSize);
-      ctx.strokeStyle = '#071226';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(ix - pHalf - 0.5, iy - pHalf - 0.5, pSize + 1, pSize + 1);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `700 ${pFont}px monospace`;
+    function drawPixelPlayer(cx, cy, shirtColor, num, phaseOffset, dir) {
+      const ix = Math.round(cx);
+      const iy = Math.round(cy);
+      const step = (strideFrame + phaseOffset) % 2;
+      const d = dir >= 0 ? 1 : -1; // +1 = running right, -1 = running left
+
+      // Helper: draw pixel-aligned rect in local space mirrored by facing direction d
+      function pRect(lx, ly, lw, lh, color) {
+        ctx.fillStyle = color;
+        const rx = d === 1 ? ix + lx * px : ix - (lx + lw) * px;
+        ctx.fillRect(Math.round(rx), Math.round(iy + ly * px), Math.round(lw * px), Math.round(lh * px));
+      }
+
+      // Subtle compact ground shadow
+      ctx.beginPath();
+      ctx.ellipse(ix, Math.round(iy + px * 4.4), px * 2.1, px * 0.65, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6, 16, 34, 0.24)';
+      ctx.fill();
+
+      // Back leg
+      if (step === 0) {
+        pRect(-2.2, 2.1, 1.3, 2.0, '#d8a466');
+        pRect(-2.4, 3.6, 1.6, 0.8, '#0f172a');
+      } else {
+        pRect(-0.6, 2.3, 1.3, 1.9, '#d8a466');
+        pRect(-0.6, 3.7, 1.6, 0.8, '#0f172a');
+      }
+
+      // Torso (slight forward lean in running direction)
+      pRect(-1.7, -2.0, 3.6, 3.5, '#061022'); // dark outline
+      pRect(-1.3, -1.6, 2.8, 2.8, shirtColor);
+
+      // Shorts
+      pRect(-1.5, 1.2, 3.0, 1.4, '#0f172a');
+
+      // Front leg (striding forward in running direction)
+      if (step === 0) {
+        pRect(0.9, 2.2, 1.3, 1.9, '#f1c27d');
+        pRect(1.0, 3.6, 1.8, 0.8, '#0f172a');
+      } else {
+        pRect(-1.6, 2.1, 1.3, 2.0, '#f1c27d');
+        pRect(-1.4, 3.6, 1.7, 0.8, '#0f172a');
+      }
+
+      // Head (shifted slightly forward in running direction)
+      pRect(-0.8, -4.8, 2.8, 2.8, '#061022'); // outline
+      pRect(-0.4, -4.4, 2.0, 2.0, '#f1c27d'); // face
+      pRect(-0.6, -4.6, 1.8, 0.9, '#1e293b'); // hair top/back
+      pRect(-0.6, -3.9, 0.7, 1.1, '#1e293b'); // back of hair
+
+      // Compact sleeve + forearm (gentle swing, no teleporting/flicker)
+      pRect(step === 0 ? 0.4 : -0.4, -1.0, 1.2, 1.2, shirtColor);
+      pRect(step === 0 ? 1.1 : -0.7, -0.2, 1.0, 1.2, '#f1c27d');
+
+      // Player number cleanly below feet with dark outline for 100% contrast
+      ctx.font = `700 ${pFont}px ${monoFont}`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(num), ix, iy + 0.5);
+      ctx.textBaseline = 'top';
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(6, 16, 34, 0.9)';
+      ctx.strokeText(String(num), ix, Math.round(iy + spriteHalfH + 1));
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(String(num), ix, Math.round(iy + spriteHalfH + 1));
     }
+
+    // Approximate horizontal velocity of ball for directional facing
+    const bvx = fw * 0.36 * (0.55 * Math.cos(t * 0.55) * Math.cos(t * 0.21) - 0.21 * Math.sin(t * 0.55) * Math.sin(t * 0.21));
 
     matchState.playersA.forEach((p) => {
       const baseX = padL + ((p.base.r - 0.5) / GRID_ROWS) * fw;
       const baseY = padT + ((p.base.c - 0.5) / GRID_COLS) * fh;
       const dx = p.num === 1 ? 0 : Math.sin(t * 0.9 + p.num) * cellSize * 1.1 + (bx - midX) * 0.18;
       const dy = p.num === 1 ? Math.sin(t * 1.1) * cellSize * 0.7 : Math.cos(t * 0.7 + p.num) * cellSize * 0.9;
-      drawPixelPlayer(clamp(baseX + dx, padL + pHalf + 2, padL + fw - pHalf - 2), clamp(baseY + dy, padT + pHalf + 2, padT + fh - pHalf - 2), p.num === 1 ? '#eab308' : matchState.teamA.color, p.num);
+      const vx = p.num === 1 ? 1 : (0.9 * Math.cos(t * 0.9 + p.num) * cellSize * 1.1 + bvx * 0.18);
+      drawPixelPlayer(
+        clamp(baseX + dx, padL + px * 4, padL + fw - px * 4),
+        clamp(baseY + dy, padT + px * 6, padT + fh - px * 8),
+        p.num === 1 ? '#eab308' : matchState.teamA.color,
+        p.num,
+        p.num % 2,
+        vx >= 0 ? 1 : -1
+      );
     });
 
     matchState.playersB.forEach((p) => {
@@ -1547,28 +2047,61 @@ end block`;
       const baseY = padT + (1 - (p.base.c - 0.5) / GRID_COLS) * fh;
       const dx = p.num === 1 ? 0 : Math.cos(t * 0.85 + p.num) * cellSize * 1.1 + (bx - midX) * 0.18;
       const dy = p.num === 1 ? Math.cos(t * 1.1) * cellSize * 0.7 : Math.sin(t * 0.75 + p.num) * cellSize * 0.9;
-      drawPixelPlayer(clamp(baseX + dx, padL + pHalf + 2, padL + fw - pHalf - 2), clamp(baseY + dy, padT + pHalf + 2, padT + fh - pHalf - 2), p.num === 1 ? '#10b981' : matchState.teamB.color, p.num);
+      const vx = p.num === 1 ? -1 : (-0.85 * Math.sin(t * 0.85 + p.num) * cellSize * 1.1 + bvx * 0.18);
+      drawPixelPlayer(
+        clamp(baseX + dx, padL + px * 4, padL + fw - px * 4),
+        clamp(baseY + dy, padT + px * 6, padT + fh - px * 8),
+        p.num === 1 ? '#10b981' : matchState.teamB.color,
+        p.num,
+        (p.num + 1) % 2,
+        vx >= 0 ? 1 : -1
+      );
     });
 
-    // Pixel ball scaled proportionally to cellSize
-    const bHalf = Math.max(3, Math.round(cellSize * 0.26));
-    const bSize = bHalf * 2;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fillRect(Math.round(bx) - bHalf + 1, Math.round(by) + bHalf - 1, bSize - 1, Math.max(2, Math.round(bHalf * 0.7)));
+    // Round pixel-art football with shadow and classic black/white panels
+    const bR = Math.max(3.5, Math.round(cellSize * 0.25));
+    const bix = Math.round(bx);
+    const biy = Math.round(by);
+
+    // Shadow
+    ctx.beginPath();
+    ctx.ellipse(bix + 1, biy + bR * 0.85, bR * 0.95, bR * 0.45, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(6, 16, 34, 0.42)';
+    ctx.fill();
+
+    // Ball body
+    ctx.beginPath();
+    ctx.arc(bix, biy, bR, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(bx) - bHalf, Math.round(by) - bHalf, bSize, bSize);
-    ctx.strokeStyle = '#071226';
-    ctx.strokeRect(Math.round(bx) - bHalf - 0.5, Math.round(by) - bHalf - 0.5, bSize + 1, bSize + 1);
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#061022';
+    ctx.stroke();
+
+    // Classic dark pentagon detail (rotates slightly with time)
+    const spin = t * 5;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(Math.round(bix + Math.cos(spin) * bR * 0.35 - 1), Math.round(biy + Math.sin(spin) * bR * 0.35 - 1), 2, 2);
+    ctx.fillRect(Math.round(bix - Math.cos(spin) * bR * 0.45 - 1), Math.round(biy - Math.sin(spin) * bR * 0.35 - 1), 2, 2);
   }
 
-  document.getElementById('btn-match-pause').addEventListener('click', () => {
+  function toggleMatchPauseOrReplay() {
     if (!matchState) return;
-    matchState.paused = !matchState.paused;
-    document.getElementById('btn-match-pause').textContent = matchState.paused ? '▶ Продолжить' : '⏸ Пауза';
-    document.getElementById('tv-paused-pill').classList.toggle('visible', matchState.paused);
-  });
+    if (matchState.simTime >= MATCH_DURATION && matchState.playTime >= MATCH_DURATION) {
+      matchState.playTime = 0;
+      matchState.paused = false;
+    } else {
+      matchState.paused = !matchState.paused;
+    }
+    updateMatchHud();
+  }
+
+  document.getElementById('btn-match-pause').addEventListener('click', toggleMatchPauseOrReplay);
 
   document.getElementById('btn-match-exit').addEventListener('click', () => {
+    if (matchState && matchState.simTime > 0 && matchState.simTime < MATCH_DURATION) {
+      if (!window.confirm('Прервать текущий матч и вернуться к настройке?')) return;
+    }
     stopMatchLoop();
     showScreen('match-setup');
   });
@@ -1601,5 +2134,70 @@ end block`;
   timelineBar.addEventListener('pointerup', () => {
     scrubbing = false;
   });
+
+  // =========================================================================
+  // INSTANT CUSTOM TOOLTIP (0ms delay, immune to overflow clipping)
+  // =========================================================================
+  const tooltipEl = document.getElementById('ui-tooltip');
+  let activeTipTarget = null;
+
+  function showTooltip(target) {
+    if (!tooltipEl || !target) return;
+    const text = target.dataset.tooltip;
+    if (!text) return;
+    const code = target.dataset.tooltipCode;
+    tooltipEl.innerHTML = code
+      ? `${text}<span class="tt-code">${code}</span>`
+      : text;
+
+    tooltipEl.classList.add('visible');
+    const rect = target.getBoundingClientRect();
+    const tipRect = tooltipEl.getBoundingClientRect();
+    const pad = 8;
+
+    // Prefer right side for vertical icon strips, otherwise below/above
+    let left, top;
+    if (target.closest('.icon-strip')) {
+      left = rect.right + 8;
+      top = rect.top + (rect.height - tipRect.height) / 2;
+      if (left + tipRect.width > window.innerWidth - pad) {
+        left = rect.left - tipRect.width - 8;
+      }
+    } else {
+      left = rect.left + (rect.width - tipRect.width) / 2;
+      top = rect.bottom + 8;
+      if (top + tipRect.height > window.innerHeight - pad) {
+        top = rect.top - tipRect.height - 8;
+      }
+    }
+
+    left = clamp(left, pad, window.innerWidth - tipRect.width - pad);
+    top = clamp(top, pad, window.innerHeight - tipRect.height - pad);
+    tooltipEl.style.left = `${Math.round(left)}px`;
+    tooltipEl.style.top = `${Math.round(top)}px`;
+  }
+
+  function hideTooltip() {
+    activeTipTarget = null;
+    if (tooltipEl) tooltipEl.classList.remove('visible');
+  }
+
+  document.addEventListener('pointerover', (e) => {
+    const target = e.target.closest('[data-tooltip]');
+    if (!target) return;
+    activeTipTarget = target;
+    showTooltip(target);
+  });
+
+  document.addEventListener('pointerout', (e) => {
+    if (!activeTipTarget) return;
+    const next = e.relatedTarget ? e.relatedTarget.closest('[data-tooltip]') : null;
+    if (next !== activeTipTarget) hideTooltip();
+  });
+
+  document.addEventListener('pointerdown', hideTooltip);
+
+  // Initial render of home screen
+  renderHomeScreen();
 })();
 
