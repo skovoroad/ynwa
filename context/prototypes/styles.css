@@ -1722,57 +1722,68 @@ input[type="text"]:focus, select:focus {
 }
 
 .match-sidebar {
-  width: clamp(260px, 23vw, 360px);
+  width: clamp(270px, 23vw, 360px);
   flex-shrink: 0;
-  background: rgba(12, 27, 56, 0.52);
-  border-left: 1px solid rgba(56, 189, 248, 0.12);
+  background:
+    radial-gradient(circle at 85% 0%, rgba(56, 189, 248, 0.16), transparent 55%),
+    radial-gradient(circle at 15% 100%, rgba(29, 78, 216, 0.22), transparent 60%),
+    linear-gradient(180deg, #0b1c42 0%, #061028 100%);
+  border-left: 1px solid rgba(56, 189, 248, 0.22);
   display: flex;
   flex-direction: column;
+  position: relative;
+}
+
+.ucl-sidebar-accent {
+  height: 3px;
+  width: 100%;
+  background: var(--ucl-gradient);
+  flex-shrink: 0;
 }
 
 .match-sidebar-header {
-  height: 44px;
-  padding: 0 18px;
+  height: 40px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--ucl-cyan);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
 }
 
 .stats-teams-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 18px 14px;
-  border-bottom: 1px solid rgba(56, 189, 248, 0.12);
+  padding: 6px 20px 14px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16);
 }
 
 .stats-team-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   color: #ffffff;
 }
 
 .stats-kit-bar {
-  width: 6px;
-  height: 16px;
-  border-radius: 2px;
+  width: 5px;
+  height: 18px;
+  border-radius: 1px;
 }
 
 .match-stats-list {
   flex: 1;
-  padding: 16px 18px;
+  padding: 14px 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   overflow-y: auto;
 }
 
@@ -1780,20 +1791,31 @@ input[type="text"]:focus, select:focus {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.08);
+}
+
+.stat-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .stat-values {
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 48px 1fr 48px;
   align-items: center;
-  font-size: 12px;
 }
 
 .stat-val {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
+  color: #7d9bc2;
+}
+
+.stat-val.lead {
   color: #ffffff;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
 }
 
 .stat-val.right {
@@ -1802,20 +1824,24 @@ input[type="text"]:focus, select:focus {
 
 .stat-label {
   text-align: center;
+  font-family: var(--font-sans);
   font-size: 11px;
-  color: var(--text-secondary);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #93b4d8;
 }
 
 .stat-bars {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  height: 5px;
+  gap: 3px;
+  height: 4px;
 }
 
 .stat-bar-half {
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 2px;
+  background: rgba(148, 197, 255, 0.1);
+  border-radius: 1px;
   overflow: hidden;
   display: flex;
 }
@@ -1830,8 +1856,17 @@ input[type="text"]:focus, select:focus {
 
 .stat-bar-fill {
   height: 100%;
-  border-radius: 2px;
+  border-radius: 1px;
   transition: width 0.2s ease-out;
+}
+
+.stat-bar-fill.ucl-home {
+  background: linear-gradient(90deg, #1d4ed8 0%, #38bdf8 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+}
+
+.stat-bar-fill.ucl-away {
+  background: linear-gradient(90deg, #e2e8f0 0%, #94a3b8 100%);
 }
 
 #match-canvas {

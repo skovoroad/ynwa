@@ -1773,23 +1773,23 @@ end block`;
     ];
 
     const list = document.getElementById('match-stats-list');
-    const colorA = matchState.teamA.color;
-    const colorB = matchState.teamB.color;
 
     list.innerHTML = rows.map((r) => {
       const total = r.a + r.b;
       const pctA = total > 0 ? Math.round((r.a / total) * 100) : 50;
       const pctB = total > 0 ? Math.round((r.b / total) * 100) : 50;
+      const leadA = r.a >= r.b ? ' lead' : '';
+      const leadB = r.b >= r.a ? ' lead' : '';
       return `
         <div class="stat-row">
           <div class="stat-values">
-            <span class="stat-val">${r.fmtA || r.a}</span>
+            <span class="stat-val${leadA}">${r.fmtA || r.a}</span>
             <span class="stat-label">${r.label}</span>
-            <span class="stat-val right">${r.fmtB || r.b}</span>
+            <span class="stat-val right${leadB}">${r.fmtB || r.b}</span>
           </div>
           <div class="stat-bars">
-            <div class="stat-bar-half left"><div class="stat-bar-fill" style="width: ${pctA}%; background: ${colorA};"></div></div>
-            <div class="stat-bar-half right"><div class="stat-bar-fill" style="width: ${pctB}%; background: ${colorB};"></div></div>
+            <div class="stat-bar-half left"><div class="stat-bar-fill ucl-home" style="width: ${pctA}%;"></div></div>
+            <div class="stat-bar-half right"><div class="stat-bar-fill ucl-away" style="width: ${pctB}%;"></div></div>
           </div>
         </div>
       `;
@@ -1861,23 +1861,24 @@ end block`;
     // Transparent coordinate gutter so numbers float cleanly on the midnight-blue background
     ctx.clearRect(0, 0, w, h);
 
-    // Brightly lit Champions League striped green pitch
+    // Natural evening stadium grass under floodlights (warm chlorophyll green, not artificial emerald)
     const stripes = 10;
     const sw = fw / stripes;
     for (let i = 0; i < stripes; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#1f8a4c' : '#249c57';
+      ctx.fillStyle = i % 2 === 0 ? '#316e2e' : '#397c35';
       ctx.fillRect(Math.floor(padL + i * sw), padT, Math.ceil(sw), fh);
     }
 
-    // Subtle floodlight radial glow
-    const glow = ctx.createRadialGradient(padL + fw / 2, padT + fh / 2, fh * 0.1, padL + fw / 2, padT + fh / 2, fw * 0.65);
-    glow.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-    glow.addColorStop(1, 'rgba(7, 18, 38, 0.2)');
+    // Subtle warm-white stadium floodlight glow in center + cool evening vignette at edges
+    const glow = ctx.createRadialGradient(padL + fw / 2, padT + fh / 2, fh * 0.08, padL + fw / 2, padT + fh / 2, fw * 0.65);
+    glow.addColorStop(0, 'rgba(255, 252, 228, 0.09)');
+    glow.addColorStop(0.6, 'rgba(255, 255, 255, 0.0)');
+    glow.addColorStop(1, 'rgba(5, 14, 34, 0.24)');
     ctx.fillStyle = glow;
     ctx.fillRect(padL, padT, fw, fh);
 
     // Subtle 40x26 tactical grid overlay (no hover highlight in match view)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let r = 0; r <= GRID_ROWS; r++) {
