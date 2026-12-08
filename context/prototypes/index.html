@@ -12,37 +12,122 @@
        SCREEN 1: ГЛАВНЫЙ ЭКРАН
        ================================================================= -->
   <section id="screen-home" class="screen active">
-    <div class="home-card">
-      <div class="brand-header">
-        <h1 class="brand-title">Football<span class="brand-sep-blue">:</span><span class="brand-sep-green">:</span>Code</h1>
+    <div class="home-layout">
+      <!-- Left: Stylized Decorative Tactical Pitch Illustration -->
+      <div class="home-hero-pitch" aria-hidden="true">
+        <svg class="hero-pitch-svg" viewBox="0 0 320 440" fill="none">
+          <defs>
+            <radialGradient id="heroGlow" cx="50%" cy="42%" r="58%">
+              <stop offset="0%" stop-color="#10b981" stop-opacity="0.16"/>
+              <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.06"/>
+              <stop offset="100%" stop-color="#0a0e13" stop-opacity="0"/>
+            </radialGradient>
+            <marker id="arrowCyan" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arrowEmerald" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="#34d399"/>
+            </marker>
+            <marker id="arrowAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="#f59e0b" fill-opacity="0.75"/>
+            </marker>
+          </defs>
+
+          <!-- Pitch base & soft floodlight glow -->
+          <rect x="16" y="16" width="288" height="408" rx="4" fill="#0c1714"/>
+          <rect x="16" y="16" width="288" height="408" rx="4" fill="url(#heroGlow)"/>
+
+          <!-- Subtle decorative grid lines (minimal, not editor-like) -->
+          <g stroke="rgba(16, 185, 129, 0.07)" stroke-width="1">
+            <line x1="88" y1="16" x2="88" y2="424"/>
+            <line x1="160" y1="16" x2="160" y2="424"/>
+            <line x1="232" y1="16" x2="232" y2="424"/>
+            <line x1="16" y1="118" x2="304" y2="118"/>
+            <line x1="16" y1="322" x2="304" y2="322"/>
+          </g>
+
+          <!-- Regulation pitch markings -->
+          <g stroke="rgba(16, 185, 129, 0.34)" stroke-width="1.5">
+            <rect x="16" y="16" width="288" height="408" rx="2"/>
+            <line x1="16" y1="220" x2="304" y2="220"/>
+            <circle cx="160" cy="220" r="42"/>
+            <circle cx="160" cy="220" r="2.5" fill="rgba(16, 185, 129, 0.45)"/>
+            <rect x="86" y="16" width="148" height="64"/>
+            <rect x="122" y="16" width="76" height="24"/>
+            <rect x="86" y="360" width="148" height="64"/>
+            <rect x="122" y="400" width="76" height="24"/>
+          </g>
+
+          <!-- Tactical vectors & movement paths -->
+          <!-- Pass from midfielder to winger -->
+          <path d="M 156 244 Q 108 205 74 152" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowCyan)" opacity="0.85"/>
+          <!-- Winger cutting inside / cross to striker -->
+          <path d="M 78 134 Q 124 96 152 84" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
+          <!-- Right forward diagonal run into box -->
+          <path d="M 244 176 L 210 104" stroke="#34d399" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#arrowEmerald)" opacity="0.85"/>
+          <!-- Central midfielder supporting forward -->
+          <path d="M 164 238 L 164 172" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrowEmerald)" opacity="0.7"/>
+          <!-- Defensive shift back -->
+          <path d="M 116 318 L 116 356" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrowAmber)" opacity="0.65"/>
+          <path d="M 204 318 L 204 356" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrowAmber)" opacity="0.65"/>
+
+          <!-- Pale target ghost circles -->
+          <circle cx="164" cy="78" r="10" fill="rgba(56, 189, 248, 0.16)" stroke="rgba(56, 189, 248, 0.65)" stroke-width="1.5"/>
+          <circle cx="204" cy="92" r="9" fill="rgba(16, 185, 129, 0.14)" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.5"/>
+          <circle cx="116" cy="366" r="8" fill="rgba(245, 158, 11, 0.12)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.4" stroke-dasharray="2.5 2"/>
+          <circle cx="204" cy="366" r="8" fill="rgba(245, 158, 11, 0.12)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.4" stroke-dasharray="2.5 2"/>
+
+          <!-- Active tactical player nodes -->
+          <!-- Playmaker halo -->
+          <circle cx="160" cy="252" r="20" fill="rgba(16, 185, 129, 0.16)"/>
+          <circle cx="160" cy="252" r="12" fill="#10b981" stroke="#a7f3d0" stroke-width="2"/>
+
+          <!-- Winger & Forwards -->
+          <circle cx="68" cy="140" r="10.5" fill="#133128" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="248" cy="184" r="10.5" fill="#133128" stroke="#34d399" stroke-width="1.8"/>
+
+          <!-- Defenders -->
+          <circle cx="116" cy="310" r="10" fill="#133128" stroke="#34d399" stroke-width="1.6"/>
+          <circle cx="204" cy="310" r="10" fill="#133128" stroke="#34d399" stroke-width="1.6"/>
+
+          <!-- Goalkeeper -->
+          <circle cx="160" cy="398" r="9.5" fill="#0f2744" stroke="#38bdf8" stroke-width="1.6"/>
+        </svg>
       </div>
 
-      <div class="home-menu" id="home-menu">
-        <button id="btn-home-select" class="home-btn ide-path ide-featured">
-          <div class="home-btn-row">
-            <div class="home-btn-text">
+      <!-- Right: Brand + Stable Menu -->
+      <div class="home-card">
+        <div class="brand-header">
+          <h1 class="brand-title">Football<span class="brand-sep-blue">:</span><span class="brand-sep-green">:</span>Code</h1>
+        </div>
+
+        <div class="home-menu" id="home-menu">
+          <button id="btn-home-create" class="home-btn ide-path">
+            <span class="home-btn-title">Создать команду</span>
+          </button>
+
+          <button id="btn-home-select" class="home-btn ide-path">
+            <div class="home-btn-row">
               <span class="home-btn-title">Мои команды</span>
-              <span class="home-btn-sub">Редактировать расстановку и код</span>
+              <span id="home-team-count" class="home-count-pill">0</span>
             </div>
-            <span id="home-team-count" class="home-count-pill">4</span>
-          </div>
-        </button>
+          </button>
 
-        <button id="btn-home-create" class="home-btn ide-path">
-          <div class="home-btn-text">
-            <span id="btn-home-create-title" class="home-btn-title">Создать команду</span>
-            <span id="btn-home-create-sub" class="home-btn-sub" style="display: none;">Задайте расстановку и код тактики</span>
-          </div>
-        </button>
-
-        <button id="btn-home-play" class="home-btn play-path">
-          <div class="home-btn-text">
+          <button id="btn-home-play" class="home-btn play-path">
             <span class="home-btn-title">Матч</span>
-            <span id="btn-home-play-sub" class="home-btn-sub">Запустить игру против соперника</span>
-          </div>
-        </button>
+          </button>
+        </div>
+
+        <div class="home-links">
+          <button id="link-home-demo" class="home-link-btn">▶ Демо-матч</button>
+          <span class="home-links-sep">·</span>
+          <button id="link-home-howto" class="home-link-btn">? Как это работает</button>
+        </div>
       </div>
     </div>
+
+    <!-- Prototype helper to preview 0 teams vs 4 teams states -->
+    <button id="btn-proto-toggle-teams" class="proto-state-btn" data-tooltip="Переключить состояние прототипа (0 команд / 4 тестовые команды)">Прототип: 0 команд</button>
   </section>
 
   <!-- =================================================================
@@ -328,19 +413,28 @@
             <span class="side-role-tag">Моя команда</span>
           </div>
 
-          <div class="team-select-row">
-            <span id="match-my-swatch" class="team-swatch-dot"></span>
-            <select id="match-my-team" class="match-select"></select>
+          <!-- Contextual empty state when user has 0 own teams -->
+          <div id="match-my-empty" class="match-my-empty" style="display: none;">
+            <p class="empty-card-title">У вас пока нет своей команды</p>
+            <p class="empty-card-sub">Создайте команду из готового шаблона, чтобы сыграть против соперника.</p>
+            <button id="btn-match-create-team" class="btn-ide-primary">+ Создать команду</button>
           </div>
 
-          <div class="picker-subblock">
-            <label class="field-label ucl-field-label" for="match-my-tactic">Тактика</label>
-            <select id="match-my-tactic" class="match-select"></select>
-          </div>
+          <div id="match-my-controls" class="match-my-controls">
+            <div class="team-select-row">
+              <span id="match-my-swatch" class="team-swatch-dot"></span>
+              <select id="match-my-team" class="match-select"></select>
+            </div>
 
-          <div class="version-status-row">
-            <span id="match-my-status" class="version-pill"></span>
-            <button id="btn-fix-my-tactic" class="btn-fix-link" style="display: none;">Исправить в редакторе →</button>
+            <div class="picker-subblock">
+              <label class="field-label ucl-field-label" for="match-my-tactic">Тактика</label>
+              <select id="match-my-tactic" class="match-select"></select>
+            </div>
+
+            <div class="version-status-row">
+              <span id="match-my-status" class="version-pill"></span>
+              <button id="btn-fix-my-tactic" class="btn-fix-link" style="display: none;">Исправить в редакторе →</button>
+            </div>
           </div>
         </div>
 
@@ -369,6 +463,7 @@
           <button id="btn-start-match" class="btn-ucl-primary btn-start-match">Начать матч →</button>
         </div>
         <span id="match-setup-warning" class="match-setup-warning"></span>
+        <button id="btn-setup-demo-match" class="home-link-btn ucl-demo-link" style="display: none;">▶ Или посмотреть демо-матч шаблонных команд</button>
       </div>
     </div>
   </section>

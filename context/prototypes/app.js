@@ -84,12 +84,12 @@
   ];
 
   const PITCH_MODES = {
-    base_attack:  { title: 'База и атака',       kind: 'pair',   baseKey: 'base',        shiftKey: 'attack',      tone: 'attack',  shiftLabel: 'Атака ↑' },
-    base_defense: { title: 'База и защита',      kind: 'pair',   baseKey: 'base',        shiftKey: 'defense',     tone: 'defense', shiftLabel: 'Защита ↓' },
-    corner_opp:   { title: 'Угловой в атаке',    kind: 'single', key: 'cornerOpp',       tone: 'attack',  label: 'У ворот соперника' },
-    corner_own:   { title: 'Угловой в защите',   kind: 'single', key: 'cornerOwn',       tone: 'defense', label: 'У своих ворот' },
-    restart_own:  { title: 'Ввод мяча (свой)',   kind: 'pair',   baseKey: 'base',        shiftKey: 'restartFwd',  tone: 'attack',  shiftLabel: 'Свой ввод ↑' },
-    restart_opp:  { title: 'Ввод мяча (чужой)',  kind: 'pair',   baseKey: 'base',        shiftKey: 'restartBack', tone: 'defense', shiftLabel: 'Чужой ввод ↓' },
+    base_attack: { title: 'База и атака', kind: 'pair', baseKey: 'base', shiftKey: 'attack', tone: 'attack', shiftLabel: 'Атака ↑' },
+    base_defense: { title: 'База и защита', kind: 'pair', baseKey: 'base', shiftKey: 'defense', tone: 'defense', shiftLabel: 'Защита ↓' },
+    corner_opp: { title: 'Угловой в атаке', kind: 'single', key: 'cornerOpp', tone: 'attack', label: 'У ворот соперника' },
+    corner_own: { title: 'Угловой в защите', kind: 'single', key: 'cornerOwn', tone: 'defense', label: 'У своих ворот' },
+    restart_own: { title: 'Ввод мяча (свой)', kind: 'pair', baseKey: 'base', shiftKey: 'restartFwd', tone: 'attack', shiftLabel: 'Свой ввод ↑' },
+    restart_opp: { title: 'Ввод мяча (чужой)', kind: 'pair', baseKey: 'base', shiftKey: 'restartBack', tone: 'defense', shiftLabel: 'Чужой ввод ↓' },
   };
 
   function colToLetter(col) {
@@ -169,43 +169,43 @@ end block`;
     // 11 players: { num, role, base:{c,r}, attack:{c,r}, defense:{c,r}, cornerOwn:{c,r}, cornerOpp:{c,r}, restartBase:{c,r}, restartFwd:{c,r}, restartBack:{c,r} }
     const layouts = {
       '4-3-3': [
-        [1,  'ВР', 13, 3,  13, 6,  13, 2],
-        [2,  'ПЗ', 21, 11, 22, 22, 20, 7],
-        [3,  'ЦЗ', 16, 10, 16, 17, 16, 6],
-        [4,  'ЦЗ', 10, 10, 10, 17, 10, 6],
-        [5,  'ЛЗ', 5,  11, 4,  22, 6,  7],
-        [6,  'ОП', 13, 17, 13, 24, 13, 12],
-        [7,  'ЦП', 18, 21, 19, 29, 17, 15],
-        [8,  'ЦП', 8,  21, 7,  29, 9,  15],
-        [9,  'ПН', 21, 28, 22, 35, 19, 21],
+        [1, 'ВР', 13, 3, 13, 6, 13, 2],
+        [2, 'ПЗ', 21, 11, 22, 22, 20, 7],
+        [3, 'ЦЗ', 16, 10, 16, 17, 16, 6],
+        [4, 'ЦЗ', 10, 10, 10, 17, 10, 6],
+        [5, 'ЛЗ', 5, 11, 4, 22, 6, 7],
+        [6, 'ОП', 13, 17, 13, 24, 13, 12],
+        [7, 'ЦП', 18, 21, 19, 29, 17, 15],
+        [8, 'ЦП', 8, 21, 7, 29, 9, 15],
+        [9, 'ПН', 21, 28, 22, 35, 19, 21],
         [10, 'ЦН', 13, 30, 13, 37, 13, 23],
-        [11, 'ЛН', 5,  28, 4,  35, 7,  21],
+        [11, 'ЛН', 5, 28, 4, 35, 7, 21],
       ],
       '4-4-2': [
-        [1,  'ВР', 13, 3,  13, 5,  13, 2],
-        [2,  'ПЗ', 21, 10, 22, 20, 20, 6],
-        [3,  'ЦЗ', 16, 9,  16, 15, 16, 5],
-        [4,  'ЦЗ', 10, 9,  10, 15, 10, 5],
-        [5,  'ЛЗ', 5,  10, 4,  20, 6,  6],
-        [6,  'ПП', 21, 20, 22, 30, 20, 14],
-        [7,  'ЦП', 16, 19, 16, 27, 15, 13],
-        [8,  'ЦП', 10, 19, 10, 27, 11, 13],
-        [9,  'ЛП', 5,  20, 4,  30, 6,  14],
+        [1, 'ВР', 13, 3, 13, 5, 13, 2],
+        [2, 'ПЗ', 21, 10, 22, 20, 20, 6],
+        [3, 'ЦЗ', 16, 9, 16, 15, 16, 5],
+        [4, 'ЦЗ', 10, 9, 10, 15, 10, 5],
+        [5, 'ЛЗ', 5, 10, 4, 20, 6, 6],
+        [6, 'ПП', 21, 20, 22, 30, 20, 14],
+        [7, 'ЦП', 16, 19, 16, 27, 15, 13],
+        [8, 'ЦП', 10, 19, 10, 27, 11, 13],
+        [9, 'ЛП', 5, 20, 4, 30, 6, 14],
         [10, 'ЦН', 16, 29, 17, 36, 15, 22],
-        [11, 'ЦН', 10, 29, 9,  36, 11, 22],
+        [11, 'ЦН', 10, 29, 9, 36, 11, 22],
       ],
       '3-5-2': [
-        [1,  'ВР', 13, 3,  13, 6,  13, 2],
-        [2,  'ЦЗ', 19, 10, 19, 16, 18, 6],
-        [3,  'ЦЗ', 13, 9,  13, 15, 13, 5],
-        [4,  'ЦЗ', 7,  10, 7,  16, 8,  6],
-        [5,  'ПЛ', 23, 19, 23, 30, 21, 12],
-        [6,  'ОП', 15, 17, 15, 23, 15, 11],
-        [7,  'ОП', 11, 17, 11, 23, 11, 11],
-        [8,  'ЛЛ', 3,  19, 3,  30, 5,  12],
-        [9,  'АП', 13, 24, 13, 31, 13, 18],
+        [1, 'ВР', 13, 3, 13, 6, 13, 2],
+        [2, 'ЦЗ', 19, 10, 19, 16, 18, 6],
+        [3, 'ЦЗ', 13, 9, 13, 15, 13, 5],
+        [4, 'ЦЗ', 7, 10, 7, 16, 8, 6],
+        [5, 'ПЛ', 23, 19, 23, 30, 21, 12],
+        [6, 'ОП', 15, 17, 15, 23, 15, 11],
+        [7, 'ОП', 11, 17, 11, 23, 11, 11],
+        [8, 'ЛЛ', 3, 19, 3, 30, 5, 12],
+        [9, 'АП', 13, 24, 13, 31, 13, 18],
         [10, 'ЦН', 17, 30, 18, 37, 16, 24],
-        [11, 'ЦН', 9,  30, 8,  37, 10, 24],
+        [11, 'ЦН', 9, 30, 8, 37, 10, 24],
       ],
     };
 
@@ -213,21 +213,21 @@ end block`;
     return rows.map(([num, role, bc, br, ac, ar, dc, dr]) => ({
       num,
       role,
-      base:        { c: bc, r: br },
-      attack:      { c: ac, r: ar },
-      defense:     { c: dc, r: dr },
-      cornerOwn:   { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(br * 0.35 + 1), 2, 16) },
-      cornerOpp:   { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(24 + br * 0.45), 18, 39) },
-      restartFwd:  { c: ac, r: clamp(Math.round(ar * 0.9), 4, 34) },
+      base: { c: bc, r: br },
+      attack: { c: ac, r: ar },
+      defense: { c: dc, r: dr },
+      cornerOwn: { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(br * 0.35 + 1), 2, 16) },
+      cornerOpp: { c: clamp(Math.round(bc * 0.7 + 4), 2, 25), r: clamp(Math.round(24 + br * 0.45), 18, 39) },
+      restartFwd: { c: ac, r: clamp(Math.round(ar * 0.9), 4, 34) },
       restartBack: { c: dc, r: clamp(Math.round(dr * 0.85), 2, 18) },
-      handlers:    buildDefaultHandlers(num),
+      handlers: buildDefaultHandlers(num),
     }));
   }
 
   const TEMPLATES = [
-    { id: 'tpl-433', name: '4-3-3 Прессинг',  preset: '4-3-3', desc: 'Высокий прессинг тремя игроками и широкие фланги' },
-    { id: 'tpl-442', name: '4-4-2 Классика',  preset: '4-4-2', desc: 'Компактные линии и быстрые передачи на пару форвардов' },
-    { id: 'tpl-352', name: '3-5-2 Контроль',  preset: '3-5-2', desc: 'Плотный центр поля и активные латерали' },
+    { id: 'tpl-433', name: '4-3-3 Прессинг', preset: '4-3-3', desc: 'Высокий прессинг тремя игроками и широкие фланги' },
+    { id: 'tpl-442', name: '4-4-2 Классика', preset: '4-4-2', desc: 'Компактные линии и быстрые передачи на пару форвардов' },
+    { id: 'tpl-352', name: '3-5-2 Контроль', preset: '3-5-2', desc: 'Плотный центр поля и активные латерали' },
   ];
 
   function createVersionFromPreset(name, preset, isPrimary = true) {
@@ -262,9 +262,8 @@ end block`;
     };
   }
 
-  // Predefined teams (always present in v1)
-  const state = {
-    teams: [
+  function buildSampleTeams() {
+    return [
       {
         id: 'arsenal',
         name: 'Arsenal',
@@ -296,9 +295,14 @@ end block`;
         color: '#fbbf24',
         tactics: [createTacticFromTemplate('4-3-3 Прессинг', TEMPLATES[0])],
       },
-    ],
+    ];
+  }
+
+  // Start with 0 own teams to demonstrate first-time onboarding (toggleable via prototype button)
+  const state = {
+    teams: [],
     // Editor state
-    activeTeamId: 'arsenal',
+    activeTeamId: null,
     activeTacticId: null,
     activeVersionId: null,
     selectedPlayerNum: 9,
@@ -309,37 +313,33 @@ end block`;
     // Create / modal state
     createTemplateId: TEMPLATES[0].id,
     modalTemplateId: TEMPLATES[0].id,
+    // Match launch origin ('home' for demo match, 'match-setup' for regular match)
+    matchOrigin: 'match-setup',
+    isDemoMatch: false,
   };
+
+  // Built-in opponents catalog (always available on Match Setup even with 0 own teams)
+  const BUILTIN_OPPONENTS = buildSampleTeams();
 
   // =========================================================================
   // NAVIGATION & HOME SCREEN
   // =========================================================================
   function renderHomeScreen() {
     const count = state.teams.length;
-    const btnSelect = document.getElementById('btn-home-select');
-    const btnCreate = document.getElementById('btn-home-create');
-    const createTitle = document.getElementById('btn-home-create-title');
-    const createSub = document.getElementById('btn-home-create-sub');
-    const btnPlay = document.getElementById('btn-home-play');
-    const playSub = document.getElementById('btn-home-play-sub');
     const countPill = document.getElementById('home-team-count');
+    const protoBtn = document.getElementById('btn-proto-toggle-teams');
 
-    if (count === 0) {
-      btnSelect.style.display = 'none';
-      btnCreate.classList.add('ide-featured');
-      createTitle.textContent = 'Создать первую команду';
-      createSub.style.display = 'block';
-      btnPlay.disabled = true;
-      playSub.textContent = 'Сначала создайте команду';
-    } else {
-      btnSelect.style.display = 'flex';
-      countPill.textContent = String(count);
-      btnCreate.classList.remove('ide-featured');
-      createTitle.textContent = 'Создать команду';
-      createSub.style.display = 'none';
-      btnPlay.disabled = false;
-      playSub.textContent = 'Запустить игру против соперника';
-    }
+    countPill.textContent = String(count);
+    countPill.style.opacity = count === 0 ? '0.45' : '1';
+    protoBtn.textContent = count === 0
+      ? 'Прототип: 0 команд -> загрузить 4'
+      : `Прототип: ${count} команд -> сбросить в 0`;
+  }
+
+  function launchDemoMatch(origin = 'home') {
+    state.isDemoMatch = true;
+    state.matchOrigin = origin;
+    showScreen('match');
   }
 
   function showScreen(id) {
@@ -363,7 +363,23 @@ end block`;
 
   document.getElementById('btn-home-create').addEventListener('click', () => showScreen('create'));
   document.getElementById('btn-home-select').addEventListener('click', () => showScreen('select'));
-  document.getElementById('btn-home-play').addEventListener('click', () => showScreen('match-setup'));
+  document.getElementById('btn-home-play').addEventListener('click', () => {
+    state.isDemoMatch = false;
+    state.matchOrigin = 'match-setup';
+    showScreen('match-setup');
+  });
+  document.getElementById('link-home-demo').addEventListener('click', () => launchDemoMatch('home'));
+  document.getElementById('link-home-howto').addEventListener('click', () => openHelpModal('howto'));
+  document.getElementById('btn-proto-toggle-teams').addEventListener('click', () => {
+    if (state.teams.length === 0) {
+      state.teams = buildSampleTeams();
+      state.activeTeamId = state.teams[0].id;
+    } else {
+      state.teams = [];
+      state.activeTeamId = null;
+    }
+    renderHomeScreen();
+  });
 
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => showScreen(btn.dataset.nav));
@@ -402,8 +418,10 @@ end block`;
       card.className = 'template-card' + (tpl.id === selectedId ? ' selected' : '');
       card.innerHTML = `
         ${buildMiniFormationSvg(tpl.preset)}
-        <div class="template-name">${tpl.name}</div>
-        <div class="template-desc">${tpl.desc}</div>
+        <div class="template-card-text">
+          <div class="template-name">${tpl.name}</div>
+          <div class="template-desc">${tpl.desc}</div>
+        </div>
       `;
       card.addEventListener('click', () => onSelect(tpl.id));
       grid.appendChild(card);
@@ -481,9 +499,22 @@ end block`;
 
   function renderSelectTeamList() {
     const list = document.getElementById('select-team-list');
+    const searchWrap = document.querySelector('.select-search-wrap');
     const query = (document.getElementById('input-select-search').value || '').trim().toLowerCase();
     list.innerHTML = '';
 
+    if (state.teams.length === 0) {
+      searchWrap.style.display = 'none';
+      list.innerHTML = `
+        <div class="empty-teams-state">
+          <p class="empty-card-title">Список команд пуст</p>
+          <p class="empty-card-sub">Созданные команды появятся здесь.</p>
+        </div>
+      `;
+      return;
+    }
+
+    searchWrap.style.display = 'block';
     const filtered = state.teams.filter((t) => t.name.toLowerCase().includes(query));
     if (filtered.length === 0) {
       list.innerHTML = `<div class="empty-search-state">Команды не найдены</div>`;
@@ -1002,8 +1033,20 @@ end block`;
     renderEditor();
   });
 
-  // Modal: Contextual Help (?) for each editor window
+  // Modal: Contextual Help (?) for each editor window + Home "How to"
   const HELP_CONTENT = {
+    howto: {
+      title: 'Как работает Football::Code',
+      html: `
+        <p><b>Football::Code</b> — футбольный менеджер, в котором вы программируете поведение своей команды, а затем смотрите, как она играет на поле.</p>
+        <ul>
+          <li><b>1. Создайте команду</b> — выберите один из готовых шаблонов расстановки и кода. У команды может быть несколько тактик и версий.</li>
+          <li><b>2. Расставьте игроков</b> — слева на тактическом поле задаются базовая позиция, смещения в атаку/защиту, угловые и ввод мяча.</li>
+          <li><b>3. Напишите логику на FootballScript</b> — в <b>Преамбуле</b> описываются общие блоки <code>block ... end block</code>, а у каждого игрока есть <b>7 обработчиков</b> игровых ситуаций.</li>
+          <li><b>4. Запустите матч</b> — проверьте тактику на газоне, перематывайте эпизоды и изучайте статистику. Пока нет своих команд, можно сразу посмотреть <b>демо-матч</b> шаблонов.</li>
+        </ul>
+      `,
+    },
     pitch: {
       title: 'Справка · Тактическое поле',
       html: `
@@ -1504,9 +1547,14 @@ end block`;
     oppSearch: '',
   };
 
+  function getAvailableOpponents() {
+    return state.teams.length > 0 ? state.teams : BUILTIN_OPPONENTS;
+  }
+
   function getMatchPair() {
+    const opponents = getAvailableOpponents();
     const myTeam = state.teams.find((t) => t.id === matchSelection.myTeamId) || state.teams[0];
-    const oppTeam = state.teams.find((t) => t.id === matchSelection.oppTeamId) || state.teams[1] || state.teams[0];
+    const oppTeam = opponents.find((t) => t.id === matchSelection.oppTeamId) || opponents[1] || opponents[0];
     const myTac = myTeam.tactics.find((t) => t.id === matchSelection.myTacticId) || myTeam.tactics[0];
     const oppTac = oppTeam.tactics[0];
     if (matchSelection.mySide === 'home') {
@@ -1516,51 +1564,68 @@ end block`;
   }
 
   function renderMatchSetup() {
-    if (state.teams.length === 0) return;
+    const hasOwnTeams = state.teams.length > 0;
+    const opponents = getAvailableOpponents();
 
     // Role labels (Home / Away)
     const isMyHome = matchSelection.mySide === 'home';
     document.getElementById('match-my-role').textContent = isMyHome ? 'Дома' : 'В гостях';
     document.getElementById('match-opp-role').textContent = isMyHome ? 'В гостях' : 'Дома';
 
-    // My Team select
-    const myTeamSel = document.getElementById('match-my-team');
-    myTeamSel.innerHTML = '';
-    state.teams.forEach((t) => {
-      const opt = document.createElement('option');
-      opt.value = t.id;
-      opt.textContent = t.name;
-      if (t.id === matchSelection.myTeamId) opt.selected = true;
-      myTeamSel.appendChild(opt);
-    });
-    const myTeam = state.teams.find((t) => t.id === matchSelection.myTeamId) || state.teams[0];
-    matchSelection.myTeamId = myTeam.id;
-    document.getElementById('match-my-swatch').style.background = myTeam.color;
+    const myEmptyEl = document.getElementById('match-my-empty');
+    const myControlsEl = document.getElementById('match-my-controls');
+    const demoLinkEl = document.getElementById('btn-setup-demo-match');
+    let myValid = false;
 
-    // My Tactic select
-    const myTacSel = document.getElementById('match-my-tactic');
-    myTacSel.innerHTML = '';
-    myTeam.tactics.forEach((tac) => {
-      const opt = document.createElement('option');
-      opt.value = tac.id;
-      opt.textContent = tac.name;
-      if (tac.id === matchSelection.myTacticId) opt.selected = true;
-      myTacSel.appendChild(opt);
-    });
-    const myTac = myTeam.tactics.find((t) => t.id === matchSelection.myTacticId) || myTeam.tactics[0];
-    matchSelection.myTacticId = myTac.id;
-    const myPrimary = getPrimaryVersion(myTac);
-
-    const myStatusEl = document.getElementById('match-my-status');
-    const myFixBtn = document.getElementById('btn-fix-my-tactic');
-    if (myPrimary.valid) {
-      myStatusEl.className = 'version-pill ok';
-      myStatusEl.textContent = `✓ ${myPrimary.name} · готова`;
-      myFixBtn.style.display = 'none';
+    if (!hasOwnTeams) {
+      myEmptyEl.style.display = 'flex';
+      myControlsEl.style.display = 'none';
+      demoLinkEl.style.display = 'inline-flex';
     } else {
-      myStatusEl.className = 'version-pill err';
-      myStatusEl.textContent = `! ${myPrimary.name} · ошибки (${myPrimary.errors.length})`;
-      myFixBtn.style.display = 'inline-flex';
+      myEmptyEl.style.display = 'none';
+      myControlsEl.style.display = 'flex';
+      demoLinkEl.style.display = 'none';
+
+      // My Team select
+      const myTeamSel = document.getElementById('match-my-team');
+      myTeamSel.innerHTML = '';
+      state.teams.forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = t.name;
+        if (t.id === matchSelection.myTeamId) opt.selected = true;
+        myTeamSel.appendChild(opt);
+      });
+      const myTeam = state.teams.find((t) => t.id === matchSelection.myTeamId) || state.teams[0];
+      matchSelection.myTeamId = myTeam.id;
+      document.getElementById('match-my-swatch').style.background = myTeam.color;
+
+      // My Tactic select
+      const myTacSel = document.getElementById('match-my-tactic');
+      myTacSel.innerHTML = '';
+      myTeam.tactics.forEach((tac) => {
+        const opt = document.createElement('option');
+        opt.value = tac.id;
+        opt.textContent = tac.name;
+        if (tac.id === matchSelection.myTacticId) opt.selected = true;
+        myTacSel.appendChild(opt);
+      });
+      const myTac = myTeam.tactics.find((t) => t.id === matchSelection.myTacticId) || myTeam.tactics[0];
+      matchSelection.myTacticId = myTac.id;
+      const myPrimary = getPrimaryVersion(myTac);
+      myValid = myPrimary.valid;
+
+      const myStatusEl = document.getElementById('match-my-status');
+      const myFixBtn = document.getElementById('btn-fix-my-tactic');
+      if (myPrimary.valid) {
+        myStatusEl.className = 'version-pill ok';
+        myStatusEl.textContent = `✓ ${myPrimary.name} · готова`;
+        myFixBtn.style.display = 'none';
+      } else {
+        myStatusEl.className = 'version-pill err';
+        myStatusEl.textContent = `! ${myPrimary.name} · ошибки (${myPrimary.errors.length})`;
+        myFixBtn.style.display = 'inline-flex';
+      }
     }
 
     // Opponent Searchable List
@@ -1572,10 +1637,10 @@ end block`;
     const oppListEl = document.getElementById('match-opponent-list');
     oppListEl.innerHTML = '';
 
-    const oppTeam = state.teams.find((t) => t.id === matchSelection.oppTeamId) || state.teams[1] || state.teams[0];
+    const oppTeam = opponents.find((t) => t.id === matchSelection.oppTeamId) || opponents[1] || opponents[0];
     matchSelection.oppTeamId = oppTeam.id;
 
-    const filteredOpps = state.teams.filter((t) => t.name.toLowerCase().includes(q));
+    const filteredOpps = opponents.filter((t) => t.name.toLowerCase().includes(q));
     if (filteredOpps.length === 0) {
       oppListEl.innerHTML = `<div class="empty-search-state">Соперники не найдены</div>`;
     } else {
@@ -1604,7 +1669,10 @@ end block`;
     const oppPrimary = getPrimaryVersion(oppTeam.tactics[0]);
     const warn = document.getElementById('match-setup-warning');
     const startBtn = document.getElementById('btn-start-match');
-    if (!myPrimary.valid) {
+    if (!hasOwnTeams) {
+      warn.textContent = '';
+      startBtn.disabled = true;
+    } else if (!myValid) {
       warn.textContent = 'Нельзя запустить матч: основная версия вашей тактики содержит ошибки.';
       startBtn.disabled = true;
     } else if (!oppPrimary.valid) {
@@ -1615,6 +1683,9 @@ end block`;
       startBtn.disabled = false;
     }
   }
+
+  document.getElementById('btn-match-create-team').addEventListener('click', () => showScreen('create'));
+  document.getElementById('btn-setup-demo-match').addEventListener('click', () => launchDemoMatch('match-setup'));
 
   document.getElementById('match-my-team').addEventListener('change', (e) => {
     matchSelection.myTeamId = e.target.value;
@@ -1641,7 +1712,11 @@ end block`;
     openTeamInEditor(matchSelection.myTeamId, matchSelection.myTacticId);
   });
 
-  document.getElementById('btn-start-match').addEventListener('click', () => showScreen('match'));
+  document.getElementById('btn-start-match').addEventListener('click', () => {
+    state.isDemoMatch = false;
+    state.matchOrigin = 'match-setup';
+    showScreen('match');
+  });
 
   // =========================================================================
   // SCREEN 6: MATCH VIEW (Horizontal 2D Pixel Pitch, UCL Broadcast HUD)
@@ -1690,7 +1765,15 @@ end block`;
   }
 
   function startMatchSimulation() {
-    const { teamA, tacA, teamB, tacB } = getMatchPair();
+    let teamA, tacA, teamB, tacB;
+    if (state.isDemoMatch) {
+      teamA = { id: 'demo-a', name: '4-3-3 Прессинг', short: '433', color: '#ef4444', tactics: [createTacticFromTemplate('4-3-3 Прессинг', TEMPLATES[0])] };
+      teamB = { id: 'demo-b', name: '4-4-2 Классика', short: '442', color: '#38bdf8', tactics: [createTacticFromTemplate('4-4-2 Классика', TEMPLATES[1])] };
+      tacA = teamA.tactics[0];
+      tacB = teamB.tactics[0];
+    } else {
+      ({ teamA, tacA, teamB, tacB } = getMatchPair());
+    }
 
     document.getElementById('tv-name-a').textContent = teamA.short;
     document.getElementById('tv-name-b').textContent = teamB.short;
@@ -2100,11 +2183,11 @@ end block`;
   document.getElementById('btn-match-pause').addEventListener('click', toggleMatchPauseOrReplay);
 
   document.getElementById('btn-match-exit').addEventListener('click', () => {
-    if (matchState && matchState.simTime > 0 && matchState.simTime < MATCH_DURATION) {
+    if (!state.isDemoMatch && matchState && matchState.simTime > 0 && matchState.simTime < MATCH_DURATION) {
       if (!window.confirm('Прервать текущий матч и вернуться к настройке?')) return;
     }
     stopMatchLoop();
-    showScreen('match-setup');
+    showScreen(state.matchOrigin || 'home');
   });
 
   // Timeline scrubbing (strictly clamped to [0, matchState.simTime])

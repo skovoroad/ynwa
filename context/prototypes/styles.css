@@ -68,7 +68,8 @@
   padding: 0;
 }
 
-html, body {
+html,
+body {
   height: 100%;
   background: var(--bg-void);
   color: var(--text-primary);
@@ -206,7 +207,8 @@ button:disabled {
   border-color: var(--border-subtle);
 }
 
-input[type="text"], select {
+input[type="text"],
+select {
   font-family: inherit;
   font-size: 13px;
   color: var(--text-primary);
@@ -218,11 +220,13 @@ input[type="text"], select {
   transition: background 0.12s, border-color 0.12s;
 }
 
-input[type="text"]:hover, select:hover {
+input[type="text"]:hover,
+select:hover {
   background: var(--bg-elevated);
 }
 
-input[type="text"]:focus, select:focus {
+input[type="text"]:focus,
+select:focus {
   border-color: var(--ide-accent);
   background: var(--bg-elevated);
 }
@@ -349,21 +353,97 @@ input[type="text"]:focus, select:focus {
   position: relative;
 }
 
+.home-layout {
+  width: 820px;
+  max-width: 92vw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 64px;
+}
+
+.home-hero-pitch {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-pitch-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 20px 44px rgba(0, 0, 0, 0.55));
+}
+
 .home-card {
-  width: 380px;
-  max-width: 90vw;
+  width: 360px;
+  max-width: 100%;
   background: transparent;
   border: none;
-  padding: 24px 0;
+  padding: 12px 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
 }
 
 .brand-header {
-  text-align: center;
-  margin-top: -8vh;
-  margin-bottom: 12vh;
+  text-align: left;
+  margin-top: 0;
+  margin-bottom: 32px;
+}
+
+.home-links {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.home-link-btn {
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  margin-left: -8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.home-link-btn:hover {
+  background: var(--bg-surface);
+  border: none;
+  color: var(--text-primary);
+}
+
+.home-links-sep {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.proto-state-btn {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  background: rgba(17, 23, 31, 0.65);
+  border: 1px solid var(--hairline);
+}
+
+.proto-state-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-color: var(--hairline-strong);
+}
+
+@media (max-width: 780px) {
+  .home-hero-pitch {
+    display: none;
+  }
 }
 
 .brand-title {
@@ -435,7 +515,7 @@ input[type="text"]:focus, select:focus {
 }
 
 .home-btn.ide-path {
-  border-left-color: rgba(16, 185, 129, 0.35);
+  border-left-color: rgba(16, 185, 129, 0.65);
 }
 
 .home-btn.ide-path.ide-featured {
@@ -450,21 +530,15 @@ input[type="text"]:focus, select:focus {
 }
 
 .home-btn.play-path {
-  margin-top: 10px;
-  border-left: none;
-  justify-content: center;
-  text-align: center;
-  background: var(--ucl-gradient);
+  margin-top: 8px;
+  border-left: 3px solid var(--ucl-cyan);
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.28) 0%, rgba(56, 189, 248, 0.14) 100%);
   color: #ffffff;
-  box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
-}
-
-.home-btn.play-path .home-btn-sub {
-  color: rgba(255, 255, 255, 0.78);
 }
 
 .home-btn.play-path:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.44) 0%, rgba(56, 189, 248, 0.24) 100%);
+  color: #ffffff;
 }
 
 .home-btn.play-path:disabled {
@@ -561,9 +635,12 @@ input[type="text"]:focus, select:focus {
 }
 
 .template-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .dialog-card.clean-container {
@@ -609,17 +686,18 @@ input[type="text"]:focus, select:focus {
 }
 
 .template-card {
-  padding: 14px 12px;
+  padding: 10px 14px;
   background: var(--bg-surface);
   border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: flex-start;
-  text-align: center;
-  gap: 8px;
+  text-align: left;
+  gap: 14px;
+  flex-shrink: 0;
   transition: background 0.12s, box-shadow 0.12s;
 }
 
@@ -633,21 +711,28 @@ input[type="text"]:focus, select:focus {
 }
 
 .template-mini-pitch {
-  width: 48px;
-  height: 64px;
+  width: 36px;
+  height: 48px;
   display: block;
   flex-shrink: 0;
 }
 
+.template-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
 .template-name {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .template-desc {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.38;
   color: var(--text-secondary);
 }
@@ -715,6 +800,55 @@ input[type="text"]:focus, select:focus {
   text-align: center;
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.empty-teams-state {
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+}
+
+.empty-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.empty-card-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 280px;
+}
+
+.match-my-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match-my-empty {
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  background: rgba(6, 16, 34, 0.45);
+  border-radius: var(--radius-md);
+}
+
+.ucl-demo-link {
+  margin-left: 0;
+  color: var(--ucl-cyan);
+}
+
+.ucl-demo-link:hover {
+  background: rgba(56, 189, 248, 0.12);
+  color: #e0f2fe;
 }
 
 .team-swatch {
@@ -2064,4 +2198,3 @@ input[type="text"]:focus, select:focus {
     padding: 4px 0;
   }
 }
-
