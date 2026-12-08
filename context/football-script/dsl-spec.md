@@ -258,32 +258,55 @@ named_arg       = ident "=" expr ;
 
 ## 6. Формат реестра стандартной библиотеки (Built-in Environment)
 
-Ядро языка (разделы 1–5) не завязывается на конкретный перечень функций `stdlib`. Реестр встроенного окружения хранится **в отдельных декларативных файлах** (например, TOML), чтобы его могли использовать и компилятор, и UI-редактор (автодополнение, справка). Компилятор загружает из реестра четыре таблицы:
+Ядро языка (разделы 1–5) не завязывается на конкретный перечень функций `stdlib`. Реестр встроенного окружения хранится в декларативном файле [`ynwa-scripts/stdlib.toml`](../../ynwa-scripts/stdlib.toml) и является единственным источником истины для компилятора (`ynwa-fs-compiler`), контрактных тестов Lua-преамбул (`ynwa-script-tests`) и будущего редактора (автодополнение, справка, диагностика).
 
-1. **Глобальные переменные:** `(name, type, lua_expr)`
-2. **Встроенные функции:** `(name, [(param_name, param_types), ...], return_type, lua_template)`
-3. **Действия `decision:`:** `(name, optional_arg_types, lua_fn)`
-4. **Ключи сортировки `order by`:** `(name, lua_iterator_asc, lua_iterator_desc)`
+Рантайм-цели реестра — глобальные функции `ynwa-scripts/preambles/core.lua` и `ynwa-scripts/preambles/stdlib.lua`. Синхронность реестра и преамбул проверяется тестом `ynwa-script-tests`: каждая цель `lua_fn`, `lua_iterator_asc` и `lua_iterator_desc` обязана иметь тип `function` в Lua VM с загруженными преамбулами.
 
-**Модель перегрузки в реестре:** реестр поддерживает перегрузку встроенных функций и действий `decision:` по типам параметров (например, `player | position` для `distance` или `position | area` для `run_to`). Конкретный формат описания перегрузок в реестре и способ диспетчеризации в Lua (единая Lua-функция с runtime-диспетчеризацией по тегу типа или отдельные Lua-функции/шаблоны под разные типы аргументов) будут определены на этапе реализации.
+Реестр содержит четыре массива таблиц: `globals`, `functions`, `actions` и `order_by_keys`.
 
-### Согласованный состав реестра (`stdlib`)
+```toml
+[[globals]]
+name = "my_position"      # имя встроенной глобальной переменной
+type = "position"         # её тип FootballScript
+lua_fn = "my_position"    # Lua-функция, вычисляющая значение
 
-- **Глобальные переменные:**
-  - позиции: `my_position: position`, `ball_position: position`
-  - зоны (`area`): `opponent_penalty_area`, `own_penalty_area`, `left_half`, `right_half`, `own_half`, `opponent_half`
-  - булевы предикаты: `is_ball_ahead`, `is_ball_behind`, `is_corner`, `is_throw_in`, `is_goal_kick`, `is_kick_off`
-- **Функции:**
-  - `distance(from: player | position, to: player | position) -> number`
-  - `is_free(player: player) -> boolean`
-  - `is_ahead(player: player) -> boolean`, `is_behind(player: player) -> boolean`, `is_left(player: player) -> boolean`, `is_right(player: player) -> boolean`
-  - `count_opponents_around(pos: player | position, radius: number) -> number`
-  - `count_teammates_around(pos: player | position, radius: number) -> number`
-  - `position_ahead(pos: player | position, dist: number) -> position`, `position_behind(...)`, `position_left(...)`, `position_right(...)`
-  - `is_among_closest_to_ball(count: number) -> boolean`
-- **Действия `decision:`:**
-  - 0 аргументов: `chase_ball`, `kick_to_opponent_goal`, `run_to_start_position`, `run_to_attack_position`, `run_to_defence_position`, `stop`, `default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `default_set_piece_kick`
-  - 1 аргумент: `pass_to (player)`, `pass_ahead_to (player)`, `pass_behind_to (player)`, `pass_left_to (player)`, `pass_right_to (player)`, `run_to (position | area)`, `kick_to (position | area)`
-- **Ключи `order by`:**
-  - `distance_to_me`, `distance_to_ball`, `distance_to_opponent_goal`, `distance_to_own_goal`
+[[functions]]
+name = "distance"         # имя встроенной функции
+returns = "number"        # тип возвращаемого значения
+lua_fn = "distance"       # Lua-функция, реализующая вызов
+params = [                # параметры в позиционном порядке вызова
+    { name = "from", types = ["player", "position"] },  # непустой список допустимых типов
+    { name = "to", types = ["player", "position"] },
+]
 
+[[actions]]
+name = "stop"             # действие без аргумента
+lua_fn = "stop"
+
+[[actions]]
+name = "run_to"           # действие с одним аргументом
+arg_types = ["position", "area"]  # отсутствие поля = 0 аргументов
+lua_fn = "run_to"
+
+[[order_by_keys]]
+name = "distance_to_me"
+lua_iterator_asc = "order_by_distance_to_me_asc"
+lua_iterator_desc = "order_by_distance_to_me_desc"
+```
+
+Поля:
+
+1. **`globals`**: `name`, `type`, `lua_fn`.
+2. **`functions`**: `name`, `returns`, `lua_fn`, `params` — массив inline-таблиц (`name`, `types`), где порядок элементов `params` задаёт порядок позиционных аргументов Lua-вызова. Для одного параметра допустима однострочная запись `params = [{ name = "player", types = ["player"] }]`.
+3. **`actions`**: `name`, `lua_fn`, опциональный `arg_types`.
+4. **`order_by_keys`**: `name`, `lua_iterator_asc`, `lua_iterator_desc`.
+
+**Перегрузка** выражается списками допустимых типов: `types` параметра функции и `arg_types` действия содержат объединение типов (например, `position | area` для `run_to`), а диспетчеризация по фактическому типу выполняется внутри единственной Lua-функции. Отдельных шаблонов Lua под перегрузки нет. Арность действия однозначно определяется наличием `arg_types`: поле отсутствует — действие без аргумента, поле задано — ровно один аргумент.
+
+**Проверки валидации** выполняются при загрузке реестра; при нарушении возвращается ошибка и реестр не создаётся:
+
+1. TOML синтаксически валиден, неизвестные поля запрещены.
+2. Имена символов и параметров — непустые идентификаторы `[A-Za-z_][A-Za-z0-9_]*`, не совпадающие с зарезервированными словами FootballScript (раздел 1.1).
+3. Имена символов уникальны глобально по всем четырём секциям; имена параметров уникальны внутри функции.
+4. Списки `types` и `arg_types` непусты, содержат только типы FootballScript и не содержат дублей.
+5. Цели `lua_fn`, `lua_iterator_asc` и `lua_iterator_desc` — непустой идентификатор Lua `[A-Za-z_][A-Za-z0-9_]*`, не являющийся зарезервированным словом Lua 5.4: `and`, `break`, `do`, `else`, `elseif`, `end`, `false`, `for`, `function`, `goto`, `if`, `in`, `local`, `nil`, `not`, `or`, `repeat`, `return`, `then`, `true`, `until`, `while`.

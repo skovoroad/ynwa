@@ -1,0 +1,263 @@
+# Declarative FootballScript standard-library symbol registry.
+# Every name and Lua target is validated by `ynwa-fs-compiler`; keep this file in sync with
+# `preambles/core.lua` and `preambles/stdlib.lua` (enforced by `ynwa-script-tests`).
+
+[[globals]]
+name = "my_position"
+type = "position"
+lua_fn = "my_position"
+
+[[globals]]
+name = "ball_position"
+type = "position"
+lua_fn = "ball_position"
+
+[[globals]]
+name = "opponent_penalty_area"
+type = "area"
+lua_fn = "opponent_penalty_area"
+
+[[globals]]
+name = "own_penalty_area"
+type = "area"
+lua_fn = "own_penalty_area"
+
+[[globals]]
+name = "left_half"
+type = "area"
+lua_fn = "left_half"
+
+[[globals]]
+name = "right_half"
+type = "area"
+lua_fn = "right_half"
+
+[[globals]]
+name = "own_half"
+type = "area"
+lua_fn = "own_half"
+
+[[globals]]
+name = "opponent_half"
+type = "area"
+lua_fn = "opponent_half"
+
+[[globals]]
+name = "is_ball_ahead"
+type = "boolean"
+lua_fn = "is_ball_ahead"
+
+[[globals]]
+name = "is_ball_behind"
+type = "boolean"
+lua_fn = "is_ball_behind"
+
+[[globals]]
+name = "is_corner"
+type = "boolean"
+lua_fn = "is_corner"
+
+[[globals]]
+name = "is_throw_in"
+type = "boolean"
+lua_fn = "is_throw_in"
+
+[[globals]]
+name = "is_goal_kick"
+type = "boolean"
+lua_fn = "is_goal_kick"
+
+[[globals]]
+name = "is_kick_off"
+type = "boolean"
+lua_fn = "is_kick_off"
+
+[[functions]]
+name = "distance"
+returns = "number"
+lua_fn = "distance"
+params = [
+    { name = "from", types = ["player", "position"] },
+    { name = "to", types = ["player", "position"] },
+]
+
+[[functions]]
+name = "is_free"
+returns = "boolean"
+lua_fn = "is_free"
+params = [{ name = "player", types = ["player"] }]
+
+[[functions]]
+name = "is_ahead"
+returns = "boolean"
+lua_fn = "is_ahead"
+params = [{ name = "player", types = ["player"] }]
+
+[[functions]]
+name = "is_behind"
+returns = "boolean"
+lua_fn = "is_behind"
+params = [{ name = "player", types = ["player"] }]
+
+[[functions]]
+name = "is_left"
+returns = "boolean"
+lua_fn = "is_left"
+params = [{ name = "player", types = ["player"] }]
+
+[[functions]]
+name = "is_right"
+returns = "boolean"
+lua_fn = "is_right"
+params = [{ name = "player", types = ["player"] }]
+
+[[functions]]
+name = "count_opponents_around"
+returns = "number"
+lua_fn = "count_opponents_around"
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "radius", types = ["number"] },
+]
+
+[[functions]]
+name = "count_teammates_around"
+returns = "number"
+lua_fn = "count_teammates_around"
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "radius", types = ["number"] },
+]
+
+[[functions]]
+name = "position_ahead"
+returns = "position"
+lua_fn = "position_ahead"
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "dist", types = ["number"] },
+]
+
+[[functions]]
+name = "position_behind"
+returns = "position"
+lua_fn = "position_behind"
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "dist", types = ["number"] },
+]
+
+[[functions]]
+name = "position_left"
+returns = "position"
+lua_fn = "position_left"
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "dist", types = ["number"] },
+]
+
+[[functions]]
+name = "position_right"
+returns = "position"
+lua_fn = "position_right"
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "dist", types = ["number"] },
+]
+
+[[functions]]
+name = "is_among_closest_to_ball"
+returns = "boolean"
+lua_fn = "is_among_closest_to_ball"
+params = [{ name = "count", types = ["number"] }]
+
+[[actions]]
+name = "chase_ball"
+lua_fn = "chase_ball"
+
+[[actions]]
+name = "kick_to_opponent_goal"
+lua_fn = "kick_to_opponent_goal"
+
+[[actions]]
+name = "run_to_start_position"
+lua_fn = "run_to_start_position"
+
+[[actions]]
+name = "run_to_attack_position"
+lua_fn = "run_to_attack_position"
+
+[[actions]]
+name = "run_to_defence_position"
+lua_fn = "run_to_defence_position"
+
+[[actions]]
+name = "stop"
+lua_fn = "stop"
+
+[[actions]]
+name = "default_goalkeeper_with_ball"
+lua_fn = "default_goalkeeper_with_ball"
+
+[[actions]]
+name = "default_goalkeeper_cover_position"
+lua_fn = "default_goalkeeper_cover_position"
+
+[[actions]]
+name = "default_set_piece_kick"
+lua_fn = "default_set_piece_kick"
+
+[[actions]]
+name = "pass_to"
+arg_types = ["player"]
+lua_fn = "pass_to"
+
+[[actions]]
+name = "pass_ahead_to"
+arg_types = ["player"]
+lua_fn = "pass_ahead_to"
+
+[[actions]]
+name = "pass_behind_to"
+arg_types = ["player"]
+lua_fn = "pass_behind_to"
+
+[[actions]]
+name = "pass_left_to"
+arg_types = ["player"]
+lua_fn = "pass_left_to"
+
+[[actions]]
+name = "pass_right_to"
+arg_types = ["player"]
+lua_fn = "pass_right_to"
+
+[[actions]]
+name = "run_to"
+arg_types = ["position", "area"]
+lua_fn = "run_to"
+
+[[actions]]
+name = "kick_to"
+arg_types = ["position", "area"]
+lua_fn = "kick_to"
+
+[[order_by_keys]]
+name = "distance_to_me"
+lua_iterator_asc = "order_by_distance_to_me_asc"
+lua_iterator_desc = "order_by_distance_to_me_desc"
+
+[[order_by_keys]]
+name = "distance_to_ball"
+lua_iterator_asc = "order_by_distance_to_ball_asc"
+lua_iterator_desc = "order_by_distance_to_ball_desc"
+
+[[order_by_keys]]
+name = "distance_to_opponent_goal"
+lua_iterator_asc = "order_by_distance_to_opponent_goal_asc"
+lua_iterator_desc = "order_by_distance_to_opponent_goal_desc"
+
+[[order_by_keys]]
+name = "distance_to_own_goal"
+lua_iterator_asc = "order_by_distance_to_own_goal_asc"
+lua_iterator_desc = "order_by_distance_to_own_goal_desc"

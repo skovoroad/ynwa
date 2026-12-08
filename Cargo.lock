@@ -1108,6 +1108,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ynwa-fs-compiler"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "ynwa-integration-testing"
 version = "0.1.0"
 dependencies = [
@@ -1153,6 +1162,7 @@ dependencies = [
  "uom",
  "ynwa-core",
  "ynwa-football",
+ "ynwa-fs-compiler",
 ]
 
 [[package]]

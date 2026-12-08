@@ -12,11 +12,7 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 #### Scenario: Builtin registry loads and covers the agreed stdlib catalog
 - **WHEN** `StdlibRegistry::builtin()` is called
-- **THEN** it succeeds and contains the complete agreed FootballScript stdlib catalog:
-  - 14 globals (`my_position`, `ball_position`, `opponent_penalty_area`, `own_penalty_area`, `left_half`, `right_half`, `own_half`, `opponent_half`, `is_ball_ahead`, `is_ball_behind`, `is_corner`, `is_throw_in`, `is_goal_kick`, `is_kick_off`)
-  - 13 functions (`distance`, `is_free`, `is_ahead`, `is_behind`, `is_left`, `is_right`, `count_opponents_around`, `count_teammates_around`, `position_ahead`, `position_behind`, `position_left`, `position_right`, `is_among_closest_to_ball`) with exact parameter names, positional order, allowed parameter type lists, return types, and Lua function names
-  - 16 actions (9 zero-argument: `chase_ball`, `kick_to_opponent_goal`, `run_to_start_position`, `run_to_attack_position`, `run_to_defence_position`, `stop`, `default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `default_set_piece_kick`; 7 single-argument: `pass_to`, `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, `pass_right_to`, `run_to`, `kick_to`) with allowed argument type lists and Lua function names
-  - 4 `order by` keys (`distance_to_me`, `distance_to_ball`, `distance_to_opponent_goal`, `distance_to_own_goal`) with ascending and descending Lua iterator names
+- **THEN** it succeeds and contains exactly the symbols declared in `ynwa-scripts/stdlib.toml` — every global, function (with parameter names, positional order, allowed parameter type lists, and return type), action (with arity and allowed argument type lists), and `order by` key (with ascending and descending Lua iterator names) — together with their `lua_fn` / `lua_iterator_*` mappings
 
 #### Scenario: Registry lookup and reserved-name queries
 - **WHEN** a caller queries `StdlibRegistry` by symbol name

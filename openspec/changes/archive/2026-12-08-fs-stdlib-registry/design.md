@@ -53,7 +53,7 @@ This change establishes the first building block of the FootballScript compiler:
 - Symbol names are globally unique across all 4 sections (`globals`, `functions`, `actions`, `order_by_keys`), matching `dsl-spec.md` section 2.3.
 - Parameter names are unique within a function.
 - Every `types` / `arg_types` list is non-empty, contains only valid `Type` names, and has no duplicate types.
-- Every `lua_fn`, `lua_iterator_asc`, and `lua_iterator_desc` is a valid non-empty Lua identifier (`[A-Za-z_][A-Za-z0-9_]*`).
+- Every `lua_fn`, `lua_iterator_asc`, and `lua_iterator_desc` is a valid non-empty Lua identifier (`[A-Za-z_][A-Za-z0-9_]*`) and is not one of the 22 Lua 5.4 reserved words.
 
 ### 6. Documentation update in `context/football-script/`
 - Update `context/football-script/dsl-spec.md` section 6 to point to `ynwa-scripts/stdlib.toml` and replace the open-question note about overload representation / `lua_template` with the settled TOML schema (4 sections, parameter type-union lists, `lua_fn` / `lua_iterator_*` fields, and validation rules).
