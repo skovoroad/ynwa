@@ -385,9 +385,9 @@ input[type="text"]:focus, select:focus {
 }
 
 .brand-header {
-  text-align: left;
-  margin-top: 0;
-  margin-bottom: 32px;
+  text-align: center;
+  margin-top: -2vh;
+  margin-bottom: 44px;
 }
 
 .home-links {
@@ -526,7 +526,6 @@ input[type="text"]:focus, select:focus {
 }
 
 .home-btn.play-path {
-  margin-top: 8px;
   border-left: 3px solid var(--ucl-cyan);
   background: linear-gradient(135deg, rgba(29, 78, 216, 0.28) 0%, rgba(56, 189, 248, 0.14) 100%);
   color: #ffffff;
@@ -845,6 +844,83 @@ input[type="text"]:focus, select:focus {
 .ucl-demo-link:hover {
   background: rgba(56, 189, 248, 0.12);
   color: #e0f2fe;
+}
+
+/* =====================================================================
+   SCREEN 5B: DEMO MATCH INTRO (Preparatory Briefing)
+   ===================================================================== */
+.demo-intro-container {
+  width: 580px !important;
+}
+
+.demo-intro-steps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.demo-steps-heading {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.demo-steps-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.demo-steps-list li::before {
+  content: '— ';
+  color: var(--ide-accent-text);
+  font-family: var(--font-mono);
+}
+
+.demo-flow-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.demo-flow-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-flow-card svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.demo-flow-caption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.demo-flow-arrow {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ucl-cyan);
+  text-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  flex-shrink: 0;
+  margin-bottom: 22px;
 }
 
 .team-swatch {
@@ -1519,10 +1595,34 @@ input[type="text"]:focus, select:focus {
 
 .match-pickers {
   display: grid;
-  grid-template-columns: 1fr auto 1.15fr;
+  grid-template-columns: 1fr auto 1fr;
   gap: 24px;
-  padding: 14px 0 24px;
-  align-items: start;
+  padding: 8px 0 24px;
+  align-items: stretch;
+}
+
+.side-picker-my {
+  order: 1;
+}
+
+.vs-col {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.side-picker-opp {
+  order: 3;
+}
+
+.match-pickers.swapped .side-picker-my {
+  order: 3;
+}
+
+.match-pickers.swapped .side-picker-opp {
+  order: 1;
 }
 
 .side-picker {
@@ -1678,30 +1778,23 @@ input[type="text"]:focus, select:focus {
   color: #a7f3d0;
 }
 
-.vs-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding-top: 52px;
-}
-
 .btn-swap-sides {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: var(--radius-md);
   background: var(--ucl-surface);
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  border: 1px solid rgba(56, 189, 248, 0.32);
   color: var(--ucl-cyan);
-  font-size: 15px;
+  font-size: 22px;
+  line-height: 1;
 }
 
 .btn-swap-sides:hover {
   background: var(--ucl-elevated);
   border-color: var(--ucl-cyan);
   color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
 }
 
 #screen-match-setup select {

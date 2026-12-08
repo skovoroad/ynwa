@@ -336,9 +336,14 @@ end block`;
       : `Прототип: ${count} команд -> сбросить в 0`;
   }
 
-  function launchDemoMatch(origin = 'home') {
+  function openDemoIntro(origin = 'home') {
     state.isDemoMatch = true;
     state.matchOrigin = origin;
+    showScreen('demo-intro');
+  }
+
+  function launchDemoMatch() {
+    state.isDemoMatch = true;
     showScreen('match');
   }
 
@@ -368,7 +373,9 @@ end block`;
     state.matchOrigin = 'match-setup';
     showScreen('match-setup');
   });
-  document.getElementById('link-home-demo').addEventListener('click', () => launchDemoMatch('home'));
+  document.getElementById('link-home-demo').addEventListener('click', () => openDemoIntro('home'));
+  document.getElementById('btn-demo-intro-start').addEventListener('click', launchDemoMatch);
+  document.getElementById('btn-demo-intro-cancel').addEventListener('click', () => showScreen(state.matchOrigin || 'home'));
   document.getElementById('link-home-howto').addEventListener('click', () => openHelpModal('howto'));
   document.getElementById('btn-proto-toggle-teams').addEventListener('click', () => {
     if (state.teams.length === 0) {
@@ -909,6 +916,10 @@ end block`;
       }
       if (document.getElementById('modal-new-tactic').classList.contains('open')) {
         closeNewTacticModal();
+        return;
+      }
+      if (document.getElementById('screen-demo-intro').classList.contains('active')) {
+        showScreen(state.matchOrigin || 'home');
         return;
       }
       const backScreens = ['screen-create', 'screen-select', 'screen-match-setup'];
@@ -1567,10 +1578,9 @@ end block`;
     const hasOwnTeams = state.teams.length > 0;
     const opponents = getAvailableOpponents();
 
-    // Role labels (Home / Away)
+    // Physically swap left/right columns when toggling Home <-> Away
     const isMyHome = matchSelection.mySide === 'home';
-    document.getElementById('match-my-role').textContent = isMyHome ? 'Дома' : 'В гостях';
-    document.getElementById('match-opp-role').textContent = isMyHome ? 'В гостях' : 'Дома';
+    document.getElementById('match-pickers').classList.toggle('swapped', !isMyHome);
 
     const myEmptyEl = document.getElementById('match-my-empty');
     const myControlsEl = document.getElementById('match-my-controls');
@@ -1685,7 +1695,7 @@ end block`;
   }
 
   document.getElementById('btn-match-create-team').addEventListener('click', () => showScreen('create'));
-  document.getElementById('btn-setup-demo-match').addEventListener('click', () => launchDemoMatch('match-setup'));
+  document.getElementById('btn-setup-demo-match').addEventListener('click', () => openDemoIntro('match-setup'));
 
   document.getElementById('match-my-team').addEventListener('change', (e) => {
     matchSelection.myTeamId = e.target.value;
