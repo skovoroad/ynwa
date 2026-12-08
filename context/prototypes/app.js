@@ -2045,10 +2045,9 @@ end block`;
     const bx = padL + fw * (0.5 + 0.36 * Math.sin(t * 0.55) * Math.cos(t * 0.21));
     const by = padT + fh * (0.5 + 0.32 * Math.sin(t * 0.78));
 
-    // Directional side-profile pixel-art runners (facing left or right by velocity) + number below feet
+    // Directional side-profile pixel-art runners (facing left or right by velocity) + superscript number at ~2 o'clock
     const px = Math.max(1.5, Math.round((cellSize / 8) * 2) / 2); // pixel unit
-    const spriteHalfH = px * 5;
-    const pFont = Math.max(9, Math.min(11, Math.round(cellSize * 0.52)));
+    const pFont = Math.max(8, Math.min(10, Math.round(cellSize * 0.46)));
     const strideFrame = Math.floor(t * 2.4) % 2;
 
     function drawPixelPlayer(cx, cy, shirtColor, num, phaseOffset, dir) {
@@ -2105,16 +2104,18 @@ end block`;
       pRect(step === 0 ? 0.4 : -0.4, -1.0, 1.2, 1.2, shirtColor);
       pRect(step === 0 ? 1.1 : -0.7, -0.2, 1.0, 1.2, '#f1c27d');
 
-      // Player number cleanly below feet with dark outline for 100% contrast
+      // Player number at ~2 o'clock (top-right superscript) so silhouette & ball area stay clean
+      const numX = Math.round(ix + px * 2.8);
+      const numY = Math.round(iy - px * 4.8);
       ctx.font = `700 ${pFont}px ${monoFont}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.lineWidth = 2.6;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.2;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(6, 16, 34, 0.9)';
-      ctx.strokeText(String(num), ix, Math.round(iy + spriteHalfH + 1));
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(num), ix, Math.round(iy + spriteHalfH + 1));
+      ctx.strokeText(String(num), numX, numY);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+      ctx.fillText(String(num), numX, numY);
     }
 
     // Approximate horizontal velocity of ball for directional facing
