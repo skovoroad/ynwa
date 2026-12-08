@@ -1,0 +1,96 @@
+/* Design tokens, base reset, and shared screen layout
+ * Work mode (IDE): deep charcoal + calm terminal emerald
+ * Play mode (Match): Champions League midnight blue + electric cyan
+ */
+
+:root {
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Geometry */
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --border-w: 1px;
+
+  /* Work / IDE neutrals */
+  --bg-canvas: #0a0e13;
+  --bg-surface: #11171f;
+  --bg-elevated: #18212c;
+  --hairline: rgba(214, 226, 236, 0.08);
+  --hairline-strong: rgba(214, 226, 236, 0.16);
+
+  /* Text */
+  --text-primary: #e2eaf2;
+  --text-secondary: #8a9fb5;
+  --text-muted: #566b80;
+
+  /* Work mode accent (terminal emerald) */
+  --ide-accent: #10b981;
+  --ide-accent-text: #34d399;
+  --ide-accent-soft: rgba(16, 185, 129, 0.14);
+  --ide-accent-border: rgba(16, 185, 129, 0.45);
+  --ide-pitch-bg: #0c1714;
+  --ide-pitch-line: rgba(16, 185, 129, 0.38);
+  --ide-pitch-grid: rgba(16, 185, 129, 0.09);
+
+  /* Play mode (Champions League midnight navy + electric cyan) */
+  --ucl-canvas: #061022;
+  --ucl-surface: #0c1b38;
+  --ucl-elevated: #13284f;
+  --ucl-blue: #1d4ed8;
+  --ucl-cyan: #38bdf8;
+  --ucl-gradient: linear-gradient(135deg, #1d4ed8 0%, #0284c7 60%, #38bdf8 100%);
+  --ucl-hud-bg: rgba(6, 16, 34, 0.9);
+  --ucl-hud-border: rgba(56, 189, 248, 0.4);
+
+  /* Semantic statuses */
+  --status-ok: #34d399;
+  --status-warn: #f59e0b;
+  --status-err: #f87171;
+  --status-err-bg: rgba(248, 113, 113, 0.12);
+  --status-stale: #64748b;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Screens */
+.screen {
+  display: none;
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+}
+
+.screen.active {
+  display: flex;
+}
+
+/* Shared utilities */
+.mono {
+  font-family: var(--font-mono);
+}
+
+.w-full {
+  width: 100%;
+}
+

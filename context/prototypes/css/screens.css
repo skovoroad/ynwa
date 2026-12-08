@@ -1,0 +1,323 @@
+/* Screens 1 (Home), 3 (My Teams), and 5B (Demo Intro) */
+
+/* =====================================================================
+   SCREEN 1: HOME
+   ===================================================================== */
+#screen-home {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 22% 24%, rgba(16, 185, 129, 0.17), transparent 44%),
+    radial-gradient(circle at 78% 76%, rgba(29, 78, 216, 0.2), transparent 48%),
+    var(--bg-canvas);
+  position: relative;
+}
+
+.brand-header {
+  text-align: center;
+  margin-top: -2vh;
+  margin-bottom: 44px;
+}
+
+.brand-title {
+  font-family: var(--font-mono);
+  font-size: clamp(34px, 4.2vw, 48px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+}
+
+.brand-sep-blue {
+  color: var(--ucl-cyan);
+}
+
+.brand-sep-green {
+  color: var(--ide-accent-text);
+}
+
+.home-layout {
+  width: 820px;
+  max-width: 92vw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 64px;
+}
+
+.home-hero-pitch {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-pitch-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 20px 44px rgba(0, 0, 0, 0.55));
+}
+
+.home-card {
+  width: 360px;
+  max-width: 100%;
+  background: transparent;
+  border: none;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.home-menu {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-btn {
+  width: 100%;
+  padding: 14px 18px;
+  justify-content: flex-start;
+  text-align: left;
+  background: var(--bg-surface);
+  border: none;
+  border-left: 3px solid transparent;
+}
+
+.home-btn-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.home-btn-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.home-count-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ide-accent-text);
+  background: var(--ide-accent-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.home-btn.ide-path {
+  border-left-color: rgba(16, 185, 129, 0.65);
+}
+
+.home-btn.ide-path:hover:not(:disabled) {
+  background: var(--ide-accent-soft);
+  border-left-color: var(--ide-accent-text);
+  color: var(--ide-accent-text);
+}
+
+.home-btn.play-path {
+  border-left: 3px solid var(--ucl-cyan);
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.28) 0%, rgba(56, 189, 248, 0.14) 100%);
+  color: #ffffff;
+}
+
+.home-btn.play-path:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.44) 0%, rgba(56, 189, 248, 0.24) 100%);
+  color: #ffffff;
+}
+
+.home-links {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.home-links-sep {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.proto-state-btn {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  background: rgba(17, 23, 31, 0.65);
+  border: 1px solid var(--hairline);
+}
+
+.proto-state-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-color: var(--hairline-strong);
+}
+
+@media (max-width: 780px) {
+  .home-hero-pitch {
+    display: none;
+  }
+}
+
+/* =====================================================================
+   SCREEN 3: MY TEAMS
+   ===================================================================== */
+.select-search-wrap {
+  padding: 8px 20px 4px;
+}
+
+.select-search-wrap input {
+  width: 100%;
+}
+
+.select-list-body {
+  padding-top: 10px;
+  max-height: 56vh;
+}
+
+.team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.team-row:hover {
+  background: var(--ide-accent-soft);
+}
+
+.team-row-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.team-swatch {
+  width: 8px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+}
+
+.team-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.team-row-name {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.team-row-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.team-row-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.team-row-arrow {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  transition: transform 0.12s, color 0.12s;
+}
+
+.team-row:hover .team-row-arrow {
+  color: var(--ide-accent-text);
+  transform: translateX(2px);
+}
+
+/* =====================================================================
+   SCREEN 5B: DEMO MATCH INTRO
+   ===================================================================== */
+.demo-intro-steps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.demo-steps-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.demo-steps-list li::before {
+  content: '— ';
+  color: var(--ide-accent-text);
+  font-family: var(--font-mono);
+}
+
+.demo-flow-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.demo-flow-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-flow-card svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.demo-flow-caption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.demo-flow-arrow {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ucl-cyan);
+  text-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  flex-shrink: 0;
+  margin-bottom: 22px;
+}
+

@@ -4,12 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Football::Code — Интерактивный прототип</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <link rel="stylesheet" href="css/editor.css">
+  <link rel="stylesheet" href="css/match.css">
 </head>
 <body>
 
   <!-- =================================================================
-       SCREEN 1: ГЛАВНЫЙ ЭКРАН
+       SCREEN 1: HOME
        ================================================================= -->
   <section id="screen-home" class="screen active">
     <div class="brand-header">
@@ -17,7 +21,7 @@
     </div>
 
     <div class="home-layout">
-      <!-- Left: Stylized Decorative Tactical Pitch Illustration -->
+      <!-- Left: decorative tactical pitch illustration -->
       <div class="home-hero-pitch" aria-hidden="true">
         <svg class="hero-pitch-svg" viewBox="0 0 320 440" fill="none">
           <defs>
@@ -37,11 +41,9 @@
             </marker>
           </defs>
 
-          <!-- Pitch base & soft floodlight glow -->
           <rect x="16" y="16" width="288" height="408" rx="4" fill="#0c1714"/>
           <rect x="16" y="16" width="288" height="408" rx="4" fill="url(#heroGlow)"/>
 
-          <!-- Subtle decorative grid lines (minimal, not editor-like) -->
           <g stroke="rgba(16, 185, 129, 0.07)" stroke-width="1">
             <line x1="88" y1="16" x2="88" y2="424"/>
             <line x1="160" y1="16" x2="160" y2="424"/>
@@ -50,7 +52,6 @@
             <line x1="16" y1="322" x2="304" y2="322"/>
           </g>
 
-          <!-- Regulation pitch markings -->
           <g stroke="rgba(16, 185, 129, 0.34)" stroke-width="1.5">
             <rect x="16" y="16" width="288" height="408" rx="2"/>
             <line x1="16" y1="220" x2="304" y2="220"/>
@@ -62,44 +63,29 @@
             <rect x="122" y="400" width="76" height="24"/>
           </g>
 
-          <!-- Tactical vectors & movement paths -->
-          <!-- Pass from midfielder to winger -->
           <path d="M 156 244 Q 108 205 74 152" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowCyan)" opacity="0.85"/>
-          <!-- Winger cutting inside / cross to striker -->
           <path d="M 78 134 Q 124 96 152 84" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
-          <!-- Right forward diagonal run into box -->
           <path d="M 244 176 L 210 104" stroke="#34d399" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#arrowEmerald)" opacity="0.85"/>
-          <!-- Central midfielder supporting forward -->
           <path d="M 164 238 L 164 172" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrowEmerald)" opacity="0.7"/>
-          <!-- Defensive shift back -->
           <path d="M 116 318 L 116 356" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrowAmber)" opacity="0.65"/>
           <path d="M 204 318 L 204 356" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrowAmber)" opacity="0.65"/>
 
-          <!-- Pale target ghost circles -->
           <circle cx="164" cy="78" r="10" fill="rgba(56, 189, 248, 0.16)" stroke="rgba(56, 189, 248, 0.65)" stroke-width="1.5"/>
           <circle cx="204" cy="92" r="9" fill="rgba(16, 185, 129, 0.14)" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.5"/>
           <circle cx="116" cy="366" r="8" fill="rgba(245, 158, 11, 0.12)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.4" stroke-dasharray="2.5 2"/>
           <circle cx="204" cy="366" r="8" fill="rgba(245, 158, 11, 0.12)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.4" stroke-dasharray="2.5 2"/>
 
-          <!-- Active tactical player nodes -->
-          <!-- Playmaker halo -->
           <circle cx="160" cy="252" r="20" fill="rgba(16, 185, 129, 0.16)"/>
           <circle cx="160" cy="252" r="12" fill="#10b981" stroke="#a7f3d0" stroke-width="2"/>
-
-          <!-- Winger & Forwards -->
           <circle cx="68" cy="140" r="10.5" fill="#133128" stroke="#38bdf8" stroke-width="2"/>
           <circle cx="248" cy="184" r="10.5" fill="#133128" stroke="#34d399" stroke-width="1.8"/>
-
-          <!-- Defenders -->
           <circle cx="116" cy="310" r="10" fill="#133128" stroke="#34d399" stroke-width="1.6"/>
           <circle cx="204" cy="310" r="10" fill="#133128" stroke="#34d399" stroke-width="1.6"/>
-
-          <!-- Goalkeeper -->
           <circle cx="160" cy="398" r="9.5" fill="#0f2744" stroke="#38bdf8" stroke-width="1.6"/>
         </svg>
       </div>
 
-      <!-- Right: Stable Menu -->
+      <!-- Right: primary menu -->
       <div class="home-card">
         <div class="home-menu" id="home-menu">
           <button id="btn-home-create" class="home-btn ide-path">
@@ -126,12 +112,11 @@
       </div>
     </div>
 
-    <!-- Prototype helper to preview 0 teams vs 4 teams states -->
     <button id="btn-proto-toggle-teams" class="proto-state-btn" data-tooltip="Переключить состояние прототипа (0 команд / 4 тестовые команды)">Прототип: 0 команд</button>
   </section>
 
   <!-- =================================================================
-       SCREEN 2: СОЗДАНИЕ КОМАНДЫ
+       SCREEN 2: CREATE TEAM
        ================================================================= -->
   <section id="screen-create" class="screen centered-screen">
     <div class="dialog-card clean-container">
@@ -142,7 +127,7 @@
       <div class="dialog-body">
         <div>
           <label class="field-label" for="input-team-name">Название команды</label>
-          <input id="input-team-name" type="text" placeholder="Liverpool FC" style="width: 100%;" autocomplete="off">
+          <input id="input-team-name" class="w-full" type="text" placeholder="Liverpool FC" autocomplete="off">
           <div id="create-team-error" class="field-error"></div>
         </div>
 
@@ -160,7 +145,7 @@
   </section>
 
   <!-- =================================================================
-       SCREEN 3: МОИ КОМАНДЫ (ВЫБОР КОМАНДЫ)
+       SCREEN 3: MY TEAMS
        ================================================================= -->
   <section id="screen-select" class="screen centered-screen">
     <div class="dialog-card clean-container select-container">
@@ -185,10 +170,9 @@
   </section>
 
   <!-- =================================================================
-       SCREEN 4: РЕДАКТОР КОМАНДЫ (IDE)
+       SCREEN 4: TEAM EDITOR (IDE)
        ================================================================= -->
   <section id="screen-editor" class="screen">
-    <!-- Top Toolbar -->
     <header class="editor-toolbar">
       <div class="toolbar-group">
         <button id="btn-editor-back" class="btn-ghost" data-tooltip="Вернуться на главный экран">← Назад</button>
@@ -199,7 +183,6 @@
           <span id="editor-team-name" class="editor-team-name">Arsenal</span>
         </div>
 
-        <!-- Primary selector: Tactic -->
         <div class="toolbar-tactic-group">
           <select id="select-tactic" class="select-tactic" data-tooltip="Тактика команды"></select>
           <button id="btn-new-tactic" class="btn-toolbar-add" data-tooltip="Новая тактика из шаблона" aria-label="Новая тактика">+</button>
@@ -207,7 +190,6 @@
 
         <div class="toolbar-divider"></div>
 
-        <!-- Secondary quiet group: Version + Primary star -->
         <div class="toolbar-version-group">
           <select id="select-version" class="select-version" data-tooltip="Версия тактики"></select>
           <button id="btn-new-version" class="btn-toolbar-add btn-version-sub" data-tooltip="Новая версия (клон текущей)" aria-label="Новая версия">+</button>
@@ -216,15 +198,14 @@
       </div>
 
       <div class="toolbar-group">
-        <span id="editor-dirty-flag" class="mono" style="font-size: 11px; color: var(--status-warn); display: none;">● не сохранено</span>
+        <span id="editor-dirty-flag" class="mono dirty-indicator" hidden>● не сохранено</span>
         <span id="editor-compile-dot" class="status-badge ok" data-tooltip="Скомпилировано без ошибок">✓</span>
         <button id="btn-save-version" class="btn-ide-primary" data-tooltip="Скомпилировать и сохранить текущую версию (Ctrl+S)">Сохранить</button>
       </div>
     </header>
 
-    <!-- Main Split Workspace -->
     <div class="editor-workspace">
-      <!-- Left Strip: 6 Pitch Mode SVG Icons (3 pairs: Play, Corners, Restart) -->
+      <!-- Left strip: 6 pitch mode SVG icons (3 pairs: Play, Corners, Restart) -->
       <aside class="icon-strip" id="pitch-mode-strip">
         <button class="strip-btn active" data-pitch-mode="base_attack" data-tooltip="База и атака — основная позиция и смещение в атаку" aria-label="База и атака">
           <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
@@ -272,7 +253,7 @@
         </button>
       </aside>
 
-      <!-- Left Panel: Vertical 2D Tactical Pitch (26x40 grid) -->
+      <!-- Left panel: vertical 2D tactical pitch (26x40 grid) -->
       <div class="pitch-pane">
         <div class="pitch-header">
           <span id="pitch-mode-title" class="pitch-mode-title">Базовый сеттинг</span>
@@ -294,12 +275,10 @@
         </div>
       </div>
 
-      <!-- Draggable Splitter -->
       <div id="editor-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
 
-      <!-- Right Panel: 3 VS Code-Style Collapsible Sections -->
+      <!-- Right panel: 3 collapsible code sections -->
       <div class="code-pane">
-        <!-- Section 1: Active Handler (with 7 handler icons inside) -->
         <div class="accordion-section sec-handler open" id="sec-handler">
           <div class="accordion-header" data-toggle="sec-handler">
             <div class="accordion-header-left">
@@ -319,7 +298,6 @@
 
         <div class="row-splitter" data-split-top="sec-handler" data-split-bottom="sec-preamble" title="Перетащите для изменения высоты"></div>
 
-        <!-- Section 2: Preamble -->
         <div class="accordion-section sec-preamble open" id="sec-preamble">
           <div class="accordion-header" data-toggle="sec-preamble">
             <div class="accordion-header-left">
@@ -338,7 +316,6 @@
 
         <div class="row-splitter" data-split-top="sec-preamble" data-split-bottom="sec-errors" title="Перетащите для изменения высоты"></div>
 
-        <!-- Section 3: Compilation Errors -->
         <div class="accordion-section sec-errors errors-section" id="sec-errors">
           <div class="accordion-header" data-toggle="sec-errors">
             <div class="accordion-header-left">
@@ -360,7 +337,7 @@
 
   <!-- Modal: New Tactic from Template -->
   <div id="modal-new-tactic" class="modal-backdrop">
-    <div class="dialog-card modal-surface" style="width: 520px;">
+    <div class="dialog-card modal-surface modal-md">
       <div class="modal-top">
         <h3 class="modal-title">Новая тактика из шаблона</h3>
         <button id="btn-close-tactic-modal" class="btn-ghost modal-close-btn" aria-label="Закрыть">✕</button>
@@ -368,7 +345,7 @@
       <div class="dialog-body">
         <div>
           <label class="field-label" for="input-new-tactic-name">Название тактики</label>
-          <input id="input-new-tactic-name" type="text" placeholder="Например: Контратака 4-4-2" style="width: 100%;" autocomplete="off">
+          <input id="input-new-tactic-name" class="w-full" type="text" placeholder="Например: Контратака 4-4-2" autocomplete="off">
         </div>
         <div>
           <label class="field-label">Выберите шаблон</label>
@@ -384,7 +361,7 @@
 
   <!-- Modal: Contextual Help -->
   <div id="modal-help" class="modal-backdrop">
-    <div class="dialog-card modal-surface" style="width: 480px;">
+    <div class="dialog-card modal-surface modal-sm">
       <div class="modal-top">
         <h3 id="help-modal-title" class="modal-title">Справка</h3>
         <button id="btn-close-help-modal" class="btn-ghost modal-close-btn" aria-label="Закрыть">✕</button>
@@ -397,17 +374,15 @@
   </div>
 
   <!-- =================================================================
-       SCREEN 5: НАСТРОЙКА МАТЧА (Champions League Theme)
+       SCREEN 5: MATCH SETUP
        ================================================================= -->
   <section id="screen-match-setup" class="screen">
     <div class="ucl-card">
       <div id="match-pickers" class="match-pickers">
-        <!-- Slot: My Team -->
         <div class="side-picker side-picker-my">
           <span class="side-label">Моя команда</span>
 
-          <!-- Contextual empty state when user has 0 own teams -->
-          <div id="match-my-empty" class="match-my-empty" style="display: none;">
+          <div id="match-my-empty" class="match-my-empty" hidden>
             <p class="empty-card-title">У вас пока нет своей команды</p>
             <p class="empty-card-sub">Создайте команду из готового шаблона, чтобы сыграть против соперника.</p>
             <button id="btn-match-create-team" class="btn-ide-primary">+ Создать команду</button>
@@ -426,22 +401,18 @@
 
             <div class="version-status-row">
               <span id="match-my-status" class="version-pill"></span>
-              <button id="btn-fix-my-tactic" class="btn-fix-link" style="display: none;">Исправить в редакторе →</button>
+              <button id="btn-fix-my-tactic" class="btn-fix-link" hidden>Исправить в редакторе →</button>
             </div>
           </div>
         </div>
 
-        <!-- Center: Swap Home/Away columns -->
         <div class="vs-col">
           <button id="btn-swap-sides" class="btn-swap-sides" data-tooltip="Поменять стороны (Дома ↔ В гостях)" aria-label="Поменять стороны">⇄</button>
         </div>
 
-        <!-- Slot: Opponent (Searchable List, read-only tactic) -->
         <div class="side-picker side-picker-opp">
           <span class="side-label">Соперник</span>
-
           <input id="input-opponent-search" class="ucl-search-input" type="text" placeholder="Поиск соперника..." autocomplete="off">
-
           <div id="match-opponent-list" class="opponent-list"></div>
         </div>
       </div>
@@ -452,16 +423,16 @@
           <button id="btn-start-match" class="btn-ucl-primary btn-start-match">Начать матч →</button>
         </div>
         <span id="match-setup-warning" class="match-setup-warning"></span>
-        <button id="btn-setup-demo-match" class="home-link-btn ucl-demo-link" style="display: none;">▶ Демо-матч</button>
+        <button id="btn-setup-demo-match" class="home-link-btn ucl-demo-link" hidden>▶ Демо-матч</button>
       </div>
     </div>
   </section>
 
   <!-- =================================================================
-       SCREEN 5B: ПОДГОТОВИТЕЛЬНЫЙ ЭКРАН ДЕМО-МАТЧА
+       SCREEN 5B: DEMO MATCH INTRO
        ================================================================= -->
   <section id="screen-demo-intro" class="screen centered-screen">
-    <div class="dialog-card clean-container demo-intro-container">
+    <div class="dialog-card clean-container">
       <div class="dialog-body">
         <div class="demo-intro-steps">
           <ul class="demo-steps-list">
@@ -470,18 +441,14 @@
           </ul>
         </div>
 
-        <!-- Stylized schematic: Team Editor (IDE) -> Live Match -->
         <div class="demo-flow-diagram" aria-hidden="true">
           <div class="demo-flow-card ide">
             <svg viewBox="0 0 180 112" fill="none">
-              <!-- Mini IDE frame -->
               <rect x="1" y="1" width="178" height="110" rx="4" fill="#0a0e13" stroke="rgba(16,185,129,0.35)" stroke-width="1"/>
-              <!-- Top bar -->
               <rect x="2" y="2" width="176" height="14" rx="3" fill="#11171f"/>
               <circle cx="10" cy="9" r="2.2" fill="#34d399"/>
               <rect x="18" y="7" width="34" height="4" rx="1" fill="#2d4052"/>
               <rect x="144" y="6" width="26" height="6" rx="1.5" fill="rgba(16,185,129,0.28)"/>
-              <!-- Left mini pitch -->
               <rect x="8" y="22" width="54" height="82" rx="2" fill="#0c1714" stroke="rgba(16,185,129,0.4)" stroke-width="1"/>
               <line x1="8" y1="63" x2="62" y2="63" stroke="rgba(16,185,129,0.25)"/>
               <circle cx="35" cy="76" r="4" fill="#10b981"/>
@@ -489,13 +456,11 @@
               <circle cx="35" cy="48" r="3" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1"/>
               <circle cx="20" cy="84" r="3" fill="#133128" stroke="#34d399" stroke-width="1"/>
               <circle cx="50" cy="84" r="3" fill="#133128" stroke="#34d399" stroke-width="1"/>
-              <!-- Right mini code blocks -->
               <rect x="70" y="22" width="102" height="36" rx="2" fill="#11171f"/>
               <rect x="70" y="22" width="2.5" height="36" rx="1" fill="#38bdf8"/>
               <rect x="78" y="30" width="44" height="3.5" rx="1" fill="#38bdf8" opacity="0.7"/>
               <rect x="78" y="38" width="68" height="3.5" rx="1" fill="#8a9fb5" opacity="0.5"/>
               <rect x="78" y="46" width="52" height="3.5" rx="1" fill="#34d399" opacity="0.65"/>
-
               <rect x="70" y="64" width="102" height="40" rx="2" fill="#11171f"/>
               <rect x="70" y="64" width="2.5" height="40" rx="1" fill="#10b981"/>
               <rect x="78" y="72" width="38" height="3.5" rx="1" fill="#34d399" opacity="0.7"/>
@@ -510,25 +475,20 @@
 
           <div class="demo-flow-card ucl">
             <svg viewBox="0 0 180 112" fill="none">
-              <!-- Mini Match frame -->
               <rect x="1" y="1" width="178" height="110" rx="4" fill="#061022" stroke="rgba(56,189,248,0.4)" stroke-width="1"/>
-              <!-- Mini scoreboard -->
               <rect x="10" y="8" width="76" height="12" rx="2" fill="#13284f"/>
               <rect x="38" y="8" width="20" height="12" fill="#0284c7"/>
-              <!-- Mini grass pitch -->
               <rect x="10" y="26" width="114" height="74" rx="2" fill="#316e2e"/>
               <rect x="33" y="26" width="22" height="74" fill="#397c35"/>
               <rect x="77" y="26" width="22" height="74" fill="#397c35"/>
               <rect x="10" y="26" width="114" height="74" stroke="rgba(255,255,255,0.8)" stroke-width="1"/>
               <line x1="67" y1="26" x2="67" y2="100" stroke="rgba(255,255,255,0.7)" stroke-width="1"/>
               <circle cx="67" cy="63" r="10" stroke="rgba(255,255,255,0.7)" stroke-width="1"/>
-              <!-- Mini players & ball -->
               <circle cx="38" cy="48" r="3" fill="#ef4444"/>
               <circle cx="56" cy="70" r="3" fill="#ef4444"/>
               <circle cx="82" cy="54" r="3" fill="#38bdf8"/>
               <circle cx="98" cy="74" r="3" fill="#38bdf8"/>
               <circle cx="68" cy="61" r="2.2" fill="#ffffff"/>
-              <!-- Mini stats sidebar -->
               <rect x="130" y="8" width="40" height="92" rx="2" fill="#0c1b38"/>
               <rect x="136" y="24" width="28" height="3" rx="1" fill="#38bdf8"/>
               <rect x="136" y="40" width="22" height="3" rx="1" fill="#38bdf8" opacity="0.7"/>
@@ -548,10 +508,9 @@
   </section>
 
   <!-- =================================================================
-       SCREEN 6: ЭКРАН МАТЧА (Champions League Broadcast)
+       SCREEN 6: MATCH VIEW
        ================================================================= -->
   <section id="screen-match" class="screen">
-    <!-- Main Match Body: Pitch column (aligned exit + scoreboard + canvas) on left + Stats Sidebar on right -->
     <div class="match-main">
       <div class="match-stage">
         <div id="match-pitch-col" class="match-pitch-col">
@@ -606,9 +565,8 @@
       </aside>
     </div>
 
-    <!-- Compact Bottom Panel -->
     <div class="match-controls">
-      <button id="btn-match-pause" class="btn-ucl-primary" style="min-width: 128px;" data-tooltip="Пауза / Продолжить (Space)">⏸ Пауза</button>
+      <button id="btn-match-pause" class="btn-ucl-primary btn-match-pause" data-tooltip="Пауза / Продолжить (Space)">⏸ Пауза</button>
 
       <div class="timeline-wrap">
         <div id="timeline-bar" class="timeline-bar" data-tooltip="Перемотка доступна в пределах просимулированного времени (← / → шаг 5с)">
@@ -627,10 +585,23 @@
     </div>
   </section>
 
-  <!-- Instant Custom Tooltip -->
+  <!-- Instant custom tooltip -->
   <div id="ui-tooltip" class="ui-tooltip" role="tooltip"></div>
 
-  <script src="app.js"></script>
+  <!-- Scripts (ordered by dependency; classic defer works on both file:// and HTTP) -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/model.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/renderers/tactical-pitch.js"></script>
+  <script defer src="js/renderers/match-sprites.js"></script>
+  <script defer src="js/renderers/match-2d.js"></script>
+  <script defer src="js/renderers/match-3d.js"></script>
+  <script defer src="js/screens/home.js"></script>
+  <script defer src="js/screens/teams.js"></script>
+  <script defer src="js/screens/editor.js"></script>
+  <script defer src="js/screens/match-setup.js"></script>
+  <script defer src="js/screens/match.js"></script>
+  <script defer src="js/main.js"></script>
 </body>
 </html>
-
