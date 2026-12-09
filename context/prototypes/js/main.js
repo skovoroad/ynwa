@@ -5,23 +5,37 @@
   const { state } = App.State;
   const { $, $$, closeHelpModal, initHelpModal, initTooltip } = App.UI;
 
+  const HOME_MODAL_IDS = ['modal-teams', 'modal-match-setup', 'modal-how-to-play'];
+
   function isScreenActive(id) {
     const el = $(`screen-${id}`);
     return Boolean(el && el.classList.contains('active'));
   }
 
+  function closeHomeModals() {
+    HOME_MODAL_IDS.forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.remove('open');
+    });
+  }
+
+  function openHomeModal(modalId, { keepScreen = false } = {}) {
+    if (!keepScreen && !isScreenActive('home')) showScreen('home');
+    closeHomeModals();
+    const el = $(modalId);
+    if (el) el.classList.add('open');
+  }
+
   function showScreen(id) {
+    closeHomeModals();
     $$('.screen').forEach((el) => el.classList.remove('active'));
     $(`screen-${id}`).classList.add('active');
 
     if (id === 'home') App.HomeScreen.render();
-    if (id === 'create') App.TeamsScreen.renderCreate();
-    if (id === 'select') App.TeamsScreen.renderSelect();
     if (id === 'editor') {
       App.EditorScreen.render();
       requestAnimationFrame(App.TacticalPitch.resize);
     }
-    if (id === 'match-setup') App.MatchSetupScreen.render();
 
     if (id === 'match') {
       App.MatchScreen.start();
@@ -61,18 +75,20 @@
           App.EditorScreen.closeNewTacticModal();
           return;
         }
-        if (isScreenActive('demo-intro')) {
-          showScreen(state.matchOrigin || 'home');
-          return;
-        }
-        if (isScreenActive('create')) {
-          showScreen(state.createOrigin || 'select');
-          return;
-        }
-        if (['select', 'match-setup'].some(isScreenActive)) {
-          showScreen('home');
+        if (HOME_MODAL_IDS.some((id) => $(id).classList.contains('open'))) {
+          closeHomeModals();
         }
       }
+    });
+  }
+
+  function initHomeModalBackdrops() {
+    HOME_MODAL_IDS.forEach((id) => {
+      const backdrop = $(id);
+      if (!backdrop) return;
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeHomeModals();
+      });
     });
   }
 
@@ -88,6 +104,7 @@
 
     initHelpModal();
     initTooltip();
+    initHomeModalBackdrops();
     App.HomeScreen.init();
     App.TeamsScreen.init();
     App.EditorScreen.init();
@@ -98,7 +115,7 @@
     App.HomeScreen.render();
   }
 
-  App.Router = { showScreen, isScreenActive };
+  App.Router = { showScreen, isScreenActive, openHomeModal, closeHomeModals };
 
   bootstrap();
 })(window.YNWA = window.YNWA || {});

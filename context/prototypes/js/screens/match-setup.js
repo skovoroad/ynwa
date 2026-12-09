@@ -121,9 +121,17 @@
     }
   }
 
+  function openModal({ keepScreen = false } = {}) {
+    render();
+    App.Router.openHomeModal('modal-match-setup', { keepScreen });
+  }
+
   function init() {
-    $('btn-match-create-team').addEventListener('click', () => App.TeamsScreen.openCreate('match-setup'));
-    $('btn-setup-demo-match').addEventListener('click', () => App.HomeScreen.openDemoIntro('match-setup'));
+    $('btn-close-match-setup').addEventListener('click', () => App.Router.closeHomeModals());
+    $('btn-cancel-match-setup').addEventListener('click', () => App.Router.closeHomeModals());
+
+    $('btn-match-create-team').addEventListener('click', () => App.TeamsScreen.openModal('create'));
+    $('btn-setup-demo-match').addEventListener('click', () => App.HomeScreen.launchDemoMatch());
 
     $('match-my-team').addEventListener('change', (e) => {
       matchSelection.myTeamId = e.target.value;
@@ -152,11 +160,10 @@
 
     $('btn-start-match').addEventListener('click', () => {
       state.isDemoMatch = false;
-      state.matchOrigin = 'match-setup';
       App.Router.showScreen('match');
     });
   }
 
-  App.MatchSetupScreen = { init, render };
+  App.MatchSetupScreen = { init, render, openModal };
 })(window.YNWA = window.YNWA || {});
 

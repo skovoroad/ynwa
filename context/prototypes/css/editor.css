@@ -164,6 +164,25 @@
   pointer-events: none;
 }
 
+/* Direct jump to Match (UCL blue accent in IDE toolbar) */
+.btn-editor-match {
+  height: 30px;
+  padding: 0 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--ucl-gradient);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: var(--radius-md);
+}
+
+.btn-editor-match:hover:not(:disabled) {
+  filter: brightness(1.1);
+  background: var(--ucl-gradient);
+  border-color: var(--ucl-cyan);
+}
+
 /* Main split workspace */
 .editor-workspace {
   flex: 1;

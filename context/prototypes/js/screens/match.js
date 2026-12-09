@@ -4,14 +4,14 @@
 
   const { MATCH_DURATION, TEMPLATES } = App.Config;
   const { clamp, formatClock, createTacticFromTemplate } = App.Model;
-  const { state, getPrimaryVersion, getMatchPair } = App.State;
+  const { state, matchSelection, getPrimaryVersion, getMatchPair } = App.State;
   const { $, $$ } = App.UI;
 
   let canvas = null;
   let ctx = null;
   let cssSize = { w: 640, h: 416 };
   let matchState = null;
-  let viewMode = '3d'; // '3d' | '2d'
+  let viewMode = '2d'; // '2d' | '3d'
   let rafId = null;
   let lastFrameTs = 0;
   let lastStatsKey = '';
@@ -30,9 +30,8 @@
     const col = $('match-pitch-col');
     if (!stage || !col || !canvas) return;
 
-    const scoreboardReserve = 56; // 44px scoreboard + 10px gap
-    const availW = Math.max(240, stage.clientWidth - 40);
-    const availH = Math.max(160, stage.clientHeight - 32 - scoreboardReserve);
+    const availW = Math.max(240, stage.clientWidth - 36);
+    const availH = Math.max(160, stage.clientHeight - 28);
     const aspect = 40 / 26;
 
     let w = availW;
@@ -165,6 +164,9 @@
     }
 
     drawFrame();
+    $('match-editor-divider').hidden = state.isDemoMatch;
+    $('btn-match-editor').hidden = state.isDemoMatch;
+
     updateHud();
     rafId = requestAnimationFrame(tick);
   }
@@ -226,6 +228,9 @@
       goalTimesB: [54],
     };
 
+    $('match-editor-divider').hidden = state.isDemoMatch;
+    $('btn-match-editor').hidden = state.isDemoMatch;
+
     updateHud();
     resize();
     lastFrameTs = performance.now();
@@ -241,6 +246,9 @@
     } else {
       matchState.paused = !matchState.paused;
     }
+    $('match-editor-divider').hidden = state.isDemoMatch;
+    $('btn-match-editor').hidden = state.isDemoMatch;
+
     updateHud();
   }
 
@@ -248,6 +256,9 @@
     if (!matchState) return;
     matchState.playTime = clamp(matchState.playTime + deltaSec, 0, matchState.simTime);
     drawFrame();
+    $('match-editor-divider').hidden = state.isDemoMatch;
+    $('btn-match-editor').hidden = state.isDemoMatch;
+
     updateHud();
   }
 
@@ -261,7 +272,10 @@
       const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
       matchState.playTime = Math.min(ratio * MATCH_DURATION, matchState.simTime);
       drawFrame();
-      updateHud();
+      $('match-editor-divider').hidden = state.isDemoMatch;
+    $('btn-match-editor').hidden = state.isDemoMatch;
+
+    updateHud();
     }
 
     bar.addEventListener('pointerdown', (e) => {
@@ -297,10 +311,19 @@
 
     $('btn-match-exit').addEventListener('click', () => {
       if (!state.isDemoMatch && matchState && matchState.simTime > 0 && matchState.simTime < MATCH_DURATION) {
-        if (!window.confirm('Прервать текущий матч и вернуться к настройке?')) return;
+        if (!window.confirm('Прервать текущий матч и вернуться на главный экран?')) return;
       }
       stop();
-      App.Router.showScreen(state.matchOrigin || 'home');
+      App.Router.showScreen('home');
+    });
+
+    $('btn-match-editor').addEventListener('click', () => {
+      if (state.isDemoMatch) return;
+      if (matchState && matchState.simTime > 0 && matchState.simTime < MATCH_DURATION) {
+        if (!window.confirm('Прервать текущий матч и перейти в редактор команды?')) return;
+      }
+      stop();
+      App.EditorScreen.openTeam(matchSelection.myTeamId, matchSelection.myTacticId);
     });
 
     initTimelineScrubbing();

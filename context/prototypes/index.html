@@ -98,12 +98,14 @@
           <button id="btn-home-play" class="home-btn play-path">
             <span class="home-btn-title">Матч</span>
           </button>
+
+          <button id="btn-home-howto" class="home-btn guide-path">
+            <span class="home-btn-title">Как играть</span>
+          </button>
         </div>
 
         <div class="home-links">
           <button id="link-home-demo" class="home-link-btn">▶ Демо-матч</button>
-          <span class="home-links-sep">·</span>
-          <button id="link-home-howto" class="home-link-btn">? Как это работает</button>
         </div>
       </div>
     </div>
@@ -112,58 +114,53 @@
   </section>
 
   <!-- =================================================================
-       SCREEN 2: CREATE TEAM
+       MODAL: MY TEAMS + CREATE TEAM (Unified Launcher, Variant A)
        ================================================================= -->
-  <section id="screen-create" class="screen centered-screen">
-    <div class="dialog-card clean-container">
-      <div class="screen-col-header">
-        <h2 class="screen-title">Новая команда</h2>
-      </div>
-
-      <div class="dialog-body">
-        <div>
-          <label class="field-label" for="input-team-name">Название команды</label>
-          <input id="input-team-name" class="w-full" type="text" placeholder="Liverpool FC" autocomplete="off">
-          <div id="create-team-error" class="field-error"></div>
+  <div id="modal-teams" class="modal-backdrop home-modal">
+    <div class="dialog-card modal-surface modal-teams">
+      <div class="modal-top modal-teams-top">
+        <div id="teams-modal-tabs" class="modal-tabs" role="tablist">
+          <button id="tab-teams-list" class="modal-tab active" role="tab" aria-selected="true">
+            Мои команды <span id="tab-teams-count" class="modal-tab-count">0</span>
+          </button>
+          <button id="tab-teams-create" class="modal-tab" role="tab" aria-selected="false">+ Новая команда</button>
         </div>
+        <h3 id="teams-modal-single-title" class="modal-title" hidden>Новая команда</h3>
+        <button id="btn-close-teams-modal" class="btn-ghost modal-close-btn" aria-label="Закрыть">✕</button>
+      </div>
 
-        <div>
-          <label class="field-label">Шаблон тактики</label>
-          <div id="create-template-grid" class="template-grid"></div>
+      <!-- Tab 1: My Teams list -->
+      <div id="teams-tab-list" class="modal-tab-panel">
+        <div class="select-search-wrap">
+          <input id="input-select-search" type="text" placeholder="Поиск по названию..." autocomplete="off">
+        </div>
+        <div class="dialog-body select-list-body">
+          <div id="select-team-list" class="team-list"></div>
         </div>
       </div>
 
-      <div class="dialog-footer clean-footer">
-        <button id="btn-cancel-create" class="btn-ghost">Отмена</button>
-        <button id="btn-confirm-create" class="btn-ide-primary">Создать →</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- =================================================================
-       SCREEN 3: MY TEAMS
-       ================================================================= -->
-  <section id="screen-select" class="screen centered-screen">
-    <div class="dialog-card clean-container select-container">
-      <div class="screen-col-header">
-        <div class="screen-title-row">
-          <div class="title-with-back">
-            <button class="btn-ghost inline-back-btn" data-nav="home" data-tooltip="Назад (Esc)" aria-label="Назад">←</button>
-            <h2 class="screen-title">Мои команды</h2>
+      <!-- Tab 2: Create Team form -->
+      <div id="teams-tab-create" class="modal-tab-panel" hidden>
+        <div class="dialog-body">
+          <div>
+            <label class="field-label" for="input-team-name">Название команды</label>
+            <input id="input-team-name" class="w-full" type="text" placeholder="Liverpool FC" autocomplete="off">
+            <div id="create-team-error" class="field-error"></div>
           </div>
-          <button id="btn-select-create" class="btn-ide-primary btn-sm">+ Создать</button>
+
+          <div>
+            <label class="field-label">Шаблон тактики</label>
+            <div id="create-template-grid" class="template-grid"></div>
+          </div>
+        </div>
+
+        <div class="dialog-footer clean-footer">
+          <button id="btn-cancel-create" class="btn-ghost">Отмена</button>
+          <button id="btn-confirm-create" class="btn-ide-primary">Создать →</button>
         </div>
       </div>
-
-      <div class="select-search-wrap">
-        <input id="input-select-search" type="text" placeholder="Поиск по названию..." autocomplete="off">
-      </div>
-
-      <div class="dialog-body select-list-body">
-        <div id="select-team-list" class="team-list"></div>
-      </div>
     </div>
-  </section>
+  </div>
 
   <!-- =================================================================
        SCREEN 4: TEAM EDITOR (IDE)
@@ -197,6 +194,8 @@
         <span id="editor-dirty-flag" class="mono dirty-indicator" hidden>● не сохранено</span>
         <span id="editor-compile-dot" class="status-badge ok" data-tooltip="Скомпилировано без ошибок">✓</span>
         <button id="btn-save-version" class="btn-ide-primary" data-tooltip="Скомпилировать и сохранить текущую версию (Ctrl+S)">Сохранить</button>
+        <div class="toolbar-divider"></div>
+        <button id="btn-editor-match" class="btn-editor-match" data-tooltip="Сохранить изменения и перейти к настройке матча">▶ Матч</button>
       </div>
     </header>
 
@@ -370,65 +369,77 @@
   </div>
 
   <!-- =================================================================
-       SCREEN 5: MATCH SETUP
+       MODAL: MATCH SETUP
        ================================================================= -->
-  <section id="screen-match-setup" class="screen">
-    <div class="ucl-card">
-      <div id="match-pickers" class="match-pickers">
-        <div class="side-picker side-picker-my">
-          <span class="side-label">Моя команда</span>
-
-          <div id="match-my-empty" class="match-my-empty" hidden>
-            <p class="empty-card-title">У вас пока нет своей команды</p>
-            <p class="empty-card-sub">Создайте команду из готового шаблона, чтобы сыграть против соперника.</p>
-            <button id="btn-match-create-team" class="btn-ide-primary">+ Создать команду</button>
-          </div>
-
-          <div id="match-my-controls" class="match-my-controls">
-            <div class="team-select-row">
-              <span id="match-my-swatch" class="team-swatch-dot"></span>
-              <select id="match-my-team" class="match-select"></select>
-            </div>
-
-            <div class="picker-subblock">
-              <label class="field-label ucl-field-label" for="match-my-tactic">Тактика</label>
-              <select id="match-my-tactic" class="match-select"></select>
-            </div>
-
-            <div class="version-status-row">
-              <span id="match-my-status" class="version-pill"></span>
-              <button id="btn-fix-my-tactic" class="btn-fix-link" hidden>Исправить в редакторе →</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="vs-col">
-          <button id="btn-swap-sides" class="btn-swap-sides" data-tooltip="Поменять стороны (Дома ↔ В гостях)" aria-label="Поменять стороны">⇄</button>
-        </div>
-
-        <div class="side-picker side-picker-opp">
-          <span class="side-label">Соперник</span>
-          <input id="input-opponent-search" class="ucl-search-input" type="text" placeholder="Поиск соперника..." autocomplete="off">
-          <div id="match-opponent-list" class="opponent-list"></div>
-        </div>
+  <div id="modal-match-setup" class="modal-backdrop home-modal">
+    <div class="dialog-card modal-surface modal-ucl">
+      <div class="modal-top modal-ucl-top">
+        <h3 class="modal-title">Настройка матча</h3>
+        <button id="btn-close-match-setup" class="btn-ghost btn-ucl-back modal-close-btn" aria-label="Закрыть">✕</button>
       </div>
 
-      <div class="ucl-footer">
-        <div class="ucl-footer-actions">
-          <button class="btn-ghost btn-ucl-back" data-nav="home">Отмена</button>
-          <button id="btn-start-match" class="btn-ucl-primary btn-start-match">Начать матч →</button>
+      <div class="dialog-body modal-ucl-body">
+        <div id="match-pickers" class="match-pickers">
+          <div class="side-picker side-picker-my">
+            <span class="side-label">Моя команда</span>
+
+            <div id="match-my-empty" class="match-my-empty" hidden>
+              <p class="empty-card-title">У вас пока нет своей команды</p>
+              <p class="empty-card-sub">Создайте команду из готового шаблона, чтобы сыграть против соперника.</p>
+              <button id="btn-match-create-team" class="btn-ide-primary">+ Создать команду</button>
+            </div>
+
+            <div id="match-my-controls" class="match-my-controls">
+              <div class="team-select-row">
+                <span id="match-my-swatch" class="team-swatch-dot"></span>
+                <select id="match-my-team" class="match-select"></select>
+              </div>
+
+              <div class="picker-subblock">
+                <label class="field-label ucl-field-label" for="match-my-tactic">Тактика</label>
+                <select id="match-my-tactic" class="match-select"></select>
+              </div>
+
+              <div class="version-status-row">
+                <span id="match-my-status" class="version-pill"></span>
+                <button id="btn-fix-my-tactic" class="btn-fix-link" hidden>Исправить в редакторе →</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="vs-col">
+            <button id="btn-swap-sides" class="btn-swap-sides" data-tooltip="Поменять стороны (Дома ↔ В гостях)" aria-label="Поменять стороны">⇄</button>
+          </div>
+
+          <div class="side-picker side-picker-opp">
+            <span class="side-label">Соперник</span>
+            <input id="input-opponent-search" class="ucl-search-input" type="text" placeholder="Поиск соперника..." autocomplete="off">
+            <div id="match-opponent-list" class="opponent-list"></div>
+          </div>
         </div>
-        <span id="match-setup-warning" class="match-setup-warning"></span>
-        <button id="btn-setup-demo-match" class="home-link-btn ucl-demo-link" hidden>▶ Демо-матч</button>
+
+        <div class="ucl-footer">
+          <div class="ucl-footer-actions">
+            <button id="btn-cancel-match-setup" class="btn-ghost btn-ucl-back">Отмена</button>
+            <button id="btn-start-match" class="btn-ucl-primary btn-start-match">Начать матч →</button>
+          </div>
+          <span id="match-setup-warning" class="match-setup-warning"></span>
+          <button id="btn-setup-demo-match" class="home-link-btn ucl-demo-link" hidden>▶ Демо-матч</button>
+        </div>
       </div>
     </div>
-  </section>
+  </div>
 
   <!-- =================================================================
-       SCREEN 5B: DEMO MATCH INTRO
+       MODAL: HOW TO PLAY
        ================================================================= -->
-  <section id="screen-demo-intro" class="screen centered-screen">
-    <div class="dialog-card clean-container">
+  <div id="modal-how-to-play" class="modal-backdrop home-modal">
+    <div class="dialog-card modal-surface modal-demo">
+      <div class="modal-top">
+        <h3 class="modal-title">Как играть</h3>
+        <button id="btn-close-how-to-play" class="btn-ghost modal-close-btn" aria-label="Закрыть">✕</button>
+      </div>
+
       <div class="dialog-body">
         <div class="demo-intro-steps">
           <ul class="demo-steps-list">
@@ -496,75 +507,84 @@
         </div>
       </div>
 
-      <div class="dialog-footer clean-footer">
-        <button id="btn-demo-intro-cancel" class="btn-ghost">Отмена</button>
-        <button id="btn-demo-intro-start" class="btn-ucl-primary btn-start-match">▶ Демо-матч</button>
+      <div class="dialog-footer clean-footer footer-end">
+        <button id="btn-ok-how-to-play" class="btn-ide-primary">Понятно</button>
       </div>
     </div>
-  </section>
+  </div>
 
   <!-- =================================================================
        SCREEN 6: MATCH VIEW
        ================================================================= -->
   <section id="screen-match" class="screen">
+    <header class="match-toolbar">
+      <div class="toolbar-group">
+        <button id="btn-match-exit" class="btn-ghost btn-ucl-back">← Выход</button>
+        <div class="toolbar-divider match-toolbar-divider"></div>
+
+        <div class="tv-scoreboard">
+          <div class="tv-accent-bar"></div>
+          <div class="tv-team">
+            <span id="tv-kit-a" class="tv-kit" style="background: #ef4444;"></span>
+            <span id="tv-name-a">ARS</span>
+          </div>
+          <div id="tv-score" class="tv-score">0 : 0</div>
+          <div class="tv-team">
+            <span id="tv-name-b">BOU</span>
+            <span id="tv-kit-b" class="tv-kit" style="background: #38bdf8;"></span>
+          </div>
+          <div id="tv-clock" class="tv-clock">00:00</div>
+        </div>
+      </div>
+
+      <div class="toolbar-group match-toolbar-right">
+        <span id="tv-fulltime-label" class="tv-fulltime-label">МАТЧ ЗАВЕРШЁН</span>
+        <div class="view-mode-toggle" id="match-view-toggle" role="group" aria-label="Режим отображения поля">
+          <button class="view-mode-btn active" data-view="2d">Tactic</button>
+          <button class="view-mode-btn" data-view="3d">Realistic</button>
+        </div>
+        <div id="match-editor-divider" class="toolbar-divider match-toolbar-divider"></div>
+        <button id="btn-match-editor" class="btn-ide-primary btn-match-editor" data-tooltip="Перейти к редактированию своей команды">✎ Редактор</button>
+      </div>
+    </header>
+
     <div class="match-main">
       <div class="match-stage">
         <div id="match-pitch-col" class="match-pitch-col">
-          <div class="match-scoreboard-row">
-            <div class="match-top-left">
-              <button id="btn-match-exit" class="btn-ghost btn-ucl-back">← Выход</button>
-
-              <div class="tv-scoreboard">
-                <div class="tv-accent-bar"></div>
-                <div class="tv-team">
-                  <span id="tv-kit-a" class="tv-kit" style="background: #ef4444;"></span>
-                  <span id="tv-name-a">ARS</span>
-                </div>
-                <div id="tv-score" class="tv-score">0 : 0</div>
-                <div class="tv-team">
-                  <span id="tv-name-b">BOU</span>
-                  <span id="tv-kit-b" class="tv-kit" style="background: #38bdf8;"></span>
-                </div>
-                <div id="tv-clock" class="tv-clock">00:00</div>
-              </div>
-            </div>
-
-            <div class="match-top-right">
-              <span id="tv-fulltime-label" class="tv-fulltime-label">МАТЧ ЗАВЕРШЁН</span>
-              <div class="view-mode-toggle" id="match-view-toggle" role="group" aria-label="Режим отображения поля">
-                <button class="view-mode-btn active" data-view="3d">Realistic</button>
-                <button class="view-mode-btn" data-view="2d">Tactic</button>
-              </div>
-            </div>
-          </div>
-
           <canvas id="match-canvas"></canvas>
         </div>
       </div>
 
       <aside class="match-sidebar">
-        <div class="ucl-sidebar-accent"></div>
-        <div class="match-sidebar-header">
-          <span>СТАТИСТИКА МАТЧА</span>
-        </div>
-        <div class="stats-teams-row">
-          <div class="stats-team-label">
-            <span id="stats-kit-a" class="stats-kit-bar" style="background: #ef4444;"></span>
-            <span id="stats-name-a">ARS</span>
+        <div class="accordion-section open" id="sec-match-stats">
+          <div class="accordion-header match-sidebar-header" data-toggle="sec-match-stats">
+            <div class="accordion-header-left">
+              <span class="accordion-chevron">▾</span>
+              <span>Статистика матча</span>
+            </div>
           </div>
-          <div class="stats-team-label right">
-            <span id="stats-name-b">BOU</span>
-            <span id="stats-kit-b" class="stats-kit-bar" style="background: #38bdf8;"></span>
+          <div class="accordion-body">
+            <div class="stats-teams-row">
+              <div class="stats-team-label">
+                <span id="stats-kit-a" class="stats-kit-bar" style="background: #ef4444;"></span>
+                <span id="stats-name-a">ARS</span>
+              </div>
+              <div class="stats-team-label right">
+                <span id="stats-name-b">BOU</span>
+                <span id="stats-kit-b" class="stats-kit-bar" style="background: #38bdf8;"></span>
+              </div>
+            </div>
+            <div id="match-stats-list" class="match-stats-list"></div>
           </div>
         </div>
-        <div id="match-stats-list" class="match-stats-list"></div>
       </aside>
     </div>
 
     <div class="match-controls">
-      <button id="btn-match-pause" class="btn-ucl-primary btn-match-pause" data-tooltip="Пауза / Продолжить (Space)">⏸ Пауза</button>
+      <button id="btn-match-pause" class="btn-match-pause" data-tooltip="Пауза / Продолжить (Space)">⏸ Пауза</button>
 
       <div class="timeline-wrap">
+        <span id="timeline-current" class="timeline-time">00:00</span>
         <div id="timeline-bar" class="timeline-bar" data-tooltip="Перемотка доступна в пределах просимулированного времени (← / → шаг 5с)">
           <div class="timeline-track">
             <div id="timeline-simulated" class="timeline-simulated"></div>
@@ -573,10 +593,7 @@
           <div id="timeline-sim-marker" class="timeline-sim-marker"></div>
           <div id="timeline-thumb" class="timeline-thumb"></div>
         </div>
-        <div class="timeline-meta">
-          <span id="timeline-current">00:00</span>
-          <span id="timeline-sim-limit">00:00 / 02:00</span>
-        </div>
+        <span id="timeline-sim-limit" class="timeline-time timeline-limit">00:00 / 02:00</span>
       </div>
     </div>
   </section>

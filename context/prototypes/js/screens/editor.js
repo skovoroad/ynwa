@@ -347,6 +347,14 @@
 
     $('btn-save-version').addEventListener('click', saveAndCompile);
 
+    $('btn-editor-match').addEventListener('click', () => {
+      if (state.dirty) saveAndCompile();
+      App.State.matchSelection.myTeamId = state.activeTeamId;
+      App.State.matchSelection.myTacticId = state.activeTacticId;
+      state.isDemoMatch = false;
+      App.MatchSetupScreen.openModal({ keepScreen: true });
+    });
+
     // Pitch mode strip
     $$('#pitch-mode-strip .strip-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

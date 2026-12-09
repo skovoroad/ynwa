@@ -1,4 +1,4 @@
-/* Screens 2 (Create Team) and 3 (My Teams) */
+/* Unified Modal: My Teams + Create Team (Variant A: tabs when 1+ teams, direct create when 0) */
 (function (App) {
   'use strict';
 
@@ -7,11 +7,7 @@
   const { state, getPrimaryVersion } = App.State;
   const { $, escapeHtml, renderTemplateCards } = App.UI;
 
-  /* Screen 2: Create Team */
-  function openCreate(origin = 'select') {
-    state.createOrigin = origin;
-    App.Router.showScreen('create');
-  }
+  let activeTab = 'list'; // 'list' | 'create'
 
   function updateCreateSubmitState() {
     const input = $('input-team-name');
@@ -63,30 +59,11 @@
     App.EditorScreen.openTeam(newTeam.id);
   }
 
-  /* Screen 3: My Teams */
   function renderSelectList() {
     const list = $('select-team-list');
-    const searchWrap = document.querySelector('.select-search-wrap');
-    const headerCreateBtn = $('btn-select-create');
     const query = ($('input-select-search').value || '').trim().toLowerCase();
     list.innerHTML = '';
 
-    if (state.teams.length === 0) {
-      searchWrap.hidden = true;
-      headerCreateBtn.hidden = true;
-      list.innerHTML = `
-        <div class="empty-teams-state">
-          <p class="empty-card-title">У вас пока нет команд</p>
-          <p class="empty-card-sub">Создайте команду из готового шаблона расстановки и логики, чтобы начать работу.</p>
-          <button id="btn-empty-create-team" class="btn-ide-primary">+ Создать первую команду</button>
-        </div>
-      `;
-      $('btn-empty-create-team').addEventListener('click', () => openCreate('select'));
-      return;
-    }
-
-    searchWrap.hidden = false;
-    headerCreateBtn.hidden = false;
     const filtered = state.teams.filter((t) => t.name.toLowerCase().includes(query));
     if (filtered.length === 0) {
       list.innerHTML = '<div class="empty-search-state">Команды не найдены</div>';
@@ -126,8 +103,42 @@
     setTimeout(() => searchInput.focus(), 30);
   }
 
+  function setTab(tab) {
+    const hasTeams = state.teams.length > 0;
+    activeTab = hasTeams ? tab : 'create';
+
+    $('teams-modal-tabs').hidden = !hasTeams;
+    $('teams-modal-single-title').hidden = hasTeams;
+    $('tab-teams-count').textContent = String(state.teams.length);
+
+    const isList = activeTab === 'list';
+    $('tab-teams-list').classList.toggle('active', isList);
+    $('tab-teams-list').setAttribute('aria-selected', String(isList));
+    $('tab-teams-create').classList.toggle('active', !isList);
+    $('tab-teams-create').setAttribute('aria-selected', String(!isList));
+
+    $('teams-tab-list').hidden = !isList;
+    $('teams-tab-create').hidden = isList;
+
+    if (isList) {
+      renderSelect();
+    } else {
+      renderCreate();
+    }
+  }
+
+  function openModal(initialTab = null) {
+    const tab = initialTab || (state.teams.length > 0 ? 'list' : 'create');
+    App.Router.openHomeModal('modal-teams');
+    setTab(tab);
+  }
+
   function init() {
-    $('btn-cancel-create').addEventListener('click', () => App.Router.showScreen(state.createOrigin || 'select'));
+    $('tab-teams-list').addEventListener('click', () => setTab('list'));
+    $('tab-teams-create').addEventListener('click', () => setTab('create'));
+    $('btn-close-teams-modal').addEventListener('click', () => App.Router.closeHomeModals());
+
+    $('btn-cancel-create').addEventListener('click', () => App.Router.closeHomeModals());
     $('btn-confirm-create').addEventListener('click', submitCreateTeam);
     $('input-team-name').addEventListener('input', updateCreateSubmitState);
     $('input-team-name').addEventListener('keydown', (e) => {
@@ -135,9 +146,8 @@
     });
 
     $('input-select-search').addEventListener('input', renderSelectList);
-    $('btn-select-create').addEventListener('click', () => openCreate('select'));
   }
 
-  App.TeamsScreen = { init, openCreate, renderCreate, renderSelect };
+  App.TeamsScreen = { init, openModal };
 })(window.YNWA = window.YNWA || {});
 

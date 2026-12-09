@@ -7,10 +7,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background:
-    radial-gradient(circle at 22% 24%, rgba(16, 185, 129, 0.17), transparent 44%),
-    radial-gradient(circle at 78% 76%, rgba(29, 78, 216, 0.2), transparent 48%),
-    var(--bg-canvas);
+  background: var(--bg-canvas);
   position: relative;
 }
 
@@ -132,6 +129,17 @@
   color: #ffffff;
 }
 
+.home-btn.guide-path {
+  border-left-color: var(--hairline-strong);
+  color: var(--text-secondary);
+}
+
+.home-btn.guide-path:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  border-left-color: var(--text-secondary);
+  color: var(--text-primary);
+}
+
 .home-links {
   margin-top: 20px;
   display: flex;
@@ -170,10 +178,65 @@
 }
 
 /* =====================================================================
-   SCREEN 3: MY TEAMS
+   MODAL: MY TEAMS + CREATE TEAM (Unified Launcher, Variant A)
    ===================================================================== */
+.dialog-card.modal-teams {
+  width: 540px;
+}
+
+.dialog-card.modal-demo {
+  width: 560px;
+}
+
+.modal-teams-top {
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.modal-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.modal-tab {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.modal-tab:hover:not(.active) {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border-color: var(--hairline);
+}
+
+.modal-tab.active {
+  color: var(--ide-accent-text);
+  background: var(--ide-accent-soft);
+  border-color: var(--ide-accent-border);
+}
+
+.modal-tab-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+  margin-left: 4px;
+}
+
+.modal-tab-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .select-search-wrap {
-  padding: 8px 20px 4px;
+  padding: 14px 20px 4px;
 }
 
 .select-search-wrap input {
@@ -182,7 +245,7 @@
 
 .select-list-body {
   padding-top: 10px;
-  max-height: 56vh;
+  max-height: 52vh;
 }
 
 .team-list {

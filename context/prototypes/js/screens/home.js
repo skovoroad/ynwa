@@ -18,10 +18,8 @@
       : `Прототип: ${count} команд -> сбросить в 0`;
   }
 
-  function openDemoIntro(origin = 'home') {
-    state.isDemoMatch = true;
-    state.matchOrigin = origin;
-    App.Router.showScreen('demo-intro');
+  function openHowToPlay() {
+    App.Router.openHomeModal('modal-how-to-play');
   }
 
   function launchDemoMatch() {
@@ -30,17 +28,16 @@
   }
 
   function init() {
-    $('btn-home-select').addEventListener('click', () => App.Router.showScreen('select'));
+    $('btn-home-select').addEventListener('click', () => App.TeamsScreen.openModal());
     $('btn-home-play').addEventListener('click', () => {
       state.isDemoMatch = false;
-      state.matchOrigin = 'match-setup';
-      App.Router.showScreen('match-setup');
+      App.MatchSetupScreen.openModal();
     });
+    $('btn-home-howto').addEventListener('click', openHowToPlay);
 
-    $('link-home-demo').addEventListener('click', () => openDemoIntro('home'));
-    $('btn-demo-intro-start').addEventListener('click', launchDemoMatch);
-    $('btn-demo-intro-cancel').addEventListener('click', () => App.Router.showScreen(state.matchOrigin || 'home'));
-    $('link-home-howto').addEventListener('click', () => openHelpModal('howto'));
+    $('link-home-demo').addEventListener('click', launchDemoMatch);
+    $('btn-close-how-to-play').addEventListener('click', () => App.Router.closeHomeModals());
+    $('btn-ok-how-to-play').addEventListener('click', () => App.Router.closeHomeModals());
 
     $('btn-proto-toggle-teams').addEventListener('click', () => {
       if (state.teams.length === 0) {
@@ -54,6 +51,6 @@
     });
   }
 
-  App.HomeScreen = { init, render, openDemoIntro };
+  App.HomeScreen = { init, render, launchDemoMatch };
 })(window.YNWA = window.YNWA || {});
 
