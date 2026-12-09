@@ -1,4 +1,4 @@
-/* Screen 6: Match Broadcast View (simulation loop, HUD, stats sidebar, timeline scrubbing) */
+/* Screen 3: Match Broadcast View (simulation loop, HUD, stats sidebar, timeline scrubbing) */
 (function (App) {
   'use strict';
 
@@ -325,6 +325,13 @@
       stop();
       App.EditorScreen.openTeam(matchSelection.myTeamId, matchSelection.myTacticId);
     });
+
+    const statsHdr = document.querySelector('#sec-match-stats .match-sidebar-header');
+    if (statsHdr) {
+      statsHdr.addEventListener('click', () => {
+        $('sec-match-stats').classList.toggle('open');
+      });
+    }
 
     initTimelineScrubbing();
   }

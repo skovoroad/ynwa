@@ -1,4 +1,4 @@
-/* Screen 5: Match Setup (My Team vs Searchable Opponent, Home/Away Swap) */
+/* Match Setup Modal (My Team vs Searchable Opponent, Home/Away Swap) */
 (function (App) {
   'use strict';
 
@@ -123,12 +123,12 @@
 
   function openModal({ keepScreen = false } = {}) {
     render();
-    App.Router.openHomeModal('modal-match-setup', { keepScreen });
+    App.Router.openModal('modal-match-setup', { keepScreen });
   }
 
   function init() {
-    $('btn-close-match-setup').addEventListener('click', () => App.Router.closeHomeModals());
-    $('btn-cancel-match-setup').addEventListener('click', () => App.Router.closeHomeModals());
+    $('btn-close-match-setup').addEventListener('click', () => App.Router.closeModals());
+    $('btn-cancel-match-setup').addEventListener('click', () => App.Router.closeModals());
 
     $('btn-match-create-team').addEventListener('click', () => App.TeamsScreen.openModal('create'));
     $('btn-setup-demo-match').addEventListener('click', () => App.HomeScreen.launchDemoMatch());
@@ -155,6 +155,14 @@
     });
 
     $('btn-fix-my-tactic').addEventListener('click', () => {
+      if (
+        App.Router.isScreenActive('editor')
+        && state.activeTeamId === matchSelection.myTeamId
+        && state.activeTacticId === matchSelection.myTacticId
+      ) {
+        App.Router.closeModals();
+        return;
+      }
       App.EditorScreen.openTeam(matchSelection.myTeamId, matchSelection.myTacticId);
     });
 

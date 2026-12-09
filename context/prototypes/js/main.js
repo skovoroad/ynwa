@@ -1,33 +1,32 @@
-/* Application router, global shortcuts, resize handling, and bootstrap */
+/* Application router, modal overlay manager, global shortcuts, and bootstrap */
 (function (App) {
   'use strict';
 
-  const { state } = App.State;
   const { $, $$, closeHelpModal, initHelpModal, initTooltip } = App.UI;
 
-  const HOME_MODAL_IDS = ['modal-teams', 'modal-match-setup', 'modal-how-to-play'];
+  const OVERLAY_MODAL_IDS = ['modal-teams', 'modal-match-setup', 'modal-how-to-play'];
 
   function isScreenActive(id) {
     const el = $(`screen-${id}`);
     return Boolean(el && el.classList.contains('active'));
   }
 
-  function closeHomeModals() {
-    HOME_MODAL_IDS.forEach((id) => {
+  function closeModals() {
+    OVERLAY_MODAL_IDS.forEach((id) => {
       const el = $(id);
       if (el) el.classList.remove('open');
     });
   }
 
-  function openHomeModal(modalId, { keepScreen = false } = {}) {
+  function openModal(modalId, { keepScreen = false } = {}) {
     if (!keepScreen && !isScreenActive('home')) showScreen('home');
-    closeHomeModals();
+    closeModals();
     const el = $(modalId);
     if (el) el.classList.add('open');
   }
 
   function showScreen(id) {
-    closeHomeModals();
+    closeModals();
     $$('.screen').forEach((el) => el.classList.remove('active'));
     $(`screen-${id}`).classList.add('active');
 
@@ -75,28 +74,24 @@
           App.EditorScreen.closeNewTacticModal();
           return;
         }
-        if (HOME_MODAL_IDS.some((id) => $(id).classList.contains('open'))) {
-          closeHomeModals();
+        if (OVERLAY_MODAL_IDS.some((id) => $(id).classList.contains('open'))) {
+          closeModals();
         }
       }
     });
   }
 
-  function initHomeModalBackdrops() {
-    HOME_MODAL_IDS.forEach((id) => {
+  function initOverlayBackdrops() {
+    OVERLAY_MODAL_IDS.forEach((id) => {
       const backdrop = $(id);
       if (!backdrop) return;
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) closeHomeModals();
+        if (e.target === backdrop) closeModals();
       });
     });
   }
 
   function bootstrap() {
-    $$('[data-nav]').forEach((btn) => {
-      btn.addEventListener('click', () => showScreen(btn.dataset.nav));
-    });
-
     window.addEventListener('resize', () => {
       if (isScreenActive('editor')) App.TacticalPitch.resize();
       if (isScreenActive('match')) App.MatchScreen.resize();
@@ -104,7 +99,7 @@
 
     initHelpModal();
     initTooltip();
-    initHomeModalBackdrops();
+    initOverlayBackdrops();
     App.HomeScreen.init();
     App.TeamsScreen.init();
     App.EditorScreen.init();
@@ -115,7 +110,7 @@
     App.HomeScreen.render();
   }
 
-  App.Router = { showScreen, isScreenActive, openHomeModal, closeHomeModals };
+  App.Router = { showScreen, isScreenActive, openModal, closeModals };
 
   bootstrap();
 })(window.YNWA = window.YNWA || {});

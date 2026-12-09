@@ -41,8 +41,6 @@
   --ucl-blue: #1d4ed8;
   --ucl-cyan: #38bdf8;
   --ucl-gradient: linear-gradient(135deg, #1d4ed8 0%, #0284c7 60%, #38bdf8 100%);
-  --ucl-hud-bg: rgba(6, 16, 34, 0.9);
-  --ucl-hud-border: rgba(56, 189, 248, 0.4);
 
   /* Semantic statuses */
   --status-ok: #34d399;

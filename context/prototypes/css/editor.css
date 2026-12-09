@@ -1,4 +1,4 @@
-/* Screen 4: Team Editor (IDE) */
+/* Screen 2: Team Editor (IDE) */
 
 #screen-editor {
   flex-direction: column;
@@ -16,19 +16,6 @@
   justify-content: space-between;
   gap: 10px;
   flex-shrink: 0;
-}
-
-.toolbar-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.toolbar-divider {
-  width: 1px;
-  height: 22px;
-  background: var(--hairline);
-  margin: 0 2px;
 }
 
 .toolbar-team-crumb {
@@ -350,25 +337,13 @@
   vertical-align: middle;
 }
 
-/* Right code pane (collapsible accordion) */
+/* Right code pane (collapsible accordion — base rules in components.css) */
 .code-pane {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-canvas);
-}
-
-.accordion-section {
-  display: flex;
-  flex-direction: column;
-  min-height: 32px;
-  overflow: hidden;
-}
-
-.accordion-section.open {
-  flex: 1 1 0;
-  min-height: 90px;
 }
 
 .accordion-section.sec-preamble.open {
@@ -385,25 +360,6 @@
   min-height: 90px;
 }
 
-.accordion-header {
-  height: 32px;
-  padding: 0 12px;
-  background: var(--bg-surface);
-  border-top: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
 .sec-preamble .accordion-header {
   border-left: 3px solid var(--ide-accent);
 }
@@ -416,26 +372,9 @@
   border-left: 3px solid var(--text-muted);
 }
 
-.accordion-header:hover {
+.code-pane .accordion-header:hover {
   background: #1c2937;
   color: #ffffff;
-}
-
-.accordion-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.accordion-chevron {
-  display: inline-block;
-  width: 12px;
-  color: var(--ide-accent);
-  transition: transform 0.12s;
-}
-
-.accordion-section:not(.open) .accordion-chevron {
-  transform: rotate(-90deg);
 }
 
 .accordion-meta {
@@ -443,18 +382,6 @@
   text-transform: none;
   letter-spacing: 0;
   color: var(--text-muted);
-}
-
-.accordion-body {
-  display: none;
-  flex: 1;
-  min-height: 0;
-  position: relative;
-}
-
-.accordion-section.open .accordion-body {
-  display: flex;
-  flex-direction: column;
 }
 
 .accordion-section.open .accordion-body.handler-body {

@@ -1,4 +1,4 @@
-/* Screen 4: Team Editor (IDE toolbar, tactical pitch, handler/preamble/errors accordion) */
+/* Screen 2: Team Editor (IDE toolbar, tactical pitch, handler/preamble/errors accordion) */
 (function (App) {
   'use strict';
 
@@ -363,11 +363,11 @@
       });
     });
 
-    // Accordion headers (reset custom flex heights on toggle so open panes rebalance)
-    $$('.accordion-header').forEach((hdr) => {
+    // Accordion headers scoped to IDE (reset custom flex heights on toggle so open panes rebalance)
+    $$('#screen-editor .accordion-header').forEach((hdr) => {
       hdr.addEventListener('click', () => {
         $(hdr.dataset.toggle).classList.toggle('open');
-        $$('.accordion-section').forEach((sec) => { sec.style.flex = ''; });
+        $$('#screen-editor .accordion-section').forEach((sec) => { sec.style.flex = ''; });
       });
     });
 

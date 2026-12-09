@@ -1,4 +1,4 @@
-/* Screens 1 (Home), 3 (My Teams), and 5B (Demo Intro) */
+/* Screen 1 (Home) and Launcher Modals (My Teams / Create Team, How to Play) */
 
 /* =====================================================================
    SCREEN 1: HOME
@@ -148,11 +148,6 @@
   gap: 8px;
 }
 
-.home-links-sep {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
 .proto-state-btn {
   position: absolute;
   right: 16px;
@@ -277,9 +272,10 @@
 }
 
 .team-swatch {
-  width: 8px;
-  height: 22px;
-  border-radius: var(--radius-sm);
+  width: 5px;
+  height: 16px;
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
 .team-row-text {
@@ -318,7 +314,7 @@
 }
 
 /* =====================================================================
-   SCREEN 5B: DEMO MATCH INTRO
+   MODAL: HOW TO PLAY
    ===================================================================== */
 .demo-intro-steps {
   display: flex;

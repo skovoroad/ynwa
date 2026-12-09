@@ -1,4 +1,4 @@
-/* Screens 5 (Match Setup) and 6 (Match Broadcast View) — Champions League Theme */
+/* Match Setup Modal and Screen 3 (Match Broadcast View) — Champions League Theme */
 
 /* =====================================================================
    MODAL: MATCH SETUP (UCL Theme over Home)
@@ -94,8 +94,8 @@
 }
 
 .team-swatch-dot {
-  width: 8px;
-  height: 24px;
+  width: 5px;
+  height: 16px;
   border-radius: 2px;
   flex-shrink: 0;
 }
@@ -233,8 +233,8 @@
 }
 
 .opponent-swatch {
-  width: 6px;
-  height: 18px;
+  width: 5px;
+  height: 16px;
   border-radius: 2px;
   flex-shrink: 0;
 }
@@ -305,7 +305,7 @@
 }
 
 /* =====================================================================
-   SCREEN 6: MATCH VIEW (Broadcast Console — Shared IDE Shell + UCL Theme)
+   SCREEN 3: MATCH VIEW (Broadcast Console — Shared IDE Shell + UCL Theme)
    ===================================================================== */
 #screen-match {
   flex-direction: column;

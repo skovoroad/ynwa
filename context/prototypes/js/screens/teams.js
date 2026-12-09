@@ -129,16 +129,16 @@
 
   function openModal(initialTab = null) {
     const tab = initialTab || (state.teams.length > 0 ? 'list' : 'create');
-    App.Router.openHomeModal('modal-teams');
+    App.Router.openModal('modal-teams');
     setTab(tab);
   }
 
   function init() {
     $('tab-teams-list').addEventListener('click', () => setTab('list'));
     $('tab-teams-create').addEventListener('click', () => setTab('create'));
-    $('btn-close-teams-modal').addEventListener('click', () => App.Router.closeHomeModals());
+    $('btn-close-teams-modal').addEventListener('click', () => App.Router.closeModals());
 
-    $('btn-cancel-create').addEventListener('click', () => App.Router.closeHomeModals());
+    $('btn-cancel-create').addEventListener('click', () => App.Router.closeModals());
     $('btn-confirm-create').addEventListener('click', submitCreateTeam);
     $('input-team-name').addEventListener('input', updateCreateSubmitState);
     $('input-team-name').addEventListener('keydown', (e) => {
