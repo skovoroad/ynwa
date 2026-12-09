@@ -177,33 +177,36 @@
   display: flex;
 }
 
-/* Vertical icon strips */
+/* Vertical tab strips (seamless border with active content pane) */
 .icon-strip {
   width: 44px;
-  background: var(--bg-canvas);
-  border-right: 1px solid var(--hairline);
+  background: #06090d;
+  border-right: 1px solid rgba(16, 185, 129, 0.3);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 8px 0;
-  gap: 6px;
+  align-items: stretch;
+  padding: 8px 0 8px 5px;
+  gap: 5px;
   flex-shrink: 0;
+  position: relative;
+  z-index: 2;
 }
 
 .icon-strip-divider {
-  width: 24px;
+  width: 22px;
   height: 1px;
   background: var(--hairline);
-  margin: 4px 0;
+  margin: 4px auto;
 }
 
 .strip-btn {
-  width: 34px;
+  width: auto;
   height: 34px;
   padding: 0;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-right: none;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
   color: var(--text-secondary);
   position: relative;
   font-family: var(--font-mono);
@@ -211,32 +214,27 @@
   font-weight: 600;
 }
 
-.strip-btn:hover {
+.strip-btn:hover:not(.active) {
   color: var(--text-primary);
-  background: var(--bg-surface);
+  background: rgba(255, 255, 255, 0.04);
   border-color: var(--hairline);
+  border-right: none;
 }
 
 .strip-btn.active {
   color: var(--ide-accent-text);
-  background: var(--ide-accent-soft);
-  border-color: var(--ide-accent-border);
-}
-
-.strip-btn.active::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  background: var(--ide-accent-text);
+  background: var(--bg-canvas);
+  border-color: rgba(16, 185, 129, 0.3);
+  border-left: 2px solid var(--ide-accent-text);
+  border-right: none;
+  margin-right: -1px;
+  z-index: 2;
 }
 
 .strip-btn .err-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 4px;
+  right: 4px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -248,12 +246,14 @@
   display: block;
 }
 
-/* Left tactical pitch pane */
+/* Left tactical pitch pane (shares frame with active pitch tab) */
 .pitch-pane {
   width: clamp(300px, 35vw, 42%);
   min-width: 280px;
   max-width: 55%;
   background: var(--bg-canvas);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-left: none;
   display: flex;
   flex-direction: column;
   padding: 10px 14px;
@@ -422,20 +422,29 @@
   width: 56px;
 }
 
-/* Compact handler icon strip inside Handler section */
+/* Compact handler vertical tab strip inside Handler section */
 .icon-strip.in-handler {
-  width: 36px;
-  padding: 4px 0;
+  width: 38px;
+  padding: 4px 0 4px 4px;
   gap: 2px;
-  overflow-y: auto;
-  background: #101923;
+  overflow: visible;
+  background: #080d14;
+  border-right: 1px solid rgba(56, 189, 248, 0.32);
 }
 
 .icon-strip.in-handler .strip-btn {
-  width: 26px;
   height: 24px;
   font-size: 11px;
   flex-shrink: 0;
+}
+
+.icon-strip.in-handler .strip-btn.active {
+  color: #7dd3fc;
+  background: #0e151e;
+  border-color: rgba(56, 189, 248, 0.32);
+  border-left: 2px solid var(--ucl-cyan);
+  border-right: none;
+  margin-right: -1px;
 }
 
 .icon-strip.in-handler .ui-icon {
@@ -445,13 +454,7 @@
 
 .icon-strip.in-handler .icon-strip-divider {
   width: 18px;
-  margin: 2px 0;
-}
-
-.icon-strip.in-handler .strip-btn.active::before {
-  left: -4px;
-  top: 4px;
-  bottom: 4px;
+  margin: 2px auto;
 }
 
 /* Code editors */
@@ -475,6 +478,9 @@
 .sec-handler .code-textarea {
   background: #0e151e;
   color: #d4e8f4;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-left: none;
+  border-top: none;
 }
 
 .code-textarea:focus {
@@ -482,7 +488,8 @@
 }
 
 .sec-handler .code-textarea:focus {
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25);
+  box-shadow: none;
+  border-color: rgba(56, 189, 248, 0.48);
 }
 
 /* Compilation errors panel */
