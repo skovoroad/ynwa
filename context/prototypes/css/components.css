@@ -426,12 +426,6 @@ select:focus {
   color: var(--text-primary);
 }
 
-.template-desc {
-  font-size: 12px;
-  line-height: 1.38;
-  color: var(--text-secondary);
-}
-
 /* Empty states */
 .empty-search-state {
   padding: 20px 12px;

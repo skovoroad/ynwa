@@ -59,6 +59,12 @@
         return;
       }
 
+      if ($('modal-how-to-play').classList.contains('open') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        App.HomeScreen.stepGuide(e.key === 'ArrowLeft' ? -1 : 1);
+        return;
+      }
+
       if (isScreenActive('match') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         App.MatchScreen.scrubByDelta(e.key === 'ArrowLeft' ? -5 : 5);

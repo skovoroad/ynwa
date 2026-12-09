@@ -1,4 +1,4 @@
-/* Unified Modal: My Teams + Create Team (Variant A: tabs when 1+ teams, direct create when 0) */
+/* Unified Modal: My Teams (Two-column: Create new OR Select existing) */
 (function (App) {
   'use strict';
 
@@ -7,7 +7,7 @@
   const { state, getPrimaryVersion } = App.State;
   const { $, escapeHtml, renderTemplateCards } = App.UI;
 
-  let activeTab = 'list'; // 'list' | 'create'
+  let selectedTeamId = null;
 
   function updateCreateSubmitState() {
     const input = $('input-team-name');
@@ -30,7 +30,7 @@
     return true;
   }
 
-  function renderCreate() {
+  function renderCreateColumn() {
     $('input-team-name').value = '';
     $('create-team-error').textContent = '';
     const onSelect = (id) => {
@@ -39,7 +39,6 @@
     };
     renderTemplateCards('create-template-grid', state.createTemplateId, onSelect);
     updateCreateSubmitState();
-    setTimeout(() => $('input-team-name').focus(), 30);
   }
 
   function submitCreateTeam() {
@@ -59,16 +58,38 @@
     App.EditorScreen.openTeam(newTeam.id);
   }
 
-  function renderSelectList() {
+  function renderSelectColumn() {
+    const col = $('teams-select-col');
+    const searchInput = $('input-select-search');
     const list = $('select-team-list');
-    const query = ($('input-select-search').value || '').trim().toLowerCase();
+    const selectBtn = $('btn-confirm-select');
+    const hasTeams = state.teams.length > 0;
+
+    col.classList.toggle('is-empty', !hasTeams);
+    searchInput.disabled = !hasTeams;
     list.innerHTML = '';
 
+    if (!hasTeams) {
+      selectedTeamId = null;
+      selectBtn.disabled = true;
+      list.innerHTML = '<div class="empty-search-state">Пока нет созданных команд.<br>Создайте первую команду слева.</div>';
+      return;
+    }
+
+    const query = (searchInput.value || '').trim().toLowerCase();
     const filtered = state.teams.filter((t) => t.name.toLowerCase().includes(query));
+
     if (filtered.length === 0) {
+      selectedTeamId = null;
+      selectBtn.disabled = true;
       list.innerHTML = '<div class="empty-search-state">Команды не найдены</div>';
       return;
     }
+
+    if (!filtered.some((t) => t.id === selectedTeamId)) {
+      selectedTeamId = filtered[0].id;
+    }
+    selectBtn.disabled = false;
 
     filtered.forEach((team) => {
       const hasValidTactic = team.tactics.some((tac) => getPrimaryVersion(tac).valid);
@@ -77,7 +98,7 @@
       const badgeTip = hasValidTactic ? 'Готова к матчу' : 'Есть ошибки компиляции';
 
       const row = document.createElement('div');
-      row.className = 'team-row';
+      row.className = 'team-row' + (team.id === selectedTeamId ? ' selected' : '');
       row.innerHTML = `
         <div class="team-row-info">
           <div class="team-swatch" style="background: ${team.color};"></div>
@@ -88,64 +109,52 @@
         </div>
         <div class="team-row-right">
           <span class="status-badge ${badgeClass}" data-tooltip="${badgeTip}">${badgeGlyph}</span>
-          <span class="team-row-arrow">→</span>
         </div>
       `;
-      row.addEventListener('click', () => App.EditorScreen.openTeam(team.id));
+      row.addEventListener('click', () => {
+        selectedTeamId = team.id;
+        renderSelectColumn();
+      });
+      row.addEventListener('dblclick', () => {
+        selectedTeamId = team.id;
+        submitSelectTeam();
+      });
       list.appendChild(row);
     });
   }
 
-  function renderSelect() {
-    const searchInput = $('input-select-search');
-    searchInput.value = '';
-    renderSelectList();
-    setTimeout(() => searchInput.focus(), 30);
+  function submitSelectTeam() {
+    if (!selectedTeamId) return;
+    App.EditorScreen.openTeam(selectedTeamId);
   }
 
-  function setTab(tab) {
-    const hasTeams = state.teams.length > 0;
-    activeTab = hasTeams ? tab : 'create';
-
-    $('teams-modal-tabs').hidden = !hasTeams;
-    $('teams-modal-single-title').hidden = hasTeams;
-    $('tab-teams-count').textContent = String(state.teams.length);
-
-    const isList = activeTab === 'list';
-    $('tab-teams-list').classList.toggle('active', isList);
-    $('tab-teams-list').setAttribute('aria-selected', String(isList));
-    $('tab-teams-create').classList.toggle('active', !isList);
-    $('tab-teams-create').setAttribute('aria-selected', String(!isList));
-
-    $('teams-tab-list').hidden = !isList;
-    $('teams-tab-create').hidden = isList;
-
-    if (isList) {
-      renderSelect();
-    } else {
-      renderCreate();
-    }
-  }
-
-  function openModal(initialTab = null) {
-    const tab = initialTab || (state.teams.length > 0 ? 'list' : 'create');
+  function openModal(focusMode = null) {
+    selectedTeamId = state.activeTeamId || (state.teams[0] ? state.teams[0].id : null);
+    $('input-select-search').value = '';
+    renderCreateColumn();
+    renderSelectColumn();
     App.Router.openModal('modal-teams');
-    setTab(tab);
+
+    const focusCreate = focusMode === 'create' || state.teams.length === 0;
+    setTimeout(() => {
+      (focusCreate ? $('input-team-name') : $('input-select-search')).focus();
+    }, 30);
   }
 
   function init() {
-    $('tab-teams-list').addEventListener('click', () => setTab('list'));
-    $('tab-teams-create').addEventListener('click', () => setTab('create'));
     $('btn-close-teams-modal').addEventListener('click', () => App.Router.closeModals());
-
-    $('btn-cancel-create').addEventListener('click', () => App.Router.closeModals());
     $('btn-confirm-create').addEventListener('click', submitCreateTeam);
+    $('btn-confirm-select').addEventListener('click', submitSelectTeam);
+
     $('input-team-name').addEventListener('input', updateCreateSubmitState);
     $('input-team-name').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) submitCreateTeam();
     });
 
-    $('input-select-search').addEventListener('input', renderSelectList);
+    $('input-select-search').addEventListener('input', renderSelectColumn);
+    $('input-select-search').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) submitSelectTeam();
+    });
   }
 
   App.TeamsScreen = { init, openModal };

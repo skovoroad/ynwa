@@ -34,20 +34,17 @@
     matchSelection.myTacticId = myTac.id;
 
     const myPrimary = getPrimaryVersion(myTac);
+    const statusRow = $('match-my-status-row');
     const myStatusEl = $('match-my-status');
-    const myFixBtn = $('btn-fix-my-tactic');
 
     if (myPrimary.valid) {
-      myStatusEl.className = 'version-pill ok';
-      myStatusEl.textContent = `✓ ${myPrimary.name} · готова`;
-      myFixBtn.hidden = true;
+      statusRow.hidden = true;
     } else {
-      myStatusEl.className = 'version-pill err';
+      statusRow.hidden = false;
       myStatusEl.textContent = `! ${myPrimary.name} · ошибки (${myPrimary.errors.length})`;
-      myFixBtn.hidden = false;
     }
 
-    return myPrimary.valid;
+    return { valid: myPrimary.valid, team: myTeam };
   }
 
   function renderOpponentList(opponents) {
@@ -88,7 +85,29 @@
       });
     }
 
-    return getPrimaryVersion(oppTeam.tactics[0]).valid;
+    return { valid: getPrimaryVersion(oppTeam.tactics[0]).valid, team: oppTeam };
+  }
+
+  function renderMatchBanner(leftTeam, rightTeam) {
+    const sides = [
+      { key: 'left', team: leftTeam },
+      { key: 'right', team: rightTeam },
+    ];
+    sides.forEach(({ key, team }) => {
+      const wrap = $(`match-banner-${key}`);
+      const nameEl = $(`match-banner-name-${key}`);
+      const swatchEl = $(`match-banner-swatch-${key}`);
+      if (team) {
+        wrap.classList.remove('is-empty');
+        nameEl.textContent = team.name;
+        swatchEl.style.background = team.color;
+        swatchEl.hidden = false;
+      } else {
+        wrap.classList.add('is-empty');
+        nameEl.textContent = 'Не выбрано';
+        swatchEl.hidden = true;
+      }
+    });
   }
 
   function render() {
@@ -100,8 +119,12 @@
     $('match-my-controls').hidden = !hasOwnTeams;
     $('btn-setup-demo-match').hidden = hasOwnTeams;
 
-    const myValid = hasOwnTeams ? renderMyTeamPicker() : false;
-    const oppValid = renderOpponentList(opponents);
+    const myRes = hasOwnTeams ? renderMyTeamPicker() : { valid: false, team: null };
+    const oppRes = renderOpponentList(opponents);
+
+    const leftTeam = matchSelection.mySide === 'home' ? myRes.team : oppRes.team;
+    const rightTeam = matchSelection.mySide === 'home' ? oppRes.team : myRes.team;
+    renderMatchBanner(leftTeam, rightTeam);
 
     const warn = $('match-setup-warning');
     const startBtn = $('btn-start-match');
@@ -109,10 +132,10 @@
     if (!hasOwnTeams) {
       warn.textContent = '';
       startBtn.disabled = true;
-    } else if (!myValid) {
+    } else if (!myRes.valid) {
       warn.textContent = 'Нельзя запустить матч: основная версия вашей тактики содержит ошибки.';
       startBtn.disabled = true;
-    } else if (!oppValid) {
+    } else if (!oppRes.valid) {
       warn.textContent = 'Нельзя запустить матч: у выбранного соперника ошибки компиляции в основной тактике.';
       startBtn.disabled = true;
     } else {

@@ -57,7 +57,6 @@
         ${buildMiniFormationSvg(tpl.preset)}
         <div class="template-card-text">
           <div class="template-name">${escapeHtml(tpl.name)}</div>
-          <div class="template-desc">${escapeHtml(tpl.desc)}</div>
         </div>
       `;
       card.addEventListener('click', () => onSelect(tpl.id));

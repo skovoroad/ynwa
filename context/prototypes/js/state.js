@@ -51,7 +51,8 @@
   }
 
   function getAvailableOpponents() {
-    return state.teams.length > 0 ? state.teams : BUILTIN_OPPONENTS;
+    const ownIds = new Set(state.teams.map((t) => t.id));
+    return [...state.teams, ...BUILTIN_OPPONENTS.filter((t) => !ownIds.has(t.id))];
   }
 
   function getMatchPair() {
