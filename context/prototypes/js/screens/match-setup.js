@@ -122,7 +122,7 @@
   }
 
   function init() {
-    $('btn-match-create-team').addEventListener('click', () => App.Router.showScreen('create'));
+    $('btn-match-create-team').addEventListener('click', () => App.TeamsScreen.openCreate('match-setup'));
     $('btn-setup-demo-match').addEventListener('click', () => App.HomeScreen.openDemoIntro('match-setup'));
 
     $('match-my-team').addEventListener('change', (e) => {

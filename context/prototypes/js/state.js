@@ -18,6 +18,7 @@
     hoverCell: null,
     createTemplateId: TEMPLATES[0].id,
     modalTemplateId: TEMPLATES[0].id,
+    createOrigin: 'select',
     matchOrigin: 'match-setup',
     isDemoMatch: false,
   };

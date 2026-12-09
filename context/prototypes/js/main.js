@@ -65,7 +65,11 @@
           showScreen(state.matchOrigin || 'home');
           return;
         }
-        if (['create', 'select', 'match-setup'].some(isScreenActive)) {
+        if (isScreenActive('create')) {
+          showScreen(state.createOrigin || 'select');
+          return;
+        }
+        if (['select', 'match-setup'].some(isScreenActive)) {
           showScreen('home');
         }
       }

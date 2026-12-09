@@ -30,7 +30,6 @@
   }
 
   function init() {
-    $('btn-home-create').addEventListener('click', () => App.Router.showScreen('create'));
     $('btn-home-select').addEventListener('click', () => App.Router.showScreen('select'));
     $('btn-home-play').addEventListener('click', () => {
       state.isDemoMatch = false;

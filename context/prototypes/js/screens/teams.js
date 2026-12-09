@@ -8,6 +8,11 @@
   const { $, escapeHtml, renderTemplateCards } = App.UI;
 
   /* Screen 2: Create Team */
+  function openCreate(origin = 'select') {
+    state.createOrigin = origin;
+    App.Router.showScreen('create');
+  }
+
   function updateCreateSubmitState() {
     const input = $('input-team-name');
     const errEl = $('create-team-error');
@@ -62,21 +67,26 @@
   function renderSelectList() {
     const list = $('select-team-list');
     const searchWrap = document.querySelector('.select-search-wrap');
+    const headerCreateBtn = $('btn-select-create');
     const query = ($('input-select-search').value || '').trim().toLowerCase();
     list.innerHTML = '';
 
     if (state.teams.length === 0) {
       searchWrap.hidden = true;
+      headerCreateBtn.hidden = true;
       list.innerHTML = `
         <div class="empty-teams-state">
-          <p class="empty-card-title">Список команд пуст</p>
-          <p class="empty-card-sub">Созданные команды появятся здесь.</p>
+          <p class="empty-card-title">У вас пока нет команд</p>
+          <p class="empty-card-sub">Создайте команду из готового шаблона расстановки и логики, чтобы начать работу.</p>
+          <button id="btn-empty-create-team" class="btn-ide-primary">+ Создать первую команду</button>
         </div>
       `;
+      $('btn-empty-create-team').addEventListener('click', () => openCreate('select'));
       return;
     }
 
     searchWrap.hidden = false;
+    headerCreateBtn.hidden = false;
     const filtered = state.teams.filter((t) => t.name.toLowerCase().includes(query));
     if (filtered.length === 0) {
       list.innerHTML = '<div class="empty-search-state">Команды не найдены</div>';
@@ -117,6 +127,7 @@
   }
 
   function init() {
+    $('btn-cancel-create').addEventListener('click', () => App.Router.showScreen(state.createOrigin || 'select'));
     $('btn-confirm-create').addEventListener('click', submitCreateTeam);
     $('input-team-name').addEventListener('input', updateCreateSubmitState);
     $('input-team-name').addEventListener('keydown', (e) => {
@@ -124,9 +135,9 @@
     });
 
     $('input-select-search').addEventListener('input', renderSelectList);
-    $('btn-select-create').addEventListener('click', () => App.Router.showScreen('create'));
+    $('btn-select-create').addEventListener('click', () => openCreate('select'));
   }
 
-  App.TeamsScreen = { init, renderCreate, renderSelect };
+  App.TeamsScreen = { init, openCreate, renderCreate, renderSelect };
 })(window.YNWA = window.YNWA || {});
 
