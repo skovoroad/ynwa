@@ -1,4 +1,6 @@
+use crate::ast::{BinOp, UnaryOp};
 use crate::diagnostics::{Diagnostic, DiagnosticKind, Position, Severity, Span};
+use crate::types::Type;
 use serde_json::json;
 
 fn pos(offset: usize, line: u32, col: u32) -> Position {
@@ -85,6 +87,263 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
         (
             DiagnosticKind::BlockNotAllowedHere,
             "block_not_allowed_here",
+        ),
+        (
+            DiagnosticKind::TopLevelStatementInPreamble {
+                statement: "set".to_string(),
+            },
+            "top_level_statement_in_preamble",
+        ),
+        (
+            DiagnosticKind::NonLiteralPreambleConstant,
+            "non_literal_preamble_constant",
+        ),
+        (
+            DiagnosticKind::BlockNotAllowedInHandler,
+            "block_not_allowed_in_handler",
+        ),
+        (
+            DiagnosticKind::UnknownIdentifier {
+                name: "x".to_string(),
+            },
+            "unknown_identifier",
+        ),
+        (
+            DiagnosticKind::UnknownFunction {
+                name: "f".to_string(),
+            },
+            "unknown_function",
+        ),
+        (
+            DiagnosticKind::UnknownAction {
+                name: "act".to_string(),
+            },
+            "unknown_action",
+        ),
+        (
+            DiagnosticKind::UnknownUseBlock {
+                name: "b".to_string(),
+            },
+            "unknown_use_block",
+        ),
+        (
+            DiagnosticKind::UnknownOrderByKey {
+                name: "k".to_string(),
+            },
+            "unknown_order_by_key",
+        ),
+        (
+            DiagnosticKind::SymbolUsedInWrongRole {
+                name: "distance".to_string(),
+                actual_role: "function".to_string(),
+                expected_role: "value".to_string(),
+            },
+            "symbol_used_in_wrong_role",
+        ),
+        (
+            DiagnosticKind::DuplicateBlockName {
+                name: "a".to_string(),
+            },
+            "duplicate_block_name",
+        ),
+        (
+            DiagnosticKind::DuplicateConstantName {
+                name: "x".to_string(),
+            },
+            "duplicate_constant_name",
+        ),
+        (
+            DiagnosticKind::DuplicateVariable {
+                name: "x".to_string(),
+            },
+            "duplicate_variable",
+        ),
+        (
+            DiagnosticKind::NameConflictsWithStdlib {
+                name: "distance".to_string(),
+            },
+            "name_conflicts_with_stdlib",
+        ),
+        (
+            DiagnosticKind::NameConflictsWithPreambleBlock {
+                name: "a".to_string(),
+            },
+            "name_conflicts_with_preamble_block",
+        ),
+        (
+            DiagnosticKind::NameConflictsWithPreambleConstant {
+                name: "x".to_string(),
+            },
+            "name_conflicts_with_preamble_constant",
+        ),
+        (
+            DiagnosticKind::CannotAssignToUndeclaredVariable {
+                name: "x".to_string(),
+            },
+            "cannot_assign_to_undeclared_variable",
+        ),
+        (
+            DiagnosticKind::CannotAssignToLoopVariable {
+                name: "p".to_string(),
+            },
+            "cannot_assign_to_loop_variable",
+        ),
+        (
+            DiagnosticKind::CannotAssignToPreambleConstant {
+                name: "c".to_string(),
+            },
+            "cannot_assign_to_preamble_constant",
+        ),
+        (
+            DiagnosticKind::CannotAssignToStdlibGlobal {
+                name: "ball_position".to_string(),
+            },
+            "cannot_assign_to_stdlib_global",
+        ),
+        (
+            DiagnosticKind::CallOnStdlibGlobal {
+                name: "ball_position".to_string(),
+            },
+            "call_on_stdlib_global",
+        ),
+        (
+            DiagnosticKind::UnknownArgumentName {
+                function: "distance".to_string(),
+                param: "x".to_string(),
+            },
+            "unknown_argument_name",
+        ),
+        (
+            DiagnosticKind::MissingCallArgument {
+                function: "distance".to_string(),
+                param: "to".to_string(),
+            },
+            "missing_call_argument",
+        ),
+        (
+            DiagnosticKind::DuplicateCallArgument {
+                function: "distance".to_string(),
+                param: "from".to_string(),
+            },
+            "duplicate_call_argument",
+        ),
+        (
+            DiagnosticKind::DecisionArityMismatch {
+                action: "run_to".to_string(),
+                expected: 1,
+                found: 0,
+            },
+            "decision_arity_mismatch",
+        ),
+        (
+            DiagnosticKind::SetTypeMismatch {
+                name: "x".to_string(),
+                expected: Type::Number,
+                found: Type::Boolean,
+            },
+            "set_type_mismatch",
+        ),
+        (
+            DiagnosticKind::NonBooleanCondition {
+                found: Type::Number,
+            },
+            "non_boolean_condition",
+        ),
+        (
+            DiagnosticKind::ForSourceMustBePlayerList {
+                found: Type::Number,
+            },
+            "for_source_must_be_player_list",
+        ),
+        (
+            DiagnosticKind::UnaryOperatorTypeMismatch {
+                op: UnaryOp::Neg,
+                operand: Type::Boolean,
+            },
+            "unary_operator_type_mismatch",
+        ),
+        (
+            DiagnosticKind::BinaryOperatorTypeMismatch {
+                op: BinOp::Add,
+                left: Type::String,
+                right: Type::Number,
+            },
+            "binary_operator_type_mismatch",
+        ),
+        (
+            DiagnosticKind::EqualityTypeMismatch {
+                left: Type::Number,
+                right: Type::Boolean,
+            },
+            "equality_type_mismatch",
+        ),
+        (
+            DiagnosticKind::InOperatorTypeMismatch {
+                left: Type::Number,
+                right: Type::Area,
+            },
+            "in_operator_type_mismatch",
+        ),
+        (
+            DiagnosticKind::ArgumentTypeMismatch {
+                function: "distance".to_string(),
+                param: "from".to_string(),
+                expected: vec![Type::Player, Type::Position],
+                found: Type::Number,
+            },
+            "argument_type_mismatch",
+        ),
+        (
+            DiagnosticKind::DecisionArgumentTypeMismatch {
+                action: "run_to".to_string(),
+                expected: vec![Type::Position, Type::Area],
+                found: Type::Number,
+            },
+            "decision_argument_type_mismatch",
+        ),
+        (
+            DiagnosticKind::BecauseMustBeString {
+                found: Type::Number,
+            },
+            "because_must_be_string",
+        ),
+        (
+            DiagnosticKind::PlayerNumberOutOfRange { number: 12 },
+            "player_number_out_of_range",
+        ),
+        (
+            DiagnosticKind::RegionOutOfBounds {
+                cell: "A41".to_string(),
+            },
+            "region_out_of_bounds",
+        ),
+        (DiagnosticKind::InvertedRegion, "inverted_region"),
+        (
+            DiagnosticKind::CyclicBlockUse {
+                cycle: vec!["a".to_string(), "b".to_string(), "a".to_string()],
+            },
+            "cyclic_block_use",
+        ),
+        (
+            DiagnosticKind::TooManyLocals { limit: 150 },
+            "too_many_locals",
+        ),
+        (
+            DiagnosticKind::UnusedVariable {
+                name: "x".to_string(),
+            },
+            "unused_variable",
+        ),
+        (
+            DiagnosticKind::UnusedLoopVariable {
+                name: "p".to_string(),
+            },
+            "unused_loop_variable",
+        ),
+        (DiagnosticKind::UnreachableCode, "unreachable_code"),
+        (
+            DiagnosticKind::SelfInTeammatesList { number: 7 },
+            "self_in_teammates_list",
         ),
     ]
 }

@@ -2,9 +2,11 @@
 
 pub mod ast;
 pub mod diagnostics;
+pub mod ir;
 pub mod lexer;
 pub mod parser;
 pub mod registry;
+pub mod sema;
 pub mod types;
 
 #[cfg(test)]
@@ -18,6 +20,10 @@ mod lexer_tests;
 #[cfg(test)]
 #[path = "parser_tests.rs"]
 mod parser_tests;
+
+#[cfg(test)]
+#[path = "sema/sema_tests.rs"]
+mod sema_tests;
 
 #[cfg(test)]
 #[path = "types_tests.rs"]

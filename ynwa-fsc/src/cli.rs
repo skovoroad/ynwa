@@ -4,12 +4,18 @@ pub const USAGE: &str = "\
 Usage: ynwa-fsc <command> [options]
 
 Commands:
-  parse <file | ->  Parse FootballScript source and print the AST
-  registry          Print the builtin standard-library registry as JSON
+  parse <file | ->   Parse FootballScript source and print the AST
+  check <file | ->   Type-check a preamble or handler
+  registry           Print the builtin standard-library registry as JSON
 
 Options:
-  --json            Emit JSON output
-  --help, -h        Print this help
+  --json              Emit JSON output
+  --preamble <file>   Check a handler against this preamble file
+  --preamble-only     Check a preamble file
+  --columns <N>       Pitch grid columns (default 26)
+  --rows <N>          Pitch grid rows (default 40)
+  --player <N>        Current player number for teammate-list warnings
+  --help, -h          Print this help
 ";
 
 /// Where the FootballScript source is read from.
@@ -19,11 +25,34 @@ pub enum InputSource {
     Stdin,
 }
 
+impl From<&str> for InputSource {
+    fn from(value: &str) -> Self {
+        if value == "-" {
+            InputSource::Stdin
+        } else {
+            InputSource::File(PathBuf::from(value))
+        }
+    }
+}
+
+/// A parsed `check` command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckCommand {
+    pub input: InputSource,
+    pub preamble: Option<InputSource>,
+    pub preamble_only: bool,
+    pub columns: u32,
+    pub rows: u32,
+    pub player: Option<u32>,
+    pub json: bool,
+}
+
 /// A parsed command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Help,
     Parse { input: InputSource, json: bool },
+    Check(CheckCommand),
     Registry,
 }
 
@@ -37,6 +66,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     };
     match command.as_str() {
         "parse" => parse_parse(rest),
+        "check" => parse_check(rest),
         "registry" => parse_registry(rest),
         other => Err(format!("unknown command `{other}`")),
     }
@@ -48,16 +78,6 @@ fn is_help_flag(arg: &str) -> bool {
 
 fn is_flag(arg: &str) -> bool {
     arg.starts_with('-') && arg != "-"
-}
-
-impl From<&str> for InputSource {
-    fn from(value: &str) -> Self {
-        if value == "-" {
-            InputSource::Stdin
-        } else {
-            InputSource::File(PathBuf::from(value))
-        }
-    }
 }
 
 fn parse_parse(args: &[String]) -> Result<Command, String> {
@@ -73,6 +93,59 @@ fn parse_parse(args: &[String]) -> Result<Command, String> {
     }
     let input = input.ok_or_else(|| "parse requires a file path or `-`".to_string())?;
     Ok(Command::Parse { input, json })
+}
+
+fn parse_check(args: &[String]) -> Result<Command, String> {
+    let mut input: Option<InputSource> = None;
+    let mut preamble: Option<InputSource> = None;
+    let mut preamble_only = false;
+    let mut columns: Option<u32> = None;
+    let mut rows: Option<u32> = None;
+    let mut player: Option<u32> = None;
+    let mut json = false;
+
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--json" => json = set_json(json)?,
+            "--preamble-only" => {
+                if preamble_only {
+                    return Err("`--preamble-only` specified more than once".to_string());
+                }
+                preamble_only = true;
+            }
+            "--preamble" => {
+                if preamble.is_some() {
+                    return Err("`--preamble` specified more than once".to_string());
+                }
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--preamble requires a file path".to_string())?;
+                preamble = Some(InputSource::from(value.as_str()));
+            }
+            "--columns" => parse_u32_flag_once(&mut columns, iter.next(), "--columns")?,
+            "--rows" => parse_u32_flag_once(&mut rows, iter.next(), "--rows")?,
+            "--player" => parse_u32_flag_once(&mut player, iter.next(), "--player")?,
+            flag if is_flag(flag) => return Err(format!("unknown flag `{flag}`")),
+            value if input.is_some() => return Err(format!("unexpected argument `{value}`")),
+            value => input = Some(InputSource::from(value)),
+        }
+    }
+
+    if preamble_only && preamble.is_some() {
+        return Err("`--preamble` cannot be combined with `--preamble-only`".to_string());
+    }
+
+    let input = input.ok_or_else(|| "check requires a file path or `-`".to_string())?;
+    Ok(Command::Check(CheckCommand {
+        input,
+        preamble,
+        preamble_only,
+        columns: columns.unwrap_or(26),
+        rows: rows.unwrap_or(40),
+        player,
+        json,
+    }))
 }
 
 fn parse_registry(args: &[String]) -> Result<Command, String> {
@@ -92,6 +165,25 @@ fn set_json(current: bool) -> Result<bool, String> {
         return Err("`--json` specified more than once".to_string());
     }
     Ok(true)
+}
+
+fn parse_u32_flag(value: Option<&String>, flag: &str) -> Result<u32, String> {
+    let value = value.ok_or_else(|| format!("{flag} requires a value"))?;
+    value
+        .parse::<u32>()
+        .map_err(|_| format!("invalid value `{value}` for {flag}"))
+}
+
+fn parse_u32_flag_once(
+    slot: &mut Option<u32>,
+    value: Option<&String>,
+    flag: &str,
+) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("`{flag}` specified more than once"));
+    }
+    *slot = Some(parse_u32_flag(value, flag)?);
+    Ok(())
 }
 
 #[cfg(test)]

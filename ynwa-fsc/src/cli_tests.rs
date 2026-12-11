@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{parse_args, Command, InputSource};
+use super::{parse_args, CheckCommand, Command, InputSource};
 
 fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
@@ -24,6 +24,13 @@ fn expect_parse(command: Command) -> (InputSource, bool) {
     match command {
         Command::Parse { input, json } => (input, json),
         other => panic!("expected a parse command, got {other:?}"),
+    }
+}
+
+fn expect_check(command: Command) -> CheckCommand {
+    match command {
+        Command::Check(check) => check,
+        other => panic!("expected a check command, got {other:?}"),
     }
 }
 
@@ -88,7 +95,7 @@ fn missing_command_is_rejected() {
 
 #[test]
 fn unknown_command_is_rejected() {
-    for values in [&["check", "player.fs"][..], &["--json"][..]] {
+    for values in [&["wat", "player.fs"][..], &["--json"][..]] {
         let error = parse_error(values);
         assert!(
             error.contains("unknown command") && error.contains(values[0]),
@@ -142,11 +149,130 @@ fn duplicate_json_flag_is_rejected() {
     for values in [
         &["parse", "player.fs", "--json", "--json"][..],
         &["registry", "--json", "--json"][..],
+        &["check", "player.fs", "--json", "--json"][..],
     ] {
         let error = parse_error(values);
         assert!(
             error.contains("--json") && error.contains("more than once"),
             "{values:?}: unexpected error: {error}"
+        );
+    }
+}
+
+#[test]
+fn check_accepts_a_file_with_defaults() {
+    let check = expect_check(parse(&["check", "player.fs"]));
+    assert_eq!(check.input, InputSource::File(PathBuf::from("player.fs")));
+    assert_eq!(check.preamble, None);
+    assert!(!check.preamble_only);
+    assert_eq!(check.columns, 26);
+    assert_eq!(check.rows, 40);
+    assert_eq!(check.player, None);
+    assert!(!check.json);
+}
+
+#[test]
+fn check_accepts_all_flags() {
+    let check = expect_check(parse(&[
+        "check",
+        "handler.fs",
+        "--preamble",
+        "preamble.fs",
+        "--columns",
+        "30",
+        "--rows",
+        "20",
+        "--player",
+        "7",
+        "--json",
+    ]));
+    assert_eq!(check.input, InputSource::File(PathBuf::from("handler.fs")));
+    assert_eq!(
+        check.preamble,
+        Some(InputSource::File(PathBuf::from("preamble.fs")))
+    );
+    assert_eq!(check.columns, 30);
+    assert_eq!(check.rows, 20);
+    assert_eq!(check.player, Some(7));
+    assert!(check.json);
+}
+
+#[test]
+fn check_accepts_preamble_only_mode() {
+    let check = expect_check(parse(&["check", "preamble.fs", "--preamble-only"]));
+    assert!(check.preamble_only);
+}
+
+#[test]
+fn check_accepts_stdin() {
+    let check = expect_check(parse(&["check", "-", "--json"]));
+    assert_eq!(check.input, InputSource::Stdin);
+    assert!(check.json);
+}
+
+#[test]
+fn check_requires_an_input() {
+    for values in [&["check"][..], &["check", "--json"][..]] {
+        let error = parse_error(values);
+        assert!(error.contains("requires"), "{values:?}: {error}");
+    }
+}
+
+#[test]
+fn check_rejects_invalid_numeric_values() {
+    for flag in ["--columns", "--rows", "--player"] {
+        let error = parse_error(&["check", "player.fs", flag, "abc"]);
+        assert!(error.contains("invalid value"), "{flag}: {error}");
+    }
+}
+
+#[test]
+fn check_rejects_missing_flag_values() {
+    for flag in ["--preamble", "--columns", "--rows", "--player"] {
+        let error = parse_error(&["check", "player.fs", flag]);
+        assert!(error.contains("requires"), "{flag}: {error}");
+    }
+}
+
+#[test]
+fn check_rejects_unknown_flags() {
+    let error = parse_error(&["check", "player.fs", "--pretty"]);
+    assert!(error.contains("unknown flag"), "{error}");
+}
+
+#[test]
+fn check_rejects_duplicate_numeric_flags() {
+    for flag in ["--columns", "--rows", "--player"] {
+        let error = parse_error(&["check", "player.fs", flag, "1", flag, "2"]);
+        assert!(
+            error.contains(flag) && error.contains("more than once"),
+            "{flag}: {error}"
+        );
+    }
+}
+
+#[test]
+fn check_rejects_preamble_only_with_a_preamble_file() {
+    for values in [
+        &[
+            "check",
+            "handler.fs",
+            "--preamble",
+            "preamble.fs",
+            "--preamble-only",
+        ][..],
+        &[
+            "check",
+            "handler.fs",
+            "--preamble-only",
+            "--preamble",
+            "preamble.fs",
+        ][..],
+    ] {
+        let error = parse_error(values);
+        assert!(
+            error.contains("--preamble") && error.contains("--preamble-only"),
+            "{values:?}: {error}"
         );
     }
 }

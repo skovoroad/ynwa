@@ -1,11 +1,13 @@
 mod cli;
 
-use cli::{Command, InputSource};
+use cli::{CheckCommand, Command, InputSource};
 use std::io::{Read, Write};
 use std::process::ExitCode;
 use ynwa_fs_compiler::diagnostics::Diagnostic;
+use ynwa_fs_compiler::ir::CheckedPreamble;
 use ynwa_fs_compiler::parser::parse;
 use ynwa_fs_compiler::registry::StdlibRegistry;
+use ynwa_fs_compiler::sema::{check_handler, check_preamble, AnalysisConfig, GridDimensions};
 
 const EXIT_OK: u8 = 0;
 const EXIT_DIAGNOSTIC: u8 = 1;
@@ -48,6 +50,7 @@ fn execute(
             ExitCode::from(EXIT_OK)
         }
         Command::Parse { input, json } => parse_source(input, json, stdin, stdout, stderr),
+        Command::Check(check) => check_source(check, stdin, stdout, stderr),
         Command::Registry => registry(stdout, stderr),
     }
 }
@@ -90,6 +93,118 @@ fn parse_source(
                 Err(error) => fail(stderr, &format!("failed to render diagnostic: {error}")),
             }
         }
+    }
+}
+
+fn check_source(
+    check: CheckCommand,
+    stdin: &mut impl Read,
+    _stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> ExitCode {
+    let CheckCommand {
+        input,
+        preamble,
+        preamble_only,
+        columns,
+        rows,
+        player,
+        json,
+    } = check;
+    let config = AnalysisConfig {
+        registry: StdlibRegistry::builtin(),
+        grid: GridDimensions { columns, rows },
+    };
+
+    if preamble_only {
+        let (label, source) = match read_source(input, stdin) {
+            Ok(read) => read,
+            Err(message) => return fail(stderr, &message),
+        };
+        return match parse(&source) {
+            Err(diagnostic) => {
+                render_diagnostics(&[diagnostic], &label, json, stderr, EXIT_DIAGNOSTIC)
+            }
+            Ok(program) => match check_preamble(&program, &config) {
+                Ok((_, warnings)) => render_diagnostics(&warnings, &label, json, stderr, EXIT_OK),
+                Err(errors) => render_diagnostics(&errors, &label, json, stderr, EXIT_DIAGNOSTIC),
+            },
+        };
+    }
+
+    let preamble = match preamble {
+        Some(input) => match load_preamble(input, &config, json, stdin, stderr) {
+            Ok(preamble) => preamble,
+            Err(code) => return code,
+        },
+        None => CheckedPreamble::empty(),
+    };
+
+    let (label, source) = match read_source(input, stdin) {
+        Ok(read) => read,
+        Err(message) => return fail(stderr, &message),
+    };
+    match parse(&source) {
+        Err(diagnostic) => render_diagnostics(&[diagnostic], &label, json, stderr, EXIT_DIAGNOSTIC),
+        Ok(program) => match check_handler(&program, &preamble, &config, player) {
+            Ok((_, warnings)) => render_diagnostics(&warnings, &label, json, stderr, EXIT_OK),
+            Err(errors) => render_diagnostics(&errors, &label, json, stderr, EXIT_DIAGNOSTIC),
+        },
+    }
+}
+
+fn load_preamble(
+    input: InputSource,
+    config: &AnalysisConfig,
+    json: bool,
+    stdin: &mut impl Read,
+    stderr: &mut impl Write,
+) -> Result<CheckedPreamble, ExitCode> {
+    let (label, source) = match read_source(input, stdin) {
+        Ok(read) => read,
+        Err(message) => return Err(fail(stderr, &message)),
+    };
+    let program = match parse(&source) {
+        Ok(program) => program,
+        Err(diagnostic) => {
+            return Err(render_diagnostics(
+                &[diagnostic],
+                &label,
+                json,
+                stderr,
+                EXIT_DIAGNOSTIC,
+            ))
+        }
+    };
+    match check_preamble(&program, config) {
+        Ok((preamble, _)) => Ok(preamble),
+        Err(errors) => Err(render_diagnostics(
+            &errors,
+            &label,
+            json,
+            stderr,
+            EXIT_DIAGNOSTIC,
+        )),
+    }
+}
+
+fn render_diagnostics(
+    diagnostics: &[Diagnostic],
+    label: &str,
+    json: bool,
+    stderr: &mut impl Write,
+    code: u8,
+) -> ExitCode {
+    if json {
+        match serde_json::to_string(diagnostics) {
+            Ok(text) => report(stderr, &text, code),
+            Err(error) => fail(stderr, &format!("failed to render diagnostics: {error}")),
+        }
+    } else {
+        for diagnostic in diagnostics {
+            write_line(stderr, &render_diagnostic(label, diagnostic));
+        }
+        ExitCode::from(code)
     }
 }
 

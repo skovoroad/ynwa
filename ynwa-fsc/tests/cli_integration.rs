@@ -163,7 +163,7 @@ fn help_prints_usage_and_exits_with_zero() {
 #[test]
 fn invalid_arguments_print_an_error_and_exit_with_two() {
     for args in [
-        &["check", "player.fs"][..],
+        &["check"][..],
         &["parse"][..],
         &["parse", "player.fs", "--pretty"][..],
         &["parse", "player.fs", "other.fs"][..],
@@ -188,4 +188,102 @@ fn a_missing_file_prints_an_error_and_exits_with_two() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(stderr(&output).contains("ynwa-fsc-does-not-exist.fs"));
     assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn checking_a_valid_preamble_exits_zero() {
+    let script = TempScript::new("block a\nend block\nlet x = 1");
+    let output = run(&["check", script.path(), "--preamble-only"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn checking_a_valid_handler_with_preamble_exits_zero() {
+    let preamble = TempScript::new("block a\nend block\nlet x = 1");
+    let handler = TempScript::new("decision: stop");
+    let output = run(&["check", handler.path(), "--preamble", preamble.path()]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn checking_warnings_prints_to_stderr_and_exits_zero() {
+    let handler = TempScript::new("let x = 1");
+    let output = run(&["check", handler.path()]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+    assert!(
+        stderr(&output).contains("unused_variable"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn checking_semantic_errors_exits_one() {
+    let handler = TempScript::new("let x = unknown");
+    let output = run(&["check", handler.path()]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("unknown_identifier"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn checking_syntax_errors_exits_one() {
+    let handler = TempScript::new("let = 1");
+    let output = run(&["check", handler.path()]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stderr(&output).contains("error"), "{}", stderr(&output));
+}
+
+#[test]
+fn checking_semantic_errors_with_json_prints_structured_diagnostics() {
+    let handler = TempScript::new("let x = unknown");
+    let output = run(&["check", "--json", handler.path()]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let diagnostics = json(&stderr(&output));
+    let first = diagnostics[0]
+        .as_object()
+        .expect("first diagnostic is an object");
+    assert_eq!(first["kind"]["code"], "unknown_identifier");
+    assert_eq!(first["severity"], "error");
+}
+
+#[test]
+fn checking_a_handler_with_a_broken_preamble_short_circuits() {
+    let preamble = TempScript::new("set x = 1");
+    let handler = TempScript::new("decision: stop");
+    let output = run(&["check", handler.path(), "--preamble", preamble.path()]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("top_level_statement_in_preamble"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn checking_a_missing_file_exits_two() {
+    let output = run(&["check", "ynwa-fsc-does-not-exist.fs"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
+
+#[test]
+fn checking_a_missing_preamble_exits_two() {
+    let handler = TempScript::new("decision: stop");
+    let output = run(&["check", handler.path(), "--preamble", "missing-preamble.fs"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
