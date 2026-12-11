@@ -19,7 +19,7 @@ The FootballScript front end (`ynwa-fs-compiler`) can now tokenize and parse pro
 - `football-script`:
   - Adds requirement `FootballScript Semantic Analysis and Typed IR` with scenarios:
     - `Checking a valid preamble and handler produces a typed, resolved IR`
-    - `File-role validation separates preamble blocks from handler statements`
+    - `File-role validation separates preamble declarations from handler statements`
     - `Name resolution, scoping, shadowing, stdlib conflicts, and symbol roles`
     - `Type inference, operator rules, overloaded calls, and decision signatures`
     - `Domain bounds, use-graph acyclicity, and local-variable limit`

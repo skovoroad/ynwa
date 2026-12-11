@@ -5,16 +5,16 @@
 `ynwa-fs-compiler` SHALL provide semantic analysis via `check_preamble(program, config)` and `check_handler(program, preamble, config, current_player)` that validate FootballScript static semantics, collect all independent errors in a single pass using cascade suppression, emit non-blocking warnings, and on success return a validated, typed IR (`CheckedPreamble` / `CheckedHandler`) ready for Lua code generation.
 
 #### Scenario: Checking a valid preamble and handler produces a typed, resolved IR
-- **WHEN** `check_preamble` validates a preamble with forward-referencing `block` declarations and `check_handler` validates a handler using those blocks, `StdlibRegistry` globals/functions/actions/keys, `let`/`set`, `if`, `for`, and operators
-- **THEN** both succeed and produce `CheckedPreamble` and `CheckedHandler` where every expression carries its inferred `Type`, every identifier is resolved to a local variable or stdlib global (`lua_fn`), every call's arguments are reordered into Lua positional order, and every `for` `order by` carries its resolved Lua iterator name
+- **WHEN** `check_preamble` validates a preamble with forward-referencing `block` declarations and top-level literal `let` constants (numbers including unary `-`, strings, booleans, `region`, `teammate`/`opponent`, `teammates[...]`/`opponents[...]`), and `check_handler` validates a handler using those blocks and constants, `StdlibRegistry` globals/functions/actions/keys, `let`/`set`, `if`, `for`, and operators
+- **THEN** both succeed and produce `CheckedPreamble` and `CheckedHandler` where every expression carries its inferred `Type`, every identifier is resolved to a local variable, preamble constant (`PreambleConst`), or stdlib global (`lua_fn`), every call's arguments are reordered into Lua positional order, and every `for` `order by` carries its resolved Lua iterator name
 
-#### Scenario: File-role validation separates preamble blocks from handler statements
-- **WHEN** `check_preamble` receives top-level statements outside `block ... end block`, or `check_handler` receives top-level `block` declarations
-- **THEN** semantic analysis reports every offending top-level item as a file-role error (`TopLevelStatementInPreamble` / `BlockNotAllowedInHandler`) without stopping at the first violation
+#### Scenario: File-role validation separates preamble declarations from handler statements
+- **WHEN** `check_preamble` receives disallowed top-level statements (`set`, `if`, `for`, `use`, `decision:`) outside `block ... end block` or a top-level `let` whose initializer is not a pure literal (e.g., a function call, stdlib global, identifier, or binary operator), or `check_handler` receives top-level `block` declarations
+- **THEN** semantic analysis reports every offending top-level item as a file-role or preamble-constant error (`TopLevelStatementInPreamble` / `NonLiteralPreambleConstant` / `BlockNotAllowedInHandler`) without stopping at the first violation
 
 #### Scenario: Name resolution, scoping, shadowing, stdlib conflicts, and symbol roles
-- **WHEN** a block or handler references an undeclared identifier, assigns via `set` to an undeclared variable, a `for` loop variable, or any stdlib global, shadows an outer `let`/`for` variable, declares a `let`/`for`/`block` conflicting with `StdlibRegistry` or a preamble block name, declares duplicate block names, references an unknown block in `use`, self-initializes in `let x = x` or `for p in p`, or uses a function/action/order-by-key/block in a value position
-- **THEN** semantic analysis reports the targeted `DiagnosticKind` for each violation while permitting sequential non-overlapping scopes and forward block references
+- **WHEN** a block or handler references an undeclared identifier, assigns via `set` to an undeclared variable, a `for` loop variable, a preamble constant, or any stdlib global, shadows an outer `let`/`for` variable, declares a `let`/`for`/`block` conflicting with `StdlibRegistry` or a preamble block or constant name, declares duplicate block or constant names, references an unknown block in `use`, uses an unknown `order by` sort key, self-initializes in `let x = x` or `for p in p`, or uses a function/action/order-by-key/block in a value position
+- **THEN** semantic analysis reports the targeted `DiagnosticKind` for each violation while permitting sequential non-overlapping scopes and forward block/constant references
 
 #### Scenario: Type inference, operator rules, overloaded calls, and decision signatures
 - **WHEN** expressions and statements are type-checked against `StdlibRegistry`
@@ -36,7 +36,7 @@
 
 ### Requirement: FootballScript Compiler CLI (`ynwa-fsc`)
 
-`ynwa-fsc` SHALL provide a standalone command-line wrapper over `ynwa-fs-compiler` supporting `parse <file | -> [--json]`, `check <file | -> [--preamble <file>] [--columns <N>] [--rows <N>] [--player <N>] [--json]`, `registry [--json]`, and `--help`/`-h`. It MUST exit with code `0` on success, code `1` on compiler diagnostics, and code `2` on invalid CLI usage or I/O errors.
+`ynwa-fsc` SHALL provide a standalone command-line wrapper over `ynwa-fs-compiler` supporting `parse <file | -> [--json]`, `check <file | -> [--preamble <file>] [--preamble-only] [--columns <N>] [--rows <N>] [--player <N>] [--json]`, `registry [--json]`, and `--help`/`-h`. It MUST exit with code `0` on success, code `1` on compiler diagnostics, and code `2` on invalid CLI usage or I/O errors.
 
 #### Scenario: Parsing a valid FootballScript file or stdin exits with status 0
 - **WHEN** `ynwa-fsc parse <file>` or `ynwa-fsc parse -` receives valid FootballScript source

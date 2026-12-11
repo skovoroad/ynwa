@@ -16,7 +16,7 @@ Because `fs-lua-codegen` must choose Lua operators and helpers based on static t
 
 **Non-Goals:**
 - Lua code generation (`fs-lua-codegen`).
-- Team-level assembly across 11 players × 7 handlers and cross-team unused-block warnings (`fs-team-assembly`).
+- Team-level assembly across 11 players × 7 handlers and cross-team unused-block/constant warnings (`fs-team-assembly`).
 - External locale files for diagnostic messages (`fs-diagnostic-localization`).
 
 ## Decisions
@@ -30,20 +30,20 @@ pub struct GridDimensions {
     pub rows: u32,
 }
 
-pub struct AnalysisConfig<'a> {
-    pub registry: &'a StdlibRegistry,
+pub struct AnalysisConfig {
+    pub registry: StdlibRegistry,
     pub grid: GridDimensions,
 }
 
 pub fn check_preamble(
     program: &Program,
-    config: &AnalysisConfig<'_>,
+    config: &AnalysisConfig,
 ) -> Result<(CheckedPreamble, Vec<Diagnostic>), Vec<Diagnostic>>;
 
 pub fn check_handler(
     program: &Program,
     preamble: &CheckedPreamble,
-    config: &AnalysisConfig<'_>,
+    config: &AnalysisConfig,
     current_player: Option<u32>,
 ) -> Result<(CheckedHandler, Vec<Diagnostic>), Vec<Diagnostic>>;
 ```
@@ -53,10 +53,10 @@ pub fn check_handler(
 
 ### 2. Typed, resolved IR (`src/ir.rs`)
 - Mirrors the executable subset of `ast.rs`, but with every semantic resolution baked in:
-  - `CheckedPreamble { blocks: Vec<CheckedBlock> }` (preserving declaration order + fast block-name lookup via `has_block(&str)`).
+  - `CheckedPreamble { constants: Vec<CheckedConstant>, blocks: Vec<CheckedBlock> }` (preserving declaration order + fast block-name and constant lookup via `has_block(&str)` / `constant(&str)`), where `CheckedConstant { name: String, value: CheckedExpr, ty: Type, span: Span }`.
   - `CheckedHandler { body: Vec<CheckedStmt> }`.
   - `CheckedExpr { kind: CheckedExprKind, ty: Type, span: Span }`:
-    - `LocalVar(String)` vs `StdlibGlobal { name: String, lua_fn: String }`;
+    - `LocalVar(String)` vs `PreambleConst(String)` vs `StdlibGlobal { name: String, lua_fn: String }`;
     - `Call { name: String, lua_fn: String, args: Vec<CheckedExpr> }` — arguments already reordered into `StdlibRegistry` positional order;
     - `Binary { op: BinOp, left, right }` — `left.ty` and `right.ty` are guaranteed valid so codegen inspects `left.ty` directly for `+` (`Number` vs `String`) and `==`/`!=` (all 7 types);
     - `Domain(DomainLit)` — validated `1..11` and grid bounds.
@@ -64,9 +64,12 @@ pub fn check_handler(
   - `CheckedDecisionStmt` carries resolved `lua_fn: String`, `arg: Option<CheckedExpr>`, `reason: Option<CheckedExpr>`.
 - `#[derive(Debug, Clone, PartialEq, Serialize)]` so `ynwa-fsc check --json` or future tools can inspect it if needed.
 
-### 3. Two-pass preamble checking & `use` cycle detection
-- **Pass 1 (`check_preamble`):** iterate `program.items`, report `TopLevelStatementInPreamble` for any `TopLevelItem::Stmt`, collect all `BlockDecl` names while reporting `DuplicateBlockName` and `NameConflictsWithStdlib`.
-- **Pass 2:** check every block's body (with all valid preamble block names visible for forward references), recording `use` edges `caller -> callee`.
+### 3. Two-pass preamble checking, literal constants & `use` cycle detection
+- **Pass 1 (`check_preamble`):** iterate `program.items`:
+  - for `TopLevelItem::Block(block)`: register block name while reporting `DuplicateBlockName` (or conflict with an already-declared preamble constant) and `NameConflictsWithStdlib`;
+  - for `TopLevelItem::Stmt(Stmt::Let { name, value, span })`: validate that `name` does not conflict with `StdlibRegistry`, existing preamble blocks, or existing preamble constants; validate that `value` is a pure literal (`Number`, `String`, `Bool`, `Domain` with range/grid checks, or `Unary(Neg, Number)`) — rejecting calls, identifiers/stdlib globals, and other operators with `NonLiteralPreambleConstant`; record the validated `CheckedConstant`;
+  - for any other `TopLevelItem::Stmt` (`Set`, `If`, `For`, `Use`, `Decision`): report `TopLevelStatementInPreamble`.
+- **Pass 2:** check every block's body (with all valid preamble block names and read-only preamble constants visible for forward references), recording `use` edges `caller -> callee`.
 - **Cycle detection:** run 3-color DFS (`Unvisited`, `Visiting`, `Visited`) over the `use` graph; report `CyclicBlockUse { cycle: Vec<String> }` on back-edges without duplicating the same cycle endlessly.
 
 ### 4. Internal `CheckedType` for cascade suppression
@@ -77,7 +80,7 @@ pub fn check_handler(
 ### 5. Scoping, initialization order, `MAX_LOCALS`, and warnings
 - Lexical scope stack (`Vec<Scope>`) per block/handler.
 - **Initialization order:** in `let x = expr`, evaluate `expr` *before* inserting `x`; in `for p in src`, evaluate `src` *before* pushing the loop scope with `p`.
-- **Role-mismatch classification:** when resolving an identifier in an expression, check locals → stdlib globals → if missing, check whether it's a stdlib function, action, `order by` key, or preamble block and emit `SymbolUsedInWrongRole { name, actual_role, expected_role }` instead of generic `UnknownIdentifier`. Similarly, `set` on a stdlib global emits `CannotAssignToStdlibGlobal`.
+- **Role-mismatch classification:** when resolving an identifier in an expression, check locals → preamble constants (`PreambleConst`) → stdlib globals → if missing, check whether it's a stdlib function, action, `order by` key, or preamble block and emit `SymbolUsedInWrongRole { name, actual_role, expected_role }` instead of generic `UnknownIdentifier`. Similarly, `set` on a stdlib global emits `CannotAssignToStdlibGlobal`, and `set` on a preamble constant emits `CannotAssignToPreambleConstant`. Declaring a local `let` or `for` variable with the same name as a preamble constant is rejected just like a conflict with a preamble block.
 - **Empty call `foo()`:** check `StdlibRegistry::global` (emit `CallOnStdlibGlobal` hinting to remove `()`) → `StdlibRegistry::function` (emit `MissingCallArgument` for its required params) → otherwise `UnknownFunction` / `SymbolUsedInWrongRole`.
 - **Local-variable limit:** track peak active local count (all `let` + `for` bindings active in nested scopes of a single block/handler); when adding a binding pushes the active count above `MAX_LOCALS` (`150`), emit `TooManyLocals { limit: MAX_LOCALS }`.
 - **Warnings:**
@@ -99,9 +102,9 @@ pub fn check_handler(
 All unit tests live in co-located `*_tests.rs` files in `ynwa-fs-compiler`, plus CLI integration tests in `ynwa-fsc`:
 
 1. **`ynwa-fs-compiler/src/sema/sema_tests.rs`** (maximum parameterized positive + negative combinatorics):
-   - *Valid IR tests* (traces to `Checking a valid preamble and handler produces a typed, resolved IR`): forward `use` references, all 7 types, all operators (including `number + number`, `string + string`, `==`/`!=` on all 7 types, `player in area`, `position in area`), overloaded calls (`distance`, `count_*_around`, `position_*`, `run_to`, `kick_to`), named argument reordering into Lua positional order, `order by` iterator resolution, sequential non-overlapping `let`/`for` scopes, `CheckedPreamble` reuse across multiple handlers.
-   - *File-role tests* (traces to `File-role validation separates preamble blocks from handler statements`): multiple top-level statements in preamble, multiple `block`s in handler.
-   - *Name/scope/role tests* (traces to `Name resolution, scoping, shadowing, stdlib conflicts, and symbol roles`): undeclared ident, `set` on undeclared / `for` var / every kind of stdlib global, shadowing in same & nested scopes (`let`-`let`, `let`-`for`, `for`-`let`, `for`-`for`), conflict with stdlib global/function/action/order-by-key, conflict with preamble block name, duplicate block names, unknown `use` block, self-init `let x = x` & `for p in p`, role mismatches (`let d = distance`, `let a = chase_ball`, `let b = my_block`, `let k = distance_to_me`).
+   - *Valid IR tests* (traces to `Checking a valid preamble and handler produces a typed, resolved IR`): forward `use` references, preamble literal `let` constants (all literal kinds including negative numbers, `region`, `teammate`/`opponent`, `teammates[...]`/`opponents[...]`, referenced from both preamble blocks and handlers including forward references), all 7 types, all operators (including `number + number`, `string + string`, `==`/`!=` on all 7 types, `player in area`, `position in area`), overloaded calls (`distance`, `count_*_around`, `position_*`, `run_to`, `kick_to`), named argument reordering into Lua positional order, `order by` iterator resolution, sequential non-overlapping `let`/`for` scopes, `CheckedPreamble` reuse across multiple handlers.
+   - *File-role tests* (traces to `File-role validation separates preamble declarations from handler statements`): disallowed top-level statements (`set`, `if`, `for`, `use`, `decision:`) in preamble, non-literal preamble `let` initializers (stdlib global `ball_position`, function call `distance(...)`, binary operator `1 + 2`, identifier reference), multiple `block`s in handler.
+   - *Name/scope/role tests* (traces to `Name resolution, scoping, shadowing, stdlib conflicts, and symbol roles`): undeclared ident, `set` on undeclared / `for` var / preamble constant / every kind of stdlib global, shadowing in same & nested scopes (`let`-`let`, `let`-`for`, `for`-`let`, `for`-`for`), conflict with stdlib global/function/action/order-by-key, conflict with preamble block or constant name (including block-vs-constant conflict in preamble), duplicate block/constant names, unknown `use` block, unknown `order by` key, self-init `let x = x` & `for p in p`, role mismatches (`let d = distance`, `let a = chase_ball`, `let b = my_block`, `let k = distance_to_me`).
    - *Type/call/decision tests* (traces to `Type inference, operator rules, overloaded calls, and decision signatures`): full operator type-error matrix (`+` string+number, `-`/`*`/`<`/`<=`/`>`/`>=` on non-numbers, `and`/`or`/`not` on non-bools, `==`/`!=` mismatched types, `in` wrong left/right, `if`/`else if`/`where` non-bool, `for` non-`player_list`, `set` mismatched type, `because` non-string); `foo()` for stdlib global / stdlib function / unknown / block; unknown/missing/duplicate/wrong-type call args; unknown action, wrong arity (0 vs 1), wrong arg type.
    - *Domain/cycle/limit tests* (traces to `Domain bounds, use-graph acyclicity, and local-variable limit`): `teammate`/`opponent`/`teammates[...]`/`opponents[...]` with `0`, `1`, `11`, `12`; `region A0`, `region A41`, `region AA1` (out of `26x40`), inverted `region B2:A1` / `region A3:A2` / `region B1:A1`; direct cycle `A -> A`, indirect 2- and 3-node cycles `A -> B -> C -> A`, diamond DAG (valid, NOT a cycle!); exact boundary `MAX_LOCALS` (150 passes, 151 fails, sequential non-overlapping scopes reusing slots pass).
    - *Multi-error & cascade suppression tests* (traces to `Multi-error collection suppresses cascading type errors`): multiple independent errors in one block/handler all reported; `let a = unknown; let b = a + 1` reports only `unknown` without secondary error on `a + 1`.

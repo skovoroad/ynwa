@@ -1,9 +1,14 @@
 #######################################################
 # preamble
 
+let press_count = 3
+let midfielders = teammates[6, 7, 8]
+let forwards = teammates[9, 10, 11]
+let shooting_zone = region I27:R40
+
 # требует доработки stdlib: функция is_among_closest_to_ball(count = N)
 block press_or_attack
-    if is_among_closest_to_ball(count = 3) then
+    if is_among_closest_to_ball(count = press_count) then
         decision: chase_ball
     end if
     decision: run_to_attack_position
@@ -11,7 +16,7 @@ end block
 
 # требует доработки stdlib: функция is_among_closest_to_ball(count = N)
 block press_or_defend
-    if is_among_closest_to_ball(count = 3) then
+    if is_among_closest_to_ball(count = press_count) then
         decision: chase_ball
     end if
     decision: run_to_defence_position
@@ -27,8 +32,7 @@ block take_or_hold_attack
 end block
 
 block defender_with_ball
-    let targets = teammates[6, 7, 8]
-    for p in targets
+    for p in midfielders
     order by distance_to_me asc
     do
         decision: pass_to p
@@ -36,8 +40,7 @@ block defender_with_ball
 end block
 
 block midfielder_with_ball
-    let targets = teammates[9, 10, 11]
-    for p in targets
+    for p in forwards
     order by distance_to_me asc
     do
         decision: pass_to p
@@ -46,7 +49,6 @@ end block
 
 # требует доработки stdlib: единое действие run_to для позиции и area
 block forward_with_ball
-    let shooting_zone = region I27:R40
     if my_position in shooting_zone then
         decision: kick_to_opponent_goal
     end if
