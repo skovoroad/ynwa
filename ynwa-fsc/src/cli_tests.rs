@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{parse_args, CheckCommand, Command, InputSource};
+use super::{parse_args, CheckCommand, Command, CompileCommand, HandlerKind, InputSource};
 
 fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
@@ -31,6 +31,13 @@ fn expect_check(command: Command) -> CheckCommand {
     match command {
         Command::Check(check) => check,
         other => panic!("expected a check command, got {other:?}"),
+    }
+}
+
+fn expect_compile(command: Command) -> CompileCommand {
+    match command {
+        Command::Compile(compile) => compile,
+        other => panic!("expected a compile command, got {other:?}"),
     }
 }
 
@@ -274,5 +281,212 @@ fn check_rejects_preamble_only_with_a_preamble_file() {
             error.contains("--preamble") && error.contains("--preamble-only"),
             "{values:?}: {error}"
         );
+    }
+}
+
+#[test]
+fn compile_accepts_preamble_only_mode() {
+    let compile = expect_compile(parse(&["compile", "preamble.fs", "--preamble-only"]));
+    assert_eq!(
+        compile.input,
+        InputSource::File(PathBuf::from("preamble.fs"))
+    );
+    assert!(compile.preamble_only);
+    assert_eq!(compile.handler, None);
+    assert_eq!(compile.preamble, None);
+    assert_eq!(compile.columns, 26);
+    assert_eq!(compile.rows, 40);
+    assert_eq!(compile.player, None);
+}
+
+#[test]
+fn compile_accepts_handler_mode_with_and_without_preamble() {
+    let with = expect_compile(parse(&[
+        "compile",
+        "handler.fs",
+        "--handler",
+        "i_have_ball",
+        "--preamble",
+        "preamble.fs",
+        "--columns",
+        "30",
+        "--rows",
+        "20",
+        "--player",
+        "7",
+    ]));
+    assert_eq!(with.input, InputSource::File(PathBuf::from("handler.fs")));
+    assert!(!with.preamble_only);
+    assert_eq!(with.handler, Some(HandlerKind::IHaveBall));
+    assert_eq!(
+        with.preamble,
+        Some(InputSource::File(PathBuf::from("preamble.fs")))
+    );
+    assert_eq!(with.columns, 30);
+    assert_eq!(with.rows, 20);
+    assert_eq!(with.player, Some(7));
+
+    let without = expect_compile(parse(&[
+        "compile",
+        "handler.fs",
+        "--handler",
+        "ball_is_free",
+    ]));
+    assert_eq!(without.handler, Some(HandlerKind::BallIsFree));
+    assert_eq!(without.preamble, None);
+}
+
+#[test]
+fn compile_accepts_every_handler_name() {
+    for name in [
+        "i_have_ball",
+        "ball_is_free",
+        "team_has_ball",
+        "opponent_has_ball",
+        "team_has_set_piece",
+        "opponent_has_set_piece",
+        "i_have_set_piece",
+    ] {
+        let compile = expect_compile(parse(&["compile", "handler.fs", "--handler", name]));
+        assert_eq!(compile.handler.unwrap().as_str(), name, "handler `{name}`");
+    }
+}
+
+#[test]
+fn compile_accepts_stdin() {
+    let compile = expect_compile(parse(&["compile", "-", "--handler", "i_have_ball"]));
+    assert_eq!(compile.input, InputSource::Stdin);
+}
+
+#[test]
+fn compile_requires_a_mode() {
+    for values in [&["compile", "handler.fs"][..], &["compile", "-"][..]] {
+        let error = parse_error(values);
+        assert!(
+            error.contains("--preamble-only") && error.contains("--handler"),
+            "{values:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn compile_requires_an_input() {
+    for values in [
+        &["compile", "--preamble-only"][..],
+        &["compile", "--handler", "i_have_ball"][..],
+    ] {
+        let error = parse_error(values);
+        assert!(error.contains("requires"), "{values:?}: {error}");
+    }
+}
+
+#[test]
+fn compile_rejects_preamble_only_with_handler() {
+    let error = parse_error(&[
+        "compile",
+        "handler.fs",
+        "--preamble-only",
+        "--handler",
+        "i_have_ball",
+    ]);
+    assert!(
+        error.contains("--preamble-only") && error.contains("--handler"),
+        "{error}"
+    );
+}
+
+#[test]
+fn compile_rejects_preamble_only_with_preamble_or_player() {
+    for values in [
+        &[
+            "compile",
+            "handler.fs",
+            "--preamble-only",
+            "--preamble",
+            "preamble.fs",
+        ][..],
+        &["compile", "handler.fs", "--preamble-only", "--player", "7"][..],
+    ] {
+        let error = parse_error(values);
+        assert!(error.contains("--preamble-only"), "{values:?}: {error}");
+    }
+}
+
+#[test]
+fn compile_rejects_unknown_handler_names() {
+    for name in ["", "wat", "IHaveBall", "i_have_ball ", "team_has_ball_"] {
+        let error = parse_error(&["compile", "handler.fs", "--handler", name]);
+        assert!(error.contains("unknown handler kind"), "`{name}`: {error}");
+    }
+}
+
+#[test]
+fn compile_rejects_invalid_numeric_values() {
+    for flag in ["--columns", "--rows", "--player"] {
+        let error = parse_error(&[
+            "compile",
+            "handler.fs",
+            "--handler",
+            "i_have_ball",
+            flag,
+            "abc",
+        ]);
+        assert!(error.contains("invalid value"), "{flag}: {error}");
+    }
+}
+
+#[test]
+fn compile_rejects_missing_flag_values() {
+    let error = parse_error(&["compile", "handler.fs", "--handler"]);
+    assert!(error.contains("requires"), "{error}");
+
+    for flag in ["--preamble", "--columns", "--rows", "--player"] {
+        let error = parse_error(&["compile", "handler.fs", "--handler", "i_have_ball", flag]);
+        assert!(error.contains("requires"), "{flag}: {error}");
+    }
+}
+
+#[test]
+fn compile_rejects_unknown_flags() {
+    let error = parse_error(&[
+        "compile",
+        "handler.fs",
+        "--handler",
+        "i_have_ball",
+        "--pretty",
+    ]);
+    assert!(error.contains("unknown flag"), "{error}");
+}
+
+#[test]
+fn compile_rejects_duplicate_flags() {
+    for values in [
+        &[
+            "compile",
+            "handler.fs",
+            "--handler",
+            "i_have_ball",
+            "--handler",
+            "ball_is_free",
+        ][..],
+        &[
+            "compile",
+            "handler.fs",
+            "--handler",
+            "i_have_ball",
+            "--preamble",
+            "a.fs",
+            "--preamble",
+            "b.fs",
+        ][..],
+        &[
+            "compile",
+            "handler.fs",
+            "--preamble-only",
+            "--preamble-only",
+        ][..],
+    ] {
+        let error = parse_error(values);
+        assert!(error.contains("more than once"), "{values:?}: {error}");
     }
 }

@@ -287,3 +287,175 @@ fn checking_a_missing_preamble_exits_two() {
     let output = run(&["check", handler.path(), "--preamble", "missing-preamble.fs"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
+
+#[test]
+fn compiling_a_preamble_prints_lua_and_exits_zero() {
+    let script = TempScript::new("block a\nend block\nlet x = 1");
+    let output = run(&["compile", script.path(), "--preamble-only"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("function _fs_c_x() return 1 end"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stdout(&output).contains("function _fs_blk_a()"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn compiling_a_handler_prints_lua_and_exits_zero() {
+    let preamble = TempScript::new("block a\nend block\nlet x = 1");
+    let handler = TempScript::new("decision: stop");
+    let output = run(&[
+        "compile",
+        handler.path(),
+        "--handler",
+        "i_have_ball",
+        "--preamble",
+        preamble.path(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("function i_have_ball()"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stdout(&output).contains("return stop()"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+}
+
+#[test]
+fn compiling_a_handler_without_preamble_exits_zero() {
+    let handler = TempScript::new("decision: chase_ball");
+    let output = run(&["compile", handler.path(), "--handler", "team_has_ball"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("function team_has_ball()"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stdout(&output).contains("return chase_ball()"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn compiling_warnings_print_to_stderr_and_exit_zero() {
+    let handler = TempScript::new("let x = 1");
+    let output = run(&["compile", handler.path(), "--handler", "i_have_ball"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("unused_variable"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stdout(&output).contains("function i_have_ball()"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn compiling_semantic_errors_exit_one() {
+    let handler = TempScript::new("let x = unknown");
+    let output = run(&["compile", handler.path(), "--handler", "i_have_ball"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("unknown_identifier"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+}
+
+#[test]
+fn compiling_syntax_errors_exit_one() {
+    let handler = TempScript::new("let = 1");
+    let output = run(&["compile", handler.path(), "--handler", "i_have_ball"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stderr(&output).contains("error"), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+}
+
+#[test]
+fn compiling_invalid_usage_exits_two() {
+    let handler = TempScript::new("decision: stop");
+    for args in [
+        &["compile", handler.path()][..],
+        &[
+            "compile",
+            handler.path(),
+            "--preamble-only",
+            "--handler",
+            "i_have_ball",
+        ][..],
+        &[
+            "compile",
+            handler.path(),
+            "--handler",
+            "i_have_ball",
+            "--preamble-only",
+        ][..],
+    ] {
+        let output = run(args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(!output.stderr.is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn compiling_an_unknown_handler_exits_two() {
+    let handler = TempScript::new("decision: stop");
+    let output = run(&["compile", handler.path(), "--handler", "wat"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("unknown handler kind"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn compiling_a_missing_file_exits_two() {
+    let output = run(&["compile", "ynwa-fsc-does-not-exist.fs", "--preamble-only"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+
+    let handler = TempScript::new("decision: stop");
+    let missing_preamble = run(&[
+        "compile",
+        handler.path(),
+        "--handler",
+        "i_have_ball",
+        "--preamble",
+        "missing-preamble.fs",
+    ]);
+    assert_eq!(
+        missing_preamble.status.code(),
+        Some(2),
+        "{}",
+        stderr(&missing_preamble)
+    );
+}

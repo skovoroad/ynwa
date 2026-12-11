@@ -1,6 +1,7 @@
 //! FootballScript compiler.
 
 pub mod ast;
+pub mod codegen;
 pub mod diagnostics;
 pub mod ir;
 pub mod lexer;
