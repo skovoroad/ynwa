@@ -345,6 +345,18 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
             DiagnosticKind::SelfInTeammatesList { number: 7 },
             "self_in_teammates_list",
         ),
+        (
+            DiagnosticKind::UnusedPreambleBlock {
+                name: "b".to_string(),
+            },
+            "unused_preamble_block",
+        ),
+        (
+            DiagnosticKind::UnusedPreambleConstant {
+                name: "c".to_string(),
+            },
+            "unused_preamble_constant",
+        ),
     ]
 }
 

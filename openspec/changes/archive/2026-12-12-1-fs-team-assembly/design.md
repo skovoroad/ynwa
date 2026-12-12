@@ -28,7 +28,7 @@ pub struct PlayerSource {
     handlers: [String; 7], // indexed by HandlerKind::index() in HandlerKind::ALL order
 }
 ```
-- `PlayerSource` stores a fixed `[String; 7]` indexed by `HandlerKind::index()` (matching `HandlerKind::ALL`), constructed via `PlayerSource::new(handlers)` / `PlayerSource::from_fn(|kind| ...)` and accessed via `handler(kind) -> &str`. Missing handlers are unrepresentable in the type (project style rule 9), and `HandlerKind` does not need `Ord` for map keys.
+- `PlayerSource` stores a fixed `[String; 7]` indexed by `HandlerKind::index()` (matching `HandlerKind::ALL`), constructed via `PlayerSource::new(|kind| ...)` (a single kind-keyed constructor that fills `HandlerKind::ALL` order internally) and accessed via `handler(kind) -> &str`. Missing handlers are unrepresentable in the type (project style rule 9), and `HandlerKind` does not need `Ord` for map keys.
 - Output:
 ```rust
 pub struct CompiledTeam {

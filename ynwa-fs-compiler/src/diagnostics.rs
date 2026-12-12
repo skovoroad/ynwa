@@ -266,6 +266,12 @@ pub enum DiagnosticKind {
     SelfInTeammatesList {
         number: u32,
     },
+    UnusedPreambleBlock {
+        name: String,
+    },
+    UnusedPreambleConstant {
+        name: String,
+    },
 }
 
 impl DiagnosticKind {
@@ -347,6 +353,8 @@ impl DiagnosticKind {
             DiagnosticKind::UnusedLoopVariable { .. } => "unused_loop_variable",
             DiagnosticKind::UnreachableCode => "unreachable_code",
             DiagnosticKind::SelfInTeammatesList { .. } => "self_in_teammates_list",
+            DiagnosticKind::UnusedPreambleBlock { .. } => "unused_preamble_block",
+            DiagnosticKind::UnusedPreambleConstant { .. } => "unused_preamble_constant",
         }
     }
 }
@@ -552,6 +560,12 @@ impl fmt::Display for DiagnosticKind {
             DiagnosticKind::UnreachableCode => f.write_str("unreachable code"),
             DiagnosticKind::SelfInTeammatesList { number } => {
                 write!(f, "player {number} is listed in its own `teammates[...]`")
+            }
+            DiagnosticKind::UnusedPreambleBlock { name } => {
+                write!(f, "unused preamble block `{name}`")
+            }
+            DiagnosticKind::UnusedPreambleConstant { name } => {
+                write!(f, "unused preamble constant `{name}`")
             }
         }
     }

@@ -34,6 +34,18 @@ impl HandlerKind {
         HandlerKind::IHaveSetPiece,
     ];
 
+    pub fn index(self) -> usize {
+        match self {
+            HandlerKind::IHaveBall => 0,
+            HandlerKind::BallIsFree => 1,
+            HandlerKind::TeamHasBall => 2,
+            HandlerKind::OpponentHasBall => 3,
+            HandlerKind::TeamHasSetPiece => 4,
+            HandlerKind::OpponentHasSetPiece => 5,
+            HandlerKind::IHaveSetPiece => 6,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             HandlerKind::IHaveBall => "i_have_ball",
