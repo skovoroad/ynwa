@@ -10,7 +10,7 @@ The Rust 2021 Cargo workspace SHALL enforce a strictly acyclic crate graph:
 - `ynwa-football` -> `ynwa-core` (`ynwa-repository` allowed in `[dev-dependencies]` only).
 - `ynwa-repository` -> `ynwa-core`, `ynwa-fs-compiler`.
 - `ynwa-player`, `ynwa-simulator`, and `ynwa-integration-testing` -> `ynwa-core`, `ynwa-football`, `ynwa-repository`.
-- `ynwa-script-tests` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`; Lua assets and `stdlib.toml` live in `ynwa-scripts/` and `teams/`.
+- `ynwa-script-tests` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`; Lua assets and `stdlib.toml` live in `ynwa-scripts/`, and FootballScript teams live in `teams/`.
 
 #### Scenario: Prohibiting reverse dependencies across layers
 - **WHEN** workspace dependencies are resolved by Cargo
