@@ -1,36 +1,32 @@
 # Proposal
 
-> **Status:** Discussion draft — no design, spec deltas, or tasks yet. Open options below should be resolved before formalizing design and specs.
-
 ## Why
 
-`ynwa-integration-testing` currently runs its 108 deterministic match scenarios over hand-written raw Lua team directories loaded via `LuaFixtureTeamRepository` (`teams/team_a`, `teams/team_b` with `preamble.lua` and `script.lua`). Once real teams are authored exclusively in FootballScript and compiled through `ynwa-fs-compiler`, keeping integration tests on raw Lua creates a risk of drift: scenario scripts can rely on Lua constructs, direct stdlib calls, or patterns that `ynwa-fs-compiler` never produces (or cannot express), weakening end-to-end confidence. Migrating integration tests to FootballScript also opens the path to removing `LuaFixtureTeamRepository` completely so every match path in the workspace runs through FootballScript.
+`ynwa-integration-testing` currently runs its 108 deterministic match scenarios over hand-written raw Lua directories loaded via `LuaFixtureTeamRepository`. Because real teams are authored exclusively in FootballScript and compiled through `ynwa-fs-compiler`, keeping integration tests on raw Lua risks drift between Lua fixtures and FootballScript codegen, doubles maintenance whenever `stdlib` evolves, and keeps `LuaFixtureTeamRepository` alive solely for tests.
 
-## What Changes (Discussion Options)
+## What Changes
 
-Key design questions to resolve before writing `design.md` and specs:
-
-1. **Handling 1–2 player scenarios vs 11-player FootballScript team assembly:**
-   - Existing integration scenarios use minimal 1–2 player rosters (`players/01`, `players/02`) to isolate specific physics/refereeing mechanics, whereas `ynwa_fs_compiler::team::assemble_team` currently enforces a full 11-player team.
-   - *Option A:* Allow compiling a partial roster (1..=11 players) in a dedicated compiler/test helper for scenarios while still running full FootballScript parsing, semantic analysis, and Lua codegen on every scenario player.
-   - *Option B:* Keep 11-player teams in scenarios (e.g., auto-filling unlisted players with idle `stop` handlers).
-2. **Scenario script layout for FootballScript:**
-   - *Option A:* Reuse the same `preamble.fs` + 7 `<HandlerKind>.fs` file layout as `teams/` (possibly allowing omitted handlers in test scenarios to default to an idle handler to avoid 1,500+ boilerplate files across 108 scenarios).
-   - *Option B:* Allow a compact single-file scenario format (or inline handler blocks) parsed and compiled through the exact same `ynwa-fs-compiler` pipeline.
-3. **Removing `LuaFixtureTeamRepository`:**
-   - Once all 108 scenarios in `ynwa-integration-testing` compile from FootballScript, evaluate whether `LuaFixtureTeamRepository` has any remaining consumers (or can be deleted cleanly, leaving only FootballScript-compiling repositories in `ynwa-repository`).
-   - Check whether any scenarios intentionally exercise low-level engine behaviors unreachable via FootballScript (e.g., exact point kicks or malformed Lua error handling) and whether those belong in `ynwa-script-tests` / `ynwa-core` unit tests instead.
+- Add an explicit partial-roster compilation entry point (`assemble_partial_team`) in `ynwa-fs-compiler` supporting `1..=11` players with full FootballScript parsing, semantic analysis, and Lua codegen, while keeping `assemble_team` strictly 11-player for production teams.
+- Add an explicit `PartialFixture` loading mode (`FsTeamStorage::new_partial` / `FsCompiledTeamRepository::new_partial`) in `ynwa-repository` that allows `1..=11` players and fills omitted `<HandlerKind>.fs` files with `decision: stop`, while production `FsTeamStorage::new` / `FsCompiledTeamRepository::new` remain strictly 11×7.
+- Migrate `ynwa-integration-testing` (`loader.rs` and all scenarios in `ynwa-integration-testing/scenarios/`) from raw Lua (`preamble.lua` / `script.lua`) to FootballScript (`preamble.fs` / `<HandlerKind>.fs`):
+  - Rewrite all gameplay scenarios, `decision_targets_{stop,run_region,run_point,kick_point}_team_{a,b}`, and `decision_symmetry_team_{a,b}` (3 players: `Point`, `Region`, `Kick`) to FootballScript.
+  - **BREAKING** Remove `decision_targets_run_cell_team_a` and `decision_targets_run_cell_team_b` (raw `target_type = "cell"` is unreachable from FootballScript and already covered by `ynwa-core`/`ynwa-decisions` unit tests).
+- **BREAKING** Remove `LuaFixtureTeamRepository` from `ynwa-repository` so every team-loading path in the workspace compiles FootballScript.
 
 ## Capabilities
 
 ### New Capabilities
 
 ### Modified Capabilities
-- `integration-testing` (TBD: scenario team format and FootballScript compilation)
-- `scripting-and-protocols` (TBD: potential removal of `LuaFixtureTeamRepository`)
+- `football-script`: Extend team assembly with `assemble_partial_team` for `1..=11` player test rosters while keeping `assemble_team` strictly 11-player.
+  - Adds scenario: *Assembling a partial test roster compiles 1..=11 players with full validation*.
+- `scripting-and-protocols`: Remove `LuaFixtureTeamRepository` and add explicit partial-fixture mode (`FsTeamStorage::new_partial` / `FsCompiledTeamRepository::new_partial`) with default `decision: stop` for omitted handler files.
+  - Modifies scenarios under *TeamRepository Contract and Filesystem Team Layout* (replaces raw-Lua fixture repository with explicit partial-fixture FootballScript mode).
+- `integration-testing`: Switch scenario `teams/` loading from `LuaFixtureTeamRepository` to `FsCompiledTeamRepository` in partial-fixture mode over FootballScript files.
+  - Modifies scenario: *Team loading and tactical number uniqueness validation* (compiles FootballScript scenario teams with `preamble.fs` and `<HandlerKind>.fs`).
 
 ## Impact
 
-- Potentially affected crates: `ynwa-integration-testing`, `ynwa-repository`, `ynwa-fs-compiler`.
-- Potentially affected assets: `ynwa-integration-testing/scenarios/` (108 scenarios).
-
+- Affected crates: `ynwa-fs-compiler`, `ynwa-repository`, `ynwa-integration-testing`.
+- Affected assets: `ynwa-integration-testing/scenarios/` (106 migrated scenarios, 2 removed `decision_targets_run_cell_*` scenarios).
+- Intended sequence: execute **first**, before `single-cell-tactical-positions`, `simplify-stdlib-actions`, and `remove-decision-target-grid-cell`.
