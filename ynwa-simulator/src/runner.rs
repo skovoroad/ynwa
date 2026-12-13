@@ -10,7 +10,7 @@ use ynwa_core::{
 };
 use ynwa_football::statistics::{apply_match_stats_to_state, compute_match_stats};
 use ynwa_football::FootballWorldBuilder;
-use ynwa_repository::FsTeamRepository;
+use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
 
 use crate::cli::{recording_path, Cli};
 
@@ -54,7 +54,10 @@ fn finalize_recording(world: &mut World, events: &[JournalEntry]) -> Result<(), 
 /// A strict build: unlike the playable game, a broken team script aborts the run instead of
 /// silently falling back to placeholder decisions.
 fn build_world(cli: &Cli) -> Result<World, String> {
-    let repo = FsTeamRepository::new(&cli.teams_path);
+    let repo = FsCompiledTeamRepository::new(
+        FsTeamStorage::new(&cli.teams_path),
+        analysis_config(ynwa_football::DEFAULT_GRID_DIMENSIONS),
+    );
     FootballWorldBuilder::new(&repo, &cli.preambles_path)
         .with_teams(&cli.team_a_id, &cli.team_b_id)
         .with_rng(player_rng(cli))

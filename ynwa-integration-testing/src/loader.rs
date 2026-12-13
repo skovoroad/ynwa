@@ -16,7 +16,7 @@ use ynwa_core::team::Team;
 use ynwa_core::world::World;
 use ynwa_core::Point3D;
 use ynwa_football::FootballWorldBuilder;
-use ynwa_repository::FsTeamRepository;
+use ynwa_repository::LuaFixtureTeamRepository;
 
 use crate::dto::{
     BallOwnerDto, BallStateDto, ExpectDto, ExpectedFinalStateDto, InitialStateDto, PointOrNoneDto,
@@ -139,7 +139,7 @@ fn build_world(
     initial: &InitialStateDto,
     preambles_path: &Path,
 ) -> Result<World, ScenarioError> {
-    let repo = FsTeamRepository::new(dir.join("teams"));
+    let repo = LuaFixtureTeamRepository::new(dir.join("teams"));
     FootballWorldBuilder::new(&repo, preambles_path)
         .with_rng(scenario_rng())
         .with_stage(resolve_stage(initial))

@@ -41,6 +41,14 @@ pub use replay::{
 /// Non-determinism temperature of the playable game (stage 1: hardcoded, not yet configurable).
 const PLAYER_RNG_TEMPERATURE: f32 = 0.7;
 
+/// Default pitch grid dimensions (26 columns × 40 rows) used to compile FootballScript
+/// `region` literals. Callers pass this into [`ynwa_repository::FsCompiledTeamRepository`].
+pub const DEFAULT_GRID_DIMENSIONS: ynwa_core::region::GridDimensions =
+    ynwa_core::region::GridDimensions {
+        columns: 26,
+        rows: 40,
+    };
+
 fn create_player_rng_manager() -> Box<dyn RngManager> {
     Box::new(DefaultRngManager::new(RngConfig::new(
         PLAYER_RNG_TEMPERATURE,
@@ -501,7 +509,11 @@ mod tests {
             return;
         }
 
-        let repo = ynwa_repository::FsTeamRepository::new(teams_path);
+        let config = ynwa_repository::analysis_config(crate::DEFAULT_GRID_DIMENSIONS);
+        let repo = ynwa_repository::FsCompiledTeamRepository::new(
+            ynwa_repository::FsTeamStorage::new(teams_path),
+            config,
+        );
         let world = FootballWorldBuilder::new(&repo, preambles_path)
             .with_teams("arsenal", "bournemouth")
             .with_placeholder_fallback()

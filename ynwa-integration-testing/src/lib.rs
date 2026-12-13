@@ -17,7 +17,7 @@
 //!   initial_state.toml   # partial start state (stage, ball, player positions)
 //!   final_state.toml     # optional partial state checked after the run
 //!   scenario.toml        # run plan ([run]) and expectations ([expect])
-//!   teams/               # FsTeamRepository tree: preambles, tactics, scripts
+//!   teams/               # LuaFixtureTeamRepository tree: preambles, tactics, scripts
 //! ```
 //!
 //! [`tests/scenarios.rs`] runs them all and fails with a per-scenario diff if an expectation does

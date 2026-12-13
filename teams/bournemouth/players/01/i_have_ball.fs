@@ -1,0 +1,1 @@
+decision: default_goalkeeper_with_ball

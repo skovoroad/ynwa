@@ -7,11 +7,11 @@ use std::cell::RefCell;
 use ynwa_core::game::GameStage;
 use ynwa_core::repository::{TeamRecord, TeamRepository};
 use ynwa_core::team::Team;
-use ynwa_repository::FsTeamRepository;
+use ynwa_repository::{FsCompiledTeamRepository, FsTeamStorage};
 
 /// Delegates to a real repository, replacing every team preamble with invalid Lua.
 struct BrokenPreambleRepository<'a> {
-    inner: &'a FsTeamRepository,
+    inner: &'a FsCompiledTeamRepository,
 }
 
 impl TeamRepository for BrokenPreambleRepository<'_> {
@@ -25,7 +25,7 @@ impl TeamRepository for BrokenPreambleRepository<'_> {
 /// Serves the real `arsenal` data for any requested id, deriving a display name from that id and
 /// recording every request so tests can assert which identifiers were loaded.
 struct RecordingRepository<'a> {
-    inner: &'a FsTeamRepository,
+    inner: &'a FsCompiledTeamRepository,
     requested: RefCell<Vec<String>>,
     strip_set_piece_positions: bool,
 }
@@ -45,7 +45,7 @@ impl TeamRepository for RecordingRepository<'_> {
 }
 
 fn recording_repository(
-    inner: &FsTeamRepository,
+    inner: &FsCompiledTeamRepository,
     strip_set_piece_positions: bool,
 ) -> RecordingRepository<'_> {
     RecordingRepository {
@@ -57,14 +57,15 @@ fn recording_repository(
 
 /// Fixture repository committed with the project. Fails loudly when absent so the tests can never
 /// silently pass without exercising the builder.
-fn real_repository() -> FsTeamRepository {
+fn real_repository() -> FsCompiledTeamRepository {
     let teams_path = std::path::Path::new("../teams");
     assert!(
         teams_path.exists(),
         "fixture repository not found at {}",
         teams_path.display()
     );
-    FsTeamRepository::new(teams_path)
+    let config = ynwa_repository::analysis_config(crate::DEFAULT_GRID_DIMENSIONS);
+    FsCompiledTeamRepository::new(FsTeamStorage::new(teams_path), config)
 }
 
 fn preambles_path() -> &'static std::path::Path {

@@ -18,17 +18,13 @@ const PENALTY_ARC_RADIUS: f32 = 9.15;
 pub(crate) const GOAL_DEPTH: f32 = 2.5;
 pub(crate) const GOAL_WIDTH: f32 = 7.32;
 
-// Grid dimensions for football field
-const FOOTBALL_GRID_COLUMNS: u32 = 26; // A-Z
-const FOOTBALL_GRID_ROWS: u32 = 40; // Calculated for square cells (68m / 26 * 40 ≈ 104.6m, ratio 1:1.54)
-
 /// Creates a standard football field with all regulation zones
 pub fn create_football_field() -> Field {
     create_football_field_with_dimensions(
         DEFAULT_WIDTH,
         DEFAULT_LENGTH,
-        FOOTBALL_GRID_COLUMNS,
-        FOOTBALL_GRID_ROWS,
+        crate::DEFAULT_GRID_DIMENSIONS.columns,
+        crate::DEFAULT_GRID_DIMENSIONS.rows,
     )
     .expect("Default football field dimensions should be valid")
 }

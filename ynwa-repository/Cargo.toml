@@ -6,6 +6,7 @@ authors.workspace = true
 
 [dependencies]
 ynwa-core = { path = "../ynwa-core" }
+ynwa-fs-compiler = { path = "../ynwa-fs-compiler" }
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.8"
 

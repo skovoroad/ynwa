@@ -23,7 +23,7 @@ use ynwa_football::statistics::{
 use ynwa_football::{
     create_football_replay_world_from_state, decode_football_events, FootballWorldBuilder,
 };
-use ynwa_repository::FsTeamRepository;
+use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
 
 use cli::{games_dir, next_record_path, parse, Cli, Mode};
 use contest_feedback::contest_pings;
@@ -87,7 +87,7 @@ async fn main() {
 }
 
 async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
-    let repo = FsTeamRepository::new(&cli.teams_path);
+    let repo = team_repository(cli);
     let mut world = load_or_exit(load_world(cli, &repo), "load game");
     print_loaded(&world);
 
@@ -154,7 +154,7 @@ async fn run_play(cli: &Cli, is_fullscreen: &mut bool) {
 }
 
 async fn run_record(cli: &Cli, is_fullscreen: &mut bool) {
-    let repo = FsTeamRepository::new(&cli.teams_path);
+    let repo = team_repository(cli);
     let mut world = load_or_exit(load_world(cli, &repo), "load game");
     print_loaded(&world);
 
@@ -383,7 +383,14 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
     }
 }
 
-fn load_world(cli: &Cli, repo: &FsTeamRepository) -> Result<World, String> {
+fn team_repository(cli: &Cli) -> FsCompiledTeamRepository {
+    FsCompiledTeamRepository::new(
+        FsTeamStorage::new(&cli.teams_path),
+        analysis_config(ynwa_football::DEFAULT_GRID_DIMENSIONS),
+    )
+}
+
+fn load_world(cli: &Cli, repo: &FsCompiledTeamRepository) -> Result<World, String> {
     FootballWorldBuilder::new(repo, &cli.preambles_path)
         .with_teams(&cli.team_a_id, &cli.team_b_id)
         .with_placeholder_fallback()

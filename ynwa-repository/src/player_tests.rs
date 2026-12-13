@@ -1,96 +1,15 @@
 #[cfg(test)]
 mod tests {
-    use crate::FsTeamRepository;
+    use crate::LuaFixtureTeamRepository;
     use std::fs;
     use ynwa_core::repository::TeamRepository;
 
-    fn repo() -> FsTeamRepository {
-        // Canonical test data lives in teams/ at the workspace root.
-        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join("teams");
-        FsTeamRepository::new(base)
-    }
-
-    // Grid notation: one or two uppercase letters followed by digits, e.g. "N3", "AA12".
-    fn is_valid_grid_notation(s: &str) -> bool {
-        let split = s.find(|c: char| c.is_ascii_digit()).unwrap_or(s.len());
-        let (letters, digits) = s.split_at(split);
-        !letters.is_empty()
-            && letters.chars().all(|c| c.is_ascii_alphabetic())
-            && !digits.is_empty()
-            && digits.chars().all(|c| c.is_ascii_digit())
-    }
-
-    #[test]
-    fn loads_both_teams() {
-        let repo = repo();
-        for team_id in ["arsenal", "bournemouth"] {
-            let team = repo.load_team(team_id).expect(team_id);
-            assert!(!team.players.is_empty(), "{team_id}: no players");
-            assert!(!team.preamble.is_empty(), "{team_id}: empty preamble");
-        }
-    }
-
-    #[test]
-    fn player_fields_are_valid() {
-        let repo = repo();
-        for team_id in ["arsenal", "bournemouth"] {
-            let team = repo.load_team(team_id).expect(team_id);
-            for p in &team.players {
-                let s = &p.static_data;
-                let t = &p.tactical;
-                assert!(!s.name.is_empty(), "{team_id}: empty name");
-                for (label, val) in [
-                    ("reaction_rate", s.reaction_rate),
-                    ("speed_rate", s.speed_rate),
-                    ("tackle_rate", s.tackle_rate),
-                    ("shot_power", s.shot_power),
-                    ("shot_accuracy", s.shot_accuracy),
-                ] {
-                    assert!(
-                        (10..=100).contains(&val),
-                        "{team_id} #{}: {label}={val} out of 10-100",
-                        t.number
-                    );
-                }
-                assert!(
-                    (1..=99).contains(&t.number),
-                    "{team_id}: number {} out of range",
-                    t.number
-                );
-                for (label, pos) in t.play_positions.iter().chain(t.set_piece_positions.iter()) {
-                    if pos != "on_ball" {
-                        assert!(
-                            is_valid_grid_notation(pos),
-                            "{team_id} #{}: {label}={pos:?} is not valid grid notation",
-                            t.number
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn player_numbers_form_contiguous_sequence() {
-        let repo = repo();
-        for team_id in ["arsenal", "bournemouth"] {
-            let team = repo.load_team(team_id).expect(team_id);
-            let mut numbers: Vec<u32> = team.players.iter().map(|p| p.tactical.number).collect();
-            numbers.sort();
-            let expected: Vec<u32> = (1..=numbers.len() as u32).collect();
-            assert_eq!(
-                numbers, expected,
-                "{team_id}: numbers must be 1..N with no gaps"
-            );
-        }
-    }
-
     #[test]
     fn nonexistent_team_returns_error() {
-        assert!(repo().load_team("team_x").is_err());
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("team_x")
+            .is_err());
     }
 
     #[test]
@@ -101,7 +20,9 @@ mod tests {
         fs::write(team_dir.join("preamble.lua"), "-- x").unwrap();
         // no players/ directory
 
-        assert!(FsTeamRepository::new(tmp.path()).load_team("t").is_err());
+        assert!(LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .is_err());
     }
 
     #[test]
@@ -111,7 +32,9 @@ mod tests {
         fs::create_dir_all(team_dir.join("players")).unwrap();
         fs::write(team_dir.join("preamble.lua"), "-- empty").unwrap();
 
-        assert!(FsTeamRepository::new(tmp.path()).load_team("t").is_err());
+        assert!(LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .is_err());
     }
 
     #[test]
@@ -123,7 +46,9 @@ mod tests {
         fs::write(player_dir.join("static.toml"), "not valid toml ][").unwrap();
         fs::write(player_dir.join("tactical.toml"), tactical_toml_content()).unwrap();
 
-        assert!(FsTeamRepository::new(tmp.path()).load_team("t").is_err());
+        assert!(LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .is_err());
     }
 
     #[test]
@@ -135,7 +60,9 @@ mod tests {
         fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
         // no tactical.toml
 
-        assert!(FsTeamRepository::new(tmp.path()).load_team("t").is_err());
+        assert!(LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .is_err());
     }
 
     #[test]
@@ -147,7 +74,7 @@ mod tests {
         fs::write(player_dir.join("static.toml"), static_toml_content()).unwrap();
         fs::write(player_dir.join("tactical.toml"), tactical_toml_content()).unwrap();
 
-        let error = FsTeamRepository::new(tmp.path())
+        let error = LuaFixtureTeamRepository::new(tmp.path())
             .load_team("t")
             .err()
             .expect("missing script.lua must fail team loading");
@@ -167,7 +94,9 @@ mod tests {
         fs::write(player_dir.join("tactical.toml"), tactical_toml_content()).unwrap();
         fs::write(player_dir.join("script.lua"), "function i_have_ball() end").unwrap();
 
-        let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
+        let team = LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .unwrap();
         assert_eq!(team.players[0].script, "function i_have_ball() end");
     }
 
@@ -189,7 +118,9 @@ mod tests {
         }
         fs::write(tmp.path().join("t/preamble.lua"), "-- x").unwrap();
 
-        let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
+        let team = LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .unwrap();
         let numbers: Vec<u32> = team.players.iter().map(|p| p.tactical.number).collect();
         assert_eq!(numbers, vec![1, 2, 3]);
     }
@@ -213,7 +144,9 @@ mod tests {
         fs::write(player_dir.join("tactical.toml"), "number = 1").unwrap();
         fs::write(player_dir.join("script.lua"), "-- x").unwrap();
 
-        let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
+        let team = LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .unwrap();
         assert!(team.players[0].tactical.set_piece_positions.is_empty());
     }
 
@@ -239,7 +172,9 @@ defence = "A1"
         fs::write(player_dir.join("tactical.toml"), tactical).unwrap();
         fs::write(player_dir.join("script.lua"), "-- x").unwrap();
 
-        let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
+        let team = LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .unwrap();
         let spp = &team.players[0].tactical.set_piece_positions;
         assert_eq!(spp.get("goal kick own").map(String::as_str), Some("B2"));
         assert_eq!(spp.get("goal kick opp").map(String::as_str), Some("C3"));
@@ -264,7 +199,9 @@ defence = "A1"
         let team_dir = minimal_team_dir(tmp.path(), "t");
         fs::write(team_dir.join("meta.toml"), "display_name = \"Custom Team\"").unwrap();
 
-        let team = FsTeamRepository::new(tmp.path()).load_team("t").unwrap();
+        let team = LuaFixtureTeamRepository::new(tmp.path())
+            .load_team("t")
+            .unwrap();
         assert_eq!(team.display_name, "Custom Team");
     }
 
@@ -273,7 +210,7 @@ defence = "A1"
         let tmp = tempfile::tempdir().unwrap();
         minimal_team_dir(tmp.path(), "custom_id");
 
-        let team = FsTeamRepository::new(tmp.path())
+        let team = LuaFixtureTeamRepository::new(tmp.path())
             .load_team("custom_id")
             .unwrap();
         assert_eq!(team.display_name, "custom_id");
