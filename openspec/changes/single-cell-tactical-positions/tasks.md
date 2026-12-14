@@ -18,6 +18,7 @@
 ## 4. Migrate Teams, Template, Integration Scenarios, and User Docs
 
 - [ ] 4.1 Update `tactical.toml` in `teams/*`, `context/user-docs/template/`, and `ynwa-integration-testing/scenarios/` to replace multi-cell entries (e.g. `"M1:N1"` -> `"M1"`, `"M5:N5"` -> `"M5"`) and add `basic` to `[play_positions]`.
-- [ ] 4.2 Update `context/user-docs/scripting_player.md` and `context/user-docs/team_tactics_authoring_guide.md` to document single-cell tactical positions, mandatory `basic` play position, and removal of the `"start"` alias.
-- [ ] 4.3 Run full workspace checks (`cargo test`, `cargo clippy --all-targets`, `cargo fmt --check`) and confirm zero errors or warnings.
+- [ ] 4.2 In the template goalkeeper `context/user-docs/template/players/01/{team_has_ball,team_has_set_piece}.fs`, replace `decision: run_to_defence_position` with `decision: run_to region M1:N1` to preserve the former run target (the single-cell profile can no longer express the multi-cell region).
+- [ ] 4.3 Update `context/user-docs/scripting_player.md` and `context/user-docs/team_tactics_authoring_guide.md` to document single-cell tactical positions, mandatory `basic` play position, removal of the `"start"` alias, and the hardcoded-region pattern for preserving multi-cell run targets.
+- [ ] 4.4 Run full workspace checks (`cargo test`, `cargo clippy --all-targets`, `cargo fmt --check`) and confirm zero errors or warnings.
 

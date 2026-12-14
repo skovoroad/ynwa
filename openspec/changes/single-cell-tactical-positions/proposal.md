@@ -10,6 +10,7 @@ Tactical positions in `tactical.toml` currently accept arbitrary multi-cell rect
 - **BREAKING** Require a third play position `basic` alongside `attack` and `defence` in `[play_positions]`.
 - **BREAKING** Remove the implicit `"start"` region alias previously registered from `"kick off opp"`.
 - Update all team definitions in `teams/`, `context/user-docs/template/`, and `ynwa-integration-testing/scenarios/` (converting multi-cell goalkeeper entries such as `"M1:N1"`/`"M5:N5"` to single cells and adding `basic`).
+- Preserve the goalkeeper's existing run-to-defence behavior: in the template goalkeeper's `team_has_ball.fs` / `team_has_set_piece.fs`, replace `run_to_defence_position` with an explicit `run_to region M1:N1` (the former multi-cell value), since the tactical profile can no longer express a multi-cell region.
 - Update user documentation in `context/user-docs/` to reflect single-cell tactical positions and the `basic` play position.
 
 ## Capabilities
@@ -26,7 +27,7 @@ Tactical positions in `tactical.toml` currently accept arbitrary multi-cell rect
 
 ## Impact
 
-- Affected crates: `ynwa-core`, `ynwa-repository`, `ynwa-integration-testing`, `ynwa-script-tests`.
-- Affected assets: `teams/*/players/*/tactical.toml`, `context/user-docs/template/players/*/tactical.toml`, `ynwa-integration-testing/scenarios/`, `context/user-docs/`.
+- Affected crates: `ynwa-core`, `ynwa-football`, `ynwa-repository`, `ynwa-integration-testing`, `ynwa-script-tests`.
+- Affected assets: `teams/*/players/*/tactical.toml`, `context/user-docs/template/players/*/tactical.toml`, `context/user-docs/template/players/01/{team_has_ball,team_has_set_piece}.fs`, `ynwa-integration-testing/scenarios/`, `context/user-docs/`.
 - Intended sequence: execute after `migrate-integration-tests-to-fs` and before `simplify-stdlib-actions`.
 

@@ -2,7 +2,7 @@
 
 ### Requirement: Spreadsheet Grid Notation and Region Validation
 
-`GridCell` and `Region` SHALL address `GridDimensions { columns, rows }` using 1-based base-26 columns along `X` (`A=1..Z=26`, case-insensitive input, uppercase output) and 1-based rows along `Z`. `tactical.toml` position parsing MUST accept only single `GridCell` values within `1..=(columns, rows)` (plus `"on_ball"` on `own` keys) and reject ranges. FootballScript `region` literals validate `1 <= top_left <= bottom_right <= (columns, rows)`; Lua `Decision` parsing validates `>= 1` syntax.
+`GridCell` (single grid square) and `Region` (rectangular range `top_left..=bottom_right`) SHALL address `GridDimensions { columns, rows }` using 1-based base-26 column labels along `X` (`A=1..Z=26, AA=27..`, case-insensitive input, uppercase output) and 1-based row digits along `Z` (`"M22"`). `tactical.toml` position parsing MUST accept only single `GridCell` values within `1..=(columns, rows)` (plus `"on_ball"` on `own` keys) and reject ranges. FootballScript `region` literals validate `1 <= top_left <= bottom_right <= (columns, rows)`; Lua `Decision` parsing validates `>= 1` syntax.
 
 #### Scenario: Rejecting malformed, inverted, or out-of-bounds TOML grid notation
 - **WHEN** `tactical.toml` position parsing receives empty/malformed labels (`""`, `"0"`, `"A0"`, `"1A"`), a multi-cell range (`"A1:B2"`, `"M1:N1"`, `"A1:A1"`), or coordinates exceeding `GridDimensions`

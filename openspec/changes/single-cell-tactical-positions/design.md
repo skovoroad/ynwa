@@ -34,8 +34,9 @@ This change prepares the data model for exposing tactical positions as `position
 - **Rationale:** Follows project rule 11 (no backward-compatibility shims). `"kick off opp"` is a defensive set-piece position and does not represent a player's neutral open-play position.
 
 ### 4. Goalkeeper `"M1:N1"` / `"M5:N5"` migration
-- **Decision:** Replace `"M1:N1"` with `"M1"` and `"M5:N5"` with `"M5"` in goalkeeper `tactical.toml` files (`teams/*/players/01/tactical.toml`, `context/user-docs/template/players/01/tactical.toml`). Set `basic = "M1"` for goalkeepers and choose balanced `basic` cells (between `defence` and `attack`, or equal to `defence` for deep defenders) for outfield players.
-- **Rationale:** `default_goalkeeper_cover_position` only uses `defence`'s Z coordinate and tracks `ball.x` clamped to the goal posts, so `"M1"` behaves identically to `"M1:N1"` in live play.
+- **Decision:** Replace `"M1:N1"` with `"M1"` and `"M5:N5"` with `"M5"` in the goalkeeper template `context/user-docs/template/players/01/tactical.toml` (the only remaining multi-cell goalkeeper entries). `teams/*/players/01/tactical.toml` and `ynwa-integration-testing` scenario goalkeepers are already single-cell and only need `basic` added. Set `basic` equal to `defence` for goalkeepers (e.g. `"M1"` in the template) and choose balanced `basic` cells (between `defence` and `attack`, or equal to `defence` for deep defenders) for outfield players.
+- **Decision:** Preserve the goalkeeper's run-to-defence behavior exactly. `run_to_defence_position` targets the region center on both axes, so collapsing `defence = "M1:N1"` to `"M1"` would shift the target by half a cell in X. In the template goalkeeper's `team_has_ball.fs` and `team_has_set_piece.fs`, replace `decision: run_to_defence_position` with the explicit former region `decision: run_to region M1:N1`. This mirrors `teams/coventry/players/01/*.fs`, which already hardcodes former multi-cell regions next to a single-cell profile.
+- **Rationale:** `default_goalkeeper_cover_position` only uses `defence`'s Z coordinate and clamps `ball.x` to the goal posts, so `"M1"` behaves identically to `"M1:N1"` there and no change is needed. `attack = "M5:N5"` is not consumed by any goalkeeper handler, so collapsing it to `"M5"` loses no behavior.
 
 ## Risks / Trade-offs
 
@@ -48,9 +49,9 @@ This change prepares the data model for exposing tactical positions as `position
 
 | Test | Location | Traces to |
 |---|---|---|
-| Parameterized `GridCell` bounded notation parsing: valid single cells (`"A1"`, `"m22"`, `"Z40"`), rejected multi-cell ranges (`"A1:B2"`, `"M1:N1"`, `"A1:A1"`), malformed (`""`, `"A0"`, `"1A"`), out-of-bounds (`"AA1"`, `"A41"`) | `ynwa-core/src/region.rs` (`*_tests.rs`) | `coordinate-system` / *Rejecting malformed, inverted, multi-cell, or out-of-bounds TOML grid notation* |
+| Parameterized `GridCell` bounded notation parsing: valid single cells (`"A1"`, `"m22"`, `"Z40"`), rejected multi-cell ranges (`"A1:B2"`, `"M1:N1"`, `"A1:A1"`), malformed (`""`, `"A0"`, `"1A"`), out-of-bounds (`"AA1"`, `"A41"`) | `ynwa-core/src/region.rs` (`*_tests.rs`) | `coordinate-system` / *Rejecting malformed, inverted, or out-of-bounds TOML grid notation* |
 | Team loading rejects multi-cell range in `[play_positions]` or `[set_piece_positions]` and rejects missing `basic` / `attack` / `defence` | `ynwa-football/src/lib.rs` tests | `scripting-and-protocols` / *Multi-cell range or missing `basic` play position in `tactical.toml` fails loading* |
-| Team loading stores `"kick off opp"` without creating `"start"` alias, and flips single-cell `Team::B` positions symmetrically | `ynwa-football/src/lib.rs` tests | `scripting-and-protocols` / *Player TOML schemas, tactical squad numbers, and mandatory play positions* |
+| Team loading stores `"kick off opp"` without creating `"start"` alias, and flips single-cell `Team::B` positions symmetrically | `ynwa-football/src/lib.rs` tests | `scripting-and-protocols` / *Player TOML schemas, tactical squad numbers, and custom play regions* |
 | `GameBuilder::with_stage(GameStage::Play)` spawns players at `regions["basic"].center()` and panics if `"basic"` is missing | `ynwa-core/src/tests/game_tests.rs` | `core-simulation` / *Immediate initial ball pickup readiness and selective spec override* |
 | `FsTeamStorage` round-trips `basic`, `attack`, `defence` single-cell positions | `ynwa-repository/src/fs_team_storage_tests.rs` | `scripting-and-protocols` / *FsTeamStorage lists, loads, and saves FootballScript team directories* |
 | Full workspace verification (`cargo test`, `cargo clippy`, `cargo fmt --check`) including all `teams/` and `ynwa-integration-testing` scenarios | Workspace CI | All modified scenarios |
