@@ -1,1 +1,0 @@
--- Players hold position; out-of-play scenarios drive the ball with an initial velocity.

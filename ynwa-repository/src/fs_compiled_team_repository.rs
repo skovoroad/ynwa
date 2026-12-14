@@ -1,9 +1,11 @@
 use ynwa_core::repository::{PlayerRecord, TeamRecord, TeamRepository};
 use ynwa_fs_compiler::registry::StdlibRegistry;
 use ynwa_fs_compiler::sema::{AnalysisConfig, GridDimensions};
-use ynwa_fs_compiler::team::{assemble_team, TeamDiagnostic, TeamDiagnosticLocation, TeamSource};
+use ynwa_fs_compiler::team::{
+    assemble_partial_team, assemble_team, TeamDiagnostic, TeamDiagnosticLocation, TeamSource,
+};
 
-use crate::fs_team_storage::{FsTeamData, FsTeamStorage};
+use crate::fs_team_storage::{FsTeamData, FsTeamStorage, TeamLoadMode};
 
 /// Builds an [`AnalysisConfig`] using the built-in stdlib registry and the given grid dimensions.
 pub fn analysis_config(grid: ynwa_core::region::GridDimensions) -> AnalysisConfig {
@@ -38,21 +40,40 @@ impl TeamRepository for FsCompiledTeamRepository {
 
         let source = TeamSource {
             preamble,
-            players: std::array::from_fn(|index| players[index].handlers.clone()),
+            players: players
+                .iter()
+                .map(|player| player.handlers.clone())
+                .collect(),
         };
 
-        let (compiled, _warnings) =
-            assemble_team(&source, &self.config).map_err(format_diagnostics)?;
+        let (compiled, _warnings) = match self.storage.mode() {
+            TeamLoadMode::Strict => assemble_team(&source, &self.config),
+            TeamLoadMode::PartialFixture => assemble_partial_team(&source, &self.config),
+        }
+        .map_err(format_diagnostics)?;
+
+        let mut scripts: std::collections::HashMap<u32, String> = compiled
+            .player_scripts
+            .into_iter()
+            .map(|player| (player.number, player.script))
+            .collect();
 
         let records = players
             .into_iter()
-            .enumerate()
-            .map(|(index, player)| PlayerRecord {
-                static_data: player.static_data,
-                tactical: player.tactical,
-                script: compiled.player_scripts[index].clone(),
+            .map(|player| {
+                let script = scripts.remove(&player.tactical.number).ok_or_else(|| {
+                    format!(
+                        "missing compiled script for player {}",
+                        player.tactical.number
+                    )
+                })?;
+                Ok(PlayerRecord {
+                    static_data: player.static_data,
+                    tactical: player.tactical,
+                    script,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, String>>()?;
 
         Ok(TeamRecord {
             display_name,
@@ -71,19 +92,29 @@ fn format_diagnostics(diagnostics: Vec<TeamDiagnostic>) -> String {
 }
 
 fn format_diagnostic(diagnostic: &TeamDiagnostic) -> String {
-    let location = match &diagnostic.location {
-        TeamDiagnosticLocation::Preamble => "preamble".to_string(),
-        TeamDiagnosticLocation::Handler { player, handler } => {
-            format!("player {player} / {}", handler.as_str())
+    match diagnostic {
+        TeamDiagnostic::Source {
+            location,
+            diagnostic,
+        } => {
+            let location = match location {
+                TeamDiagnosticLocation::Preamble => "preamble".to_string(),
+                TeamDiagnosticLocation::Handler { player, handler } => {
+                    format!("player {player} / {}", handler.as_str())
+                }
+            };
+            let position = diagnostic.span.start;
+            format!(
+                "{}: {}:{}: {}: {}",
+                location,
+                position.line,
+                position.col,
+                diagnostic.kind.code(),
+                diagnostic.kind,
+            )
         }
-    };
-    let position = diagnostic.diagnostic.span.start;
-    format!(
-        "{}: {}:{}: {}: {}",
-        location,
-        position.line,
-        position.col,
-        diagnostic.diagnostic.kind.code(),
-        diagnostic.diagnostic.kind,
-    )
+        TeamDiagnostic::Roster(error) => {
+            format!("team roster: {}: {error}", error.code())
+        }
+    }
 }

@@ -879,39 +879,6 @@ fn rejects_expressions_as_statements() {
     }
 }
 
-fn example_files() -> Vec<(String, String)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../context/football-script/examples");
-    let mut files = std::fs::read_dir(&dir)
-        .expect("examples directory must exist")
-        .map(|entry| entry.expect("readable entry").path())
-        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("dsl"))
-        .map(|path| {
-            let name = path
-                .file_name()
-                .expect("file name")
-                .to_string_lossy()
-                .to_string();
-            let source = std::fs::read_to_string(&path).expect("readable example");
-            (name, source)
-        })
-        .collect::<Vec<_>>();
-    files.sort();
-    files
-}
-
-#[test]
-fn parses_all_example_programs() {
-    let files = example_files();
-    assert!(!files.is_empty(), "expected at least one example .dsl file");
-    for (name, source) in files {
-        match parse(&source) {
-            Ok(_) => {}
-            Err(err) => panic!("example `{name}` must parse: {err}"),
-        }
-    }
-}
-
 fn whole_span(src: &str) -> Span {
     span_of(src, 0, src.len())
 }

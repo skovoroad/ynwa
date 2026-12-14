@@ -47,10 +47,11 @@ fn handler_bodies() -> [&'static str; 7] {
     ]
 }
 
-fn assemble_compiled_team() -> (String, [String; 11]) {
+fn assemble_compiled_team() -> (String, Vec<String>) {
     let bodies = handler_bodies();
-    let players: [PlayerSource; 11] =
-        std::array::from_fn(|_| PlayerSource::new(|kind| bodies[kind.index()].to_string()));
+    let players: Vec<PlayerSource> = (1..=11)
+        .map(|number| PlayerSource::new(number, |kind| bodies[kind.index()].to_string()))
+        .collect();
     let source = TeamSource {
         preamble: "let label = \"compiled\"\n".to_string(),
         players,
@@ -58,10 +59,17 @@ fn assemble_compiled_team() -> (String, [String; 11]) {
 
     let (compiled, warnings) = assemble_team(&source, &config()).expect("team must assemble");
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
-    (compiled.preamble_lua, compiled.player_scripts)
+    (
+        compiled.preamble_lua,
+        compiled
+            .player_scripts
+            .into_iter()
+            .map(|player| player.script)
+            .collect(),
+    )
 }
 
-fn build_game(preamble_lua: &str, player_scripts: &[String; 11]) -> Game {
+fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
     let field = ynwa_football::field_builder::create_football_field();
     let grid_dims = field.grid_dimensions();
     let start_region = grid_dims

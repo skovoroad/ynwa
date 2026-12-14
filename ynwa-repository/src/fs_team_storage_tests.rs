@@ -49,7 +49,7 @@ fn player(number: u32, handler: &str) -> FsPlayerData {
     FsPlayerData {
         static_data: static_data(&format!("Player {number}"), 50, 50, 50, 50, 50),
         tactical: tactical(number),
-        handlers: PlayerSource::new(|_| handler.to_string()),
+        handlers: PlayerSource::new(number, |_| handler.to_string()),
     }
 }
 
@@ -57,7 +57,9 @@ fn team(display_name: &str, preamble: &str) -> FsTeamData {
     FsTeamData {
         display_name: display_name.to_string(),
         preamble: preamble.to_string(),
-        players: std::array::from_fn(|index| player(index as u32 + 1, "decision: stop")),
+        players: (1..=11)
+            .map(|number| player(number, "decision: stop"))
+            .collect(),
     }
 }
 
@@ -165,9 +167,9 @@ fn save_load_round_trip_including_uncompilable_draft() {
     let draft = FsTeamData {
         display_name: "Draft Team".to_string(),
         preamble: "this is not valid footballscript !!!".to_string(),
-        players: std::array::from_fn(|index| {
-            player(index as u32 + 1, "also not valid footballscript")
-        }),
+        players: (1..=11)
+            .map(|number| player(number, "also not valid footballscript"))
+            .collect(),
     };
 
     storage.save_team("draft_team", &draft).unwrap();
@@ -305,4 +307,251 @@ fn load_team_rejects_player_number_mismatch() {
 
     let error = storage.load_team("t").err().expect("must fail");
     assert!(error.contains("number"), "unexpected error: {error}");
+}
+
+fn partial_team(display_name: &str, numbers: &[u32], handler: &str) -> FsTeamData {
+    FsTeamData {
+        display_name: display_name.to_string(),
+        preamble: String::new(),
+        players: numbers
+            .iter()
+            .map(|&number| player(number, handler))
+            .collect(),
+    }
+}
+
+fn write_minimal_player_dir(team_dir: &std::path::Path, dir_name: &str, number: u32) {
+    let player_dir = team_dir.join("players").join(dir_name);
+    fs::create_dir_all(&player_dir).unwrap();
+    fs::write(
+        player_dir.join("static.toml"),
+        "name = \"Player\"\nreaction_rate = 50\nspeed_rate = 50\ntackle_rate = 50\nshot_power = 50\nshot_accuracy = 50",
+    )
+    .unwrap();
+    fs::write(
+        player_dir.join("tactical.toml"),
+        format!("number = {number}"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn partial_load_applies_defaults_for_missing_handlers_and_preamble() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new_partial(tmp.path());
+    storage
+        .save_team("t", &partial_team("Partial", &[1, 2], "decision: stop"))
+        .unwrap();
+    fs::remove_file(tmp.path().join("t/preamble.fs")).unwrap();
+    for kind in HandlerKind::ALL {
+        fs::remove_file(
+            tmp.path()
+                .join(format!("t/players/01/{}.fs", kind.as_str())),
+        )
+        .unwrap();
+    }
+
+    let loaded = storage.load_team("t").unwrap();
+    assert_eq!(loaded.preamble, "");
+    assert_eq!(loaded.players.len(), 2);
+    assert_eq!(loaded.players[0].tactical.number, 1);
+    for kind in HandlerKind::ALL {
+        assert_eq!(
+            loaded.players[0].handlers.handler(kind),
+            "decision: stop\n",
+            "handler {} must default to decision: stop",
+            kind.as_str()
+        );
+    }
+}
+
+#[test]
+fn partial_load_supports_one_to_four_players_and_non_contiguous_numbers() {
+    for numbers in [vec![1], vec![1, 2], vec![1, 2, 3, 4], vec![1, 3, 7, 11]] {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new_partial(tmp.path());
+        let mut data = partial_team("Partial", &numbers, "decision: stop");
+        let first = numbers[0];
+        data.players[0].handlers = PlayerSource::new(first, |kind| {
+            if kind == HandlerKind::IHaveBall {
+                "decision: stop because \"custom\"".to_string()
+            } else {
+                "decision: stop".to_string()
+            }
+        });
+        storage.save_team("t", &data).unwrap();
+
+        let loaded = storage.load_team("t").unwrap();
+        let loaded_numbers: Vec<u32> = loaded
+            .players
+            .iter()
+            .map(|player| player.tactical.number)
+            .collect();
+        assert_eq!(loaded_numbers, numbers);
+        assert_eq!(
+            loaded.players[0].handlers.handler(HandlerKind::IHaveBall),
+            "decision: stop because \"custom\""
+        );
+    }
+}
+
+#[test]
+fn partial_load_rejects_empty_roster() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new_partial(tmp.path());
+
+    fs::create_dir_all(tmp.path().join("t")).unwrap();
+    assert!(
+        storage.load_team("t").is_err(),
+        "missing players directory must fail"
+    );
+
+    fs::create_dir_all(tmp.path().join("t/players")).unwrap();
+    assert!(
+        storage.load_team("t").is_err(),
+        "empty players directory must fail"
+    );
+}
+
+#[test]
+fn partial_load_rejects_duplicate_player_numbers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let team_dir = tmp.path().join("t");
+    write_minimal_player_dir(&team_dir, "01", 1);
+    write_minimal_player_dir(&team_dir, "1", 1);
+    let storage = FsTeamStorage::new_partial(tmp.path());
+
+    let error = storage.load_team("t").err().expect("must fail");
+    assert!(
+        error.contains("duplicate") || error.contains("Duplicate"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn partial_load_rejects_invalid_static_and_tactical_toml() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new_partial(tmp.path());
+    storage
+        .save_team("t", &partial_team("Partial", &[1], "decision: stop"))
+        .unwrap();
+
+    let static_path = tmp.path().join("t/players/01/static.toml");
+    let original_static = fs::read_to_string(&static_path).unwrap();
+    fs::write(
+        &static_path,
+        original_static.replace("reaction_rate = 50", "reaction_rate = 9"),
+    )
+    .unwrap();
+    assert!(storage.load_team("t").is_err());
+    fs::write(&static_path, &original_static).unwrap();
+
+    fs::write(&static_path, "not valid toml ][").unwrap();
+    assert!(storage.load_team("t").is_err());
+    fs::write(&static_path, &original_static).unwrap();
+
+    let tactical_path = tmp.path().join("t/players/01/tactical.toml");
+    fs::remove_file(&tactical_path).unwrap();
+    assert!(storage.load_team("t").is_err());
+}
+
+#[test]
+fn partial_save_rejects_empty_or_out_of_range_or_duplicate_numbers() {
+    for numbers in [vec![], vec![0], vec![12], vec![1, 1]] {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new_partial(tmp.path());
+        let data = partial_team("Partial", &numbers, "decision: stop");
+        assert!(
+            storage.save_team("t", &data).is_err(),
+            "numbers {numbers:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn strict_load_rejects_partial_rosters() {
+    let tmp = tempfile::tempdir().unwrap();
+    let partial = FsTeamStorage::new_partial(tmp.path());
+    partial
+        .save_team("t", &partial_team("Partial", &[1], "decision: stop"))
+        .unwrap();
+
+    let strict = FsTeamStorage::new(tmp.path());
+    let error = strict.load_team("t").err().expect("must fail");
+    assert!(
+        error.contains("players/02") || error.contains("11"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn load_team_reports_nonexistent_team() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    assert!(FsTeamStorage::new(tmp.path()).load_team("missing").is_err());
+    assert!(FsTeamStorage::new_partial(tmp.path())
+        .load_team("missing")
+        .is_err());
+}
+
+#[test]
+fn strict_load_errors_on_missing_players_dir() {
+    let tmp = tempfile::tempdir().unwrap();
+    let team_dir = tmp.path().join("t");
+    fs::create_dir_all(&team_dir).unwrap();
+    fs::write(team_dir.join("preamble.fs"), "").unwrap();
+
+    assert!(FsTeamStorage::new(tmp.path()).load_team("t").is_err());
+}
+
+#[test]
+fn load_team_returns_players_sorted_by_number_and_defaults_display_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let team_dir = tmp.path().join("custom_id");
+    for dir_name in ["03", "01", "02"] {
+        let number: u32 = dir_name.parse().unwrap();
+        write_minimal_player_dir(&team_dir, dir_name, number);
+    }
+    let storage = FsTeamStorage::new_partial(tmp.path());
+
+    let loaded = storage.load_team("custom_id").unwrap();
+    assert_eq!(loaded.display_name, "custom_id");
+    let numbers: Vec<u32> = loaded
+        .players
+        .iter()
+        .map(|player| player.tactical.number)
+        .collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    assert!(loaded.players[0].tactical.play_positions.is_empty());
+    assert!(loaded.players[0].tactical.set_piece_positions.is_empty());
+}
+
+#[test]
+fn load_team_parses_multiple_set_piece_positions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let team_dir = tmp.path().join("t");
+    write_minimal_player_dir(&team_dir, "01", 1);
+    fs::write(
+        team_dir.join("players/01/tactical.toml"),
+        "number = 1\n\n[set_piece_positions]\n\"goal kick own\" = \"B2\"\n\"goal kick opp\" = \"C3\"\n\"corner own left\" = \"D4\"\n",
+    )
+    .unwrap();
+
+    let storage = FsTeamStorage::new_partial(tmp.path());
+    let loaded = storage.load_team("t").unwrap();
+
+    let positions = &loaded.players[0].tactical.set_piece_positions;
+    assert_eq!(
+        positions.get("goal kick own").map(String::as_str),
+        Some("B2")
+    );
+    assert_eq!(
+        positions.get("goal kick opp").map(String::as_str),
+        Some("C3")
+    );
+    assert_eq!(
+        positions.get("corner own left").map(String::as_str),
+        Some("D4")
+    );
+    assert!(!positions.contains_key("corner own right"));
 }

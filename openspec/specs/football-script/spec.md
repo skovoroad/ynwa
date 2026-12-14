@@ -144,11 +144,17 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 ### Requirement: FootballScript Team Assembly
 
-`ynwa-fs-compiler` SHALL provide team-level compilation via `assemble_team(&TeamSource, &AnalysisConfig)` over 1 preamble and 11 players (`1..=11`) each supplying all 7 `HandlerKind` reaction handlers. It MUST fail fast on preamble errors, collect handler errors tagged with `(player, HandlerKind)`, report cross-team unused preamble block/constant warnings, and return `CompiledTeam { preamble_lua, player_scripts }`.
+`ynwa-fs-compiler` SHALL provide team-level compilation via `assemble_team` over 1 preamble and 11 players (`1..=11`, 7 handlers each), plus `assemble_partial_team` for test fixtures with `1..=11` distinct players. Both MUST fail fast on preamble errors, collect roster validation errors without skipping handler checks, collect handler errors tagged with `(player, HandlerKind)`, report cross-team unused preamble warnings, and return `CompiledTeam { preamble_lua, player_scripts }`.
 
 #### Scenario: Assembling a valid 11x7 team compiles preamble and all player scripts
 - **WHEN** `assemble_team` compiles a valid `TeamSource` with 1 preamble and 11 players each providing all 7 `HandlerKind` handlers
 - **THEN** it returns `Ok((CompiledTeam, warnings))` where `preamble_lua` is the emitted team preamble and each of the 11 `player_scripts` contains all 7 global Lua handler functions ready for `stdlib.lua`'s `make_decision()`
+
+#### Scenario: Assembling a partial test roster compiles 1..=11 players with full validation
+- **WHEN** `assemble_partial_team` compiles a `TeamSource` with `N` distinct players (`1 <= N <= 11`, each with squad number in `1..=11` and all 7 handlers)
+- **THEN** it runs full preamble and per-handler syntax/semantic validation and returns `Ok((CompiledTeam, warnings))` with `N` compiled player scripts
+- **AND** an empty roster (`N == 0`), duplicate player numbers, or out-of-range player numbers return `Err(...)`, while `assemble_team` continues to require all 11 players (`1..=11`)
+- **AND** roster validation errors are reported as roster errors without a source span, collected alongside any handler errors instead of skipping handler validation
 
 #### Scenario: Preamble errors short-circuit team assembly without cascading across 77 handlers
 - **WHEN** the team preamble contains a syntax or semantic error and one or more handlers also contain errors

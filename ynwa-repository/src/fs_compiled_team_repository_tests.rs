@@ -32,7 +32,7 @@ fn player(number: u32, handler: &str) -> FsPlayerData {
             play_positions: Default::default(),
             set_piece_positions: Default::default(),
         },
-        handlers: PlayerSource::new(|_| handler.to_string()),
+        handlers: PlayerSource::new(number, |_| handler.to_string()),
     }
 }
 
@@ -40,7 +40,7 @@ fn valid_team() -> FsTeamData {
     FsTeamData {
         display_name: "Valid Team".to_string(),
         preamble: "block main\ndecision: stop\nend block\n".to_string(),
-        players: std::array::from_fn(|index| player(index as u32 + 1, "use main")),
+        players: (1..=11).map(|number| player(number, "use main")).collect(),
     }
 }
 
@@ -114,4 +114,101 @@ fn all_workspace_teams_load_and_compile() {
             .unwrap_or_else(|error| panic!("{team_id}: {error}"));
         assert_eq!(record.players.len(), 11, "{team_id}");
     }
+}
+
+fn partial_team(numbers: &[u32], handler: &str) -> FsTeamData {
+    FsTeamData {
+        display_name: "Partial Team".to_string(),
+        preamble: String::new(),
+        players: numbers
+            .iter()
+            .map(|&number| player(number, handler))
+            .collect(),
+    }
+}
+
+#[test]
+fn partial_repository_compiles_partial_rosters_with_default_stop_handlers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new_partial(tmp.path());
+    storage
+        .save_team(
+            "partial_team",
+            &partial_team(&[1, 3], "decision: stop because \"observed\""),
+        )
+        .unwrap();
+    let handler_dir = tmp.path().join("partial_team/players/01");
+    for kind in [
+        HandlerKind::IHaveBall,
+        HandlerKind::TeamHasBall,
+        HandlerKind::IHaveSetPiece,
+    ] {
+        std::fs::remove_file(handler_dir.join(format!("{}.fs", kind.as_str()))).unwrap();
+    }
+
+    let repository = FsCompiledTeamRepository::new(storage, config());
+    let record = repository.load_team("partial_team").unwrap();
+
+    assert_eq!(record.players.len(), 2);
+    let numbers: Vec<u32> = record
+        .players
+        .iter()
+        .map(|player| player.tactical.number)
+        .collect();
+    assert_eq!(numbers, [1, 3]);
+    for player in &record.players {
+        for kind in HandlerKind::ALL {
+            assert!(
+                player
+                    .script
+                    .contains(&format!("function {}()", kind.as_str())),
+                "missing handler {}() in player script",
+                kind.as_str()
+            );
+        }
+    }
+    assert!(
+        record.players[0]
+            .script
+            .contains("function i_have_ball()\n    return stop()"),
+        "omitted handler must compile to stop()",
+    );
+}
+
+#[test]
+fn strict_repository_rejects_partial_team() {
+    let tmp = tempfile::tempdir().unwrap();
+    let partial = FsTeamStorage::new_partial(tmp.path());
+    partial
+        .save_team("partial_team", &partial_team(&[1], "decision: stop"))
+        .unwrap();
+
+    let repository = FsCompiledTeamRepository::new(FsTeamStorage::new(tmp.path()), config());
+    assert!(repository.load_team("partial_team").is_err());
+}
+
+#[test]
+fn partial_repository_reports_compile_errors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new_partial(tmp.path());
+    storage
+        .save_team(
+            "broken_partial",
+            &partial_team(&[2], "decision: bogus_action"),
+        )
+        .unwrap();
+
+    let repository = FsCompiledTeamRepository::new(storage, config());
+    let error = repository
+        .load_team("broken_partial")
+        .err()
+        .expect("must fail");
+    assert!(
+        error.contains("player 2 / i_have_ball"),
+        "error should name the failing handler: {error}"
+    );
+    assert!(
+        error.contains("unknown action `bogus_action`"),
+        "error should carry the diagnostic message: {error}"
+    );
 }

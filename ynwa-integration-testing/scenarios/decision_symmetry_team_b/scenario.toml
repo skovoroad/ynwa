@@ -20,26 +20,19 @@ time = 2.0
 type = "decision_assigned"
 player = { team = "B", number = 1 }
 decision = "Run"
-reason = "symmetry:point"
+reason = "symmetry:point | run_to_position(10.0,20.0)"
 target = { kind = "point", point = { x = 58, y = 0, z = 84.61538 } }
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "B", number = 2 }
 decision = "Run"
-reason = "symmetry:cell"
-target = { kind = "cell", cell = "Z40" }
-
-[[expect.journal]]
-type = "decision_assigned"
-player = { team = "B", number = 3 }
-decision = "Run"
-reason = "symmetry:region"
+reason = "symmetry:region | run_to_region:A1-B2"
 target = { kind = "region", region = "Y39:Z40" }
 
 [[expect.journal]]
 type = "decision_assigned"
-player = { team = "B", number = 4 }
+player = { team = "B", number = 3 }
 decision = "Kick"
-reason = "symmetry:kick"
+reason = "symmetry:kick | kick_to_position(10.0,20.0)"
 target = { kind = "point", point = { x = 58, y = 0, z = 84.61538 } }

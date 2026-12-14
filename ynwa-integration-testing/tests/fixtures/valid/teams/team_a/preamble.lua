@@ -1,1 +1,0 @@
--- Test scenario team A preamble.

@@ -1,0 +1,1 @@
+decision: kick_to_opponent_goal

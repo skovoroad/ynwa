@@ -20,5 +20,5 @@ time = 2.0
 type = "decision_assigned"
 player = { team = "B", number = 1 }
 decision = "Run"
-reason = "target:region"
+reason = "target:region | run_to_region:A1-B2"
 target = { kind = "region", region = "Y39:Z40" }

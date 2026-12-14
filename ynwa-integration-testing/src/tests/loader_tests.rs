@@ -334,12 +334,54 @@ fn preamble_syntax_error_fails_the_load() {
     let dir = TempDir::new("broken_preamble");
     copy_dir_all(&fixture("valid"), dir.path());
     std::fs::write(
-        dir.path().join("teams/team_a/preamble.lua"),
-        "this is not valid lua !!!",
+        dir.path().join("teams/team_a/preamble.fs"),
+        "this is not valid footballscript !!!",
     )
     .unwrap();
 
     assert!(load_scenario(dir.path()).is_err());
+}
+
+#[test]
+fn football_script_compile_error_fails_the_load() {
+    let dir = TempDir::new("broken_handler");
+    copy_dir_all(&fixture("valid"), dir.path());
+    std::fs::write(
+        dir.path().join("teams/team_a/players/01/i_have_ball.fs"),
+        "decision: bogus_action",
+    )
+    .unwrap();
+
+    let error = load_error(dir.path());
+    assert!(
+        error.message().contains("unknown action"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn partial_fixture_defaults_missing_preamble_and_handlers() {
+    let dir = TempDir::new("partial_defaults");
+    copy_dir_all(&fixture("valid"), dir.path());
+    std::fs::write(dir.path().join("teams/team_a/preamble.fs"), "").unwrap();
+    for kind in [
+        "i_have_ball",
+        "ball_is_free",
+        "team_has_ball",
+        "opponent_has_ball",
+        "team_has_set_piece",
+        "opponent_has_set_piece",
+        "i_have_set_piece",
+    ] {
+        std::fs::remove_file(
+            dir.path()
+                .join(format!("teams/team_a/players/01/{kind}.fs")),
+        )
+        .unwrap();
+    }
+
+    let loaded = load_scenario(dir.path()).expect("partial team must load");
+    assert_eq!(loaded.world.game().config().players.len(), 2);
 }
 
 #[test]

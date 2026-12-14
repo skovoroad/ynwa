@@ -26,7 +26,7 @@ pub struct PlayerTactical {
 pub struct PlayerRecord {
     pub static_data: PlayerStatic,
     pub tactical: PlayerTactical,
-    /// Contents of `script.lua`.
+    /// Compiled Lua script with this player's decision handlers.
     pub script: String,
 }
 
@@ -35,7 +35,7 @@ pub struct TeamRecord {
     /// Human-readable team name from `meta.toml`, defaulting to the repository `team_id`.
     pub display_name: String,
     pub players: Vec<PlayerRecord>,
-    /// Contents of `preamble.lua`.
+    /// Compiled Lua preamble shared by the team's players.
     pub preamble: String,
 }
 

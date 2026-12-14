@@ -16,6 +16,6 @@ The player script always returns the same decision, so the assignment is evaluat
 ## Checks
 
 - A `DecisionAssigned` is recorded for player 1 of team B.
-- Its decision kind is `Kick` and its reason is `target:kick`.
+- Its decision kind is `Kick` and its reason is `target:kick | kick_to_position(10.0,20.0)`.
 - Its target is `point`; coordinate targets are asserted in display orientation (team B's local target converted to the field orientation).
 - The run stops on time (about 2 s) so the recording can be replayed visually.
