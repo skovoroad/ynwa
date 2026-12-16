@@ -5,7 +5,7 @@ use crate::game::{
     TACTICAL_POSITION_BASIC,
 };
 use crate::journal::JournalEvent;
-use crate::region::GridCell;
+use crate::region::{GridCell, Region};
 use crate::team::Team;
 use crate::test_utils::{attach_journal, deterministic_rng, SequenceRngManager};
 use std::collections::HashMap;
@@ -96,12 +96,16 @@ fn test_decision_system_creates_run_decision() {
     system.update(&mut game, 1.0);
 
     match game.state.player_states[0].current_decision() {
-        Some(Decision::Run(DecisionTarget::GridCell(cell))) => {
+        Some(Decision::Run(DecisionTarget::Region(region))) => {
             let grid_dims = game.config().field.grid_dimensions();
-            assert!(cell.col >= 1 && cell.col <= grid_dims.columns);
-            assert!(cell.row >= 1 && cell.row <= grid_dims.rows);
+            assert_eq!(
+                region.top_left, region.bottom_right,
+                "expected a single-cell region"
+            );
+            assert!(region.top_left.col >= 1 && region.top_left.col <= grid_dims.columns);
+            assert!(region.top_left.row >= 1 && region.top_left.row <= grid_dims.rows);
         }
-        other => panic!("Expected Run decision with GridCell target, got {other:?}"),
+        other => panic!("Expected Run decision with single-cell Region target, got {other:?}"),
     }
 }
 
@@ -135,12 +139,16 @@ fn test_placeholder_decision_maker() {
     let (decision, reason) = maker.make_decision(&game, 0).expect("Should not error");
 
     match decision {
-        Decision::Run(DecisionTarget::GridCell(cell)) => {
+        Decision::Run(DecisionTarget::Region(region)) => {
             let grid_dims = game.config().field.grid_dimensions();
-            assert!(cell.col >= 1 && cell.col <= grid_dims.columns);
-            assert!(cell.row >= 1 && cell.row <= grid_dims.rows);
+            assert_eq!(
+                region.top_left, region.bottom_right,
+                "expected a single-cell region"
+            );
+            assert!(region.top_left.col >= 1 && region.top_left.col <= grid_dims.columns);
+            assert!(region.top_left.row >= 1 && region.top_left.row <= grid_dims.rows);
         }
-        _ => panic!("Expected Run decision with GridCell target"),
+        _ => panic!("Expected Run decision with single-cell Region target"),
     }
     assert_eq!(reason, None); // Placeholder doesn't provide reasons
 }
@@ -161,13 +169,13 @@ fn test_placeholder_decision_maker_maps_raw_value_to_cell() {
         let (decision, _) = maker.make_decision(&game, 0).expect("Should not error");
 
         match decision {
-            Decision::Run(DecisionTarget::GridCell(cell)) => assert_eq!(
-                (cell.col, cell.row),
+            Decision::Run(DecisionTarget::Region(region)) => assert_eq!(
+                (region.top_left.col, region.top_left.row),
                 (expected_col, expected_row),
                 "wrong cell for raw values {:?}",
                 sequence
             ),
-            other => panic!("Expected Run decision with GridCell target, got {other:?}"),
+            other => panic!("Expected Run decision with single-cell Region target, got {other:?}"),
         }
     }
 }
@@ -204,13 +212,14 @@ fn test_decision_system_handles_error_with_default_handler() {
 fn test_decision_system_with_custom_error_handler() {
     let mut game = create_test_game();
 
-    // Custom handler that returns a specific cell on error
+    // Custom handler that returns a specific single-cell region on error
     let mut system = DecisionSystem::new()
         .with_decision_maker(Box::new(ErrorDecisionMaker))
         .with_error_handler(|_error, _idx| {
-            Some(Decision::Run(DecisionTarget::GridCell(
-                GridCell::new(13, 22).unwrap(),
-            )))
+            let cell = GridCell::new(13, 22).unwrap();
+            Some(Decision::Run(DecisionTarget::Region(Region::new(
+                cell, cell,
+            ))))
         });
 
     game.state.player_states[0].decision = DecisionState::Requested;
@@ -218,9 +227,8 @@ fn test_decision_system_with_custom_error_handler() {
     system.update(&mut game, 1.0);
 
     match game.state.player_states[0].current_decision() {
-        Some(Decision::Run(DecisionTarget::GridCell(cell))) => {
-            assert_eq!(cell.col, 13);
-            assert_eq!(cell.row, 22);
+        Some(Decision::Run(DecisionTarget::Region(region))) => {
+            assert_eq!(region.top_left, GridCell::new(13, 22).unwrap());
         }
         other => panic!("Expected custom Run decision, got {other:?}"),
     }
@@ -344,9 +352,10 @@ fn test_decision_error_runtime_variant() {
 #[test]
 fn test_error_handler_receives_correct_player_index() {
     fn indexed_handler(_error: &DecisionError, idx: usize) -> Option<Decision> {
-        Some(Decision::Run(DecisionTarget::GridCell(
-            GridCell::new(1, idx as u32 + 1).unwrap(),
-        )))
+        let cell = GridCell::new(1, idx as u32 + 1).unwrap();
+        Some(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        ))))
     }
 
     let mut game = create_test_game();
@@ -360,8 +369,8 @@ fn test_error_handler_receives_correct_player_index() {
 
     // Check that handler was called with player_index=0
     match game.state.player_states[0].current_decision() {
-        Some(Decision::Run(DecisionTarget::GridCell(cell))) => {
-            assert_eq!(cell.row, 1); // idx=0 → row=1
+        Some(Decision::Run(DecisionTarget::Region(region))) => {
+            assert_eq!(region.top_left.row, 1); // idx=0 → row=1
         }
         other => panic!("Expected indexed Run decision, got {other:?}"),
     }

@@ -306,7 +306,10 @@ fn game_stages_round_trip() {
 fn decisions_round_trip() {
     let decisions = [
         Decision::Run(DecisionTarget::Region(test_region())),
-        Decision::Run(DecisionTarget::GridCell(cell(13, 22))),
+        Decision::Run(DecisionTarget::Region(Region::new(
+            cell(13, 22),
+            cell(13, 22),
+        ))),
         Decision::Run(DecisionTarget::Point(Point3D::on_ground(10.0, 20.0))),
         Decision::Stop,
         Decision::Kick {

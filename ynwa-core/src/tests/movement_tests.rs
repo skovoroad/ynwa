@@ -58,16 +58,17 @@ fn point_target_is_used_as_is() {
 }
 
 #[test]
-fn grid_cell_target_resolves_to_cell_center() {
+fn single_cell_region_target_resolves_to_cell_center() {
     let game = game();
     let cell = GridCell::new(12, 8).unwrap();
-    let expected = Region::new(cell, cell).center(
+    let region = Region::new(cell, cell);
+    let expected = region.center(
         game.config().field.grid_dimensions(),
         game.config().field.width().get::<meter>(),
     );
 
     assert_eq!(
-        calculate_target_point(&DecisionTarget::GridCell(cell), &game),
+        calculate_target_point(&DecisionTarget::Region(region), &game),
         expected
     );
 }

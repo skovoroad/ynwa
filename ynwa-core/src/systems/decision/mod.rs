@@ -34,9 +34,6 @@ fn convert_decision_to_display_orientation(
                     let flipped = region.flip_orientation(grid_dimensions).unwrap();
                     DecisionTarget::Region(Region::new(flipped.top_left, flipped.bottom_right))
                 }
-                DecisionTarget::GridCell(cell) => {
-                    DecisionTarget::GridCell(cell.flip_orientation(grid_dimensions).unwrap())
-                }
                 DecisionTarget::Point(point) => {
                     DecisionTarget::Point(flip_point_orientation(point, field_width, field_height))
                 }
@@ -105,21 +102,6 @@ mod tests {
                 assert_eq!(r.bottom_right, GridCell::new(26, 44).unwrap());
             }
             _ => panic!("Expected Run(Region)"),
-        }
-    }
-
-    #[test]
-    fn test_convert_decision_team_b_cell_flipped() {
-        let grid_dims = GridDimensions::new(26, 44);
-        let decision = Decision::Run(DecisionTarget::GridCell(GridCell::new(1, 1).unwrap()));
-        let converted =
-            convert_decision_to_display_orientation(&decision, Team::B, 100.0, 60.0, grid_dims);
-
-        match converted {
-            Decision::Run(DecisionTarget::GridCell(c)) => {
-                assert_eq!(c, GridCell::new(26, 44).unwrap());
-            }
-            _ => panic!("Expected Run(GridCell)"),
         }
     }
 

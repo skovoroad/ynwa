@@ -12,9 +12,6 @@ pub fn resolve_target_point(
     match decision {
         Decision::Run(target) => Some(match target {
             DecisionTarget::Point(p) => *p,
-            DecisionTarget::GridCell(cell) => {
-                crate::region::Region::new(*cell, *cell).center(grid_dims, field_width)
-            }
             DecisionTarget::Region(r) => r.center(grid_dims, field_width),
         }),
         _ => None,

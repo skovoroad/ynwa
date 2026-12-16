@@ -36,7 +36,6 @@ impl StatSet {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum DecisionTarget {
     Region(Region),
-    GridCell(GridCell),
     Point(Point3D),
 }
 

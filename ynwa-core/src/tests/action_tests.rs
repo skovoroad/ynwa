@@ -7,7 +7,7 @@ use crate::game::{
 };
 use crate::journal::JournalEvent;
 use crate::physics_util::player_speed;
-use crate::region::GridCell;
+use crate::region::{GridCell, Region};
 use crate::systems::movement::calculate_velocity;
 use crate::team::Team;
 use crate::test_utils::{attach_journal, deterministic_rng, SequenceRngManager};
@@ -243,12 +243,12 @@ fn test_action_system_processes_run_to_point_decision() {
 }
 
 #[test]
-fn test_action_system_processes_run_to_cell_decision() {
+fn test_action_system_processes_run_to_single_cell_region_decision() {
     let mut game = create_test_game();
     let mut system = ActionSystem::new();
 
     let cell = GridCell::new(5, 5).unwrap();
-    let decision = Decision::Run(DecisionTarget::GridCell(cell));
+    let decision = Decision::Run(DecisionTarget::Region(Region::new(cell, cell)));
     game.state.player_states[0].decision = DecisionState::Pending(decision.clone());
 
     system.update(&mut game, 0.0);
@@ -301,7 +301,9 @@ fn test_action_system_ignores_non_pending_states() {
         DecisionState::Idle,
         DecisionState::Requested,
         DecisionState::Active(Decision::Stop),
-        DecisionState::Active(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Active(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
     ];
 
     for initial in cases {

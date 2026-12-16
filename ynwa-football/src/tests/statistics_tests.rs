@@ -196,8 +196,11 @@ fn run_decision_with_kick_to_goal_reason_does_not_count_as_a_shot() {
     let run_to_goal = decision(
         1.0,
         Team::A,
-        Decision::Run(ynwa_core::game::DecisionTarget::GridCell(
-            ynwa_core::region::GridCell::new(1, 1).unwrap(),
+        Decision::Run(ynwa_core::game::DecisionTarget::Region(
+            ynwa_core::region::Region::new(
+                ynwa_core::region::GridCell::new(1, 1).unwrap(),
+                ynwa_core::region::GridCell::new(1, 1).unwrap(),
+            ),
         )),
         "kick_to_goal(50.0,30.0)",
     );

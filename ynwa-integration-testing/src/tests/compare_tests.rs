@@ -1105,7 +1105,6 @@ fn decision_target_matches_every_variant() {
     let config = test_config(&[(Team::A, 1)]);
     let grid_dims = config.field.grid_dimensions();
     let point = Point3D::from_meters(1.0, 0.0, 2.0);
-    let cell = GridCell::new(3, 4).unwrap();
     let region = grid_dims
         .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
         .unwrap();
@@ -1127,25 +1126,17 @@ fn decision_target_matches_every_variant() {
             true,
         ),
         (
-            "cell",
-            DecisionTargetDto::Cell {
-                cell: "C4".to_string(),
-            },
-            Decision::Run(DecisionTarget::GridCell(cell)),
-            true,
-        ),
-        (
             "region",
             DecisionTargetDto::Region {
                 region: "A1:B2".to_string(),
             },
-            Decision::Run(DecisionTarget::Region(region)),
+            Decision::Run(DecisionTarget::Region(region.clone())),
             true,
         ),
         (
-            "point against another run target",
+            "point against region run target",
             DecisionTargetDto::Point { point },
-            Decision::Run(DecisionTarget::GridCell(cell)),
+            Decision::Run(DecisionTarget::Region(region.clone())),
             false,
         ),
         (
@@ -1155,9 +1146,9 @@ fn decision_target_matches_every_variant() {
             false,
         ),
         (
-            "cell against kick",
-            DecisionTargetDto::Cell {
-                cell: "C4".to_string(),
+            "region against kick",
+            DecisionTargetDto::Region {
+                region: "A1:B2".to_string(),
             },
             Decision::Kick {
                 target: point,
@@ -1182,16 +1173,11 @@ fn decision_target_matches_every_variant() {
 }
 
 #[test]
-fn invalid_cell_and_region_notation_are_hard_errors() {
+fn invalid_region_notation_is_a_hard_error() {
     let config = test_config(&[(Team::A, 1)]);
-    let targets = [
-        DecisionTargetDto::Cell {
-            cell: "1A".to_string(),
-        },
-        DecisionTargetDto::Region {
-            region: "A1:B2:C3".to_string(),
-        },
-    ];
+    let targets = [DecisionTargetDto::Region {
+        region: "A1:B2:C3".to_string(),
+    }];
 
     for target in targets {
         let expected_event = decision_with_target(target);

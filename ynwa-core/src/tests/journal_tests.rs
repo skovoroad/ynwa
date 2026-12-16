@@ -10,7 +10,7 @@ use crate::journal::{
     CollectJournalRecorder, JournalEntry, JournalEvent, JournalPlayerRef, JournalSink,
     NullJournalSink, TeeJournalSink,
 };
-use crate::region::GridCell;
+use crate::region::{GridCell, Region};
 use crate::team::Team;
 use crate::test_utils::{attach_journal, deterministic_rng};
 use std::cell::RefCell;
@@ -55,7 +55,10 @@ fn decision_event(player_index: usize) -> JournalEvent {
         player_index,
         team: Team::A,
         number: 1,
-        decision: Decision::Run(DecisionTarget::GridCell(GridCell::new(1, 1).unwrap())),
+        decision: Decision::Run(DecisionTarget::Region(Region::new(
+            GridCell::new(1, 1).unwrap(),
+            GridCell::new(1, 1).unwrap(),
+        ))),
         reason: Some("test".to_string()),
     }
 }

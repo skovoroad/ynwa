@@ -692,8 +692,8 @@ mod tests {
                 else
                     return {
                         action = "run",
-                        target_type = "cell",
-                        target = "B2"
+                        target_type = "point",
+                        target = {x = 0.0, z = 0.0}
                     }
                 end
             end

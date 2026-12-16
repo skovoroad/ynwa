@@ -57,7 +57,6 @@ pub fn parse_decision(
                 })?;
 
             let decision_target = match target_type {
-                "cell" => parse_cell_target(require_target(value)?)?,
                 "region" => parse_region_target(require_target(value)?)?,
                 "point" => parse_point_as_target(require_target(value)?)?,
                 _ => {
@@ -114,22 +113,7 @@ fn parse_kick_speed(value: &serde_json::Value) -> Result<f32, DecisionError> {
     Ok(speed)
 }
 
-/// Parse cell target from JSON string
-fn parse_cell_target(value: &serde_json::Value) -> Result<DecisionTarget, DecisionError> {
-    let cell_str = value.as_str().ok_or_else(|| {
-        DecisionError::RuntimeError(format!(
-            "Cell target must be a string (e.g., 'A5'), got: {:?}",
-            value
-        ))
-    })?;
-
-    let cell = GridCell::from_notation(cell_str).map_err(|e| {
-        DecisionError::RuntimeError(format!("Invalid cell notation '{}': {}", cell_str, e))
-    })?;
-
-    Ok(DecisionTarget::GridCell(cell))
-}
-
+/// Parse region target from JSON string
 fn parse_region_target(value: &serde_json::Value) -> Result<DecisionTarget, DecisionError> {
     // Deserialize using serde
     let region_target: LuaRegionTarget = serde_json::from_value(value.clone()).map_err(|e| {
@@ -197,20 +181,17 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_run_to_cell_decision() {
+    fn test_parse_run_to_cell_decision_is_rejected() {
         let json = json!({
             "action": "run",
             "target_type": "cell",
             "target": "B5"
         });
-        let (decision, _) = parse_decision(&json).unwrap();
-        match decision {
-            Decision::Run(DecisionTarget::GridCell(cell)) => {
-                assert_eq!(cell.row, 5);
-                assert_eq!(cell.col, 2); // B = 2
-            }
-            _ => panic!("Expected Run with GridCell"),
-        }
+        let err = parse_decision(&json).unwrap_err();
+        assert!(
+            err.to_string().contains("Unknown target_type: cell"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]
@@ -278,12 +259,15 @@ mod tests {
 
     #[test]
     fn test_parse_unknown_target_type_is_rejected() {
-        let json = json!({"action": "run", "target_type": "ball"});
-        let err = parse_decision(&json).unwrap_err();
-        assert!(
-            err.to_string().contains("Unknown target_type: ball"),
-            "unexpected error: {err}"
-        );
+        for target_type in ["ball", "cell"] {
+            let json = json!({"action": "run", "target_type": target_type});
+            let err = parse_decision(&json).unwrap_err();
+            assert!(
+                err.to_string()
+                    .contains(&format!("Unknown target_type: {target_type}")),
+                "unexpected error: {err}"
+            );
+        }
     }
 
     #[test]

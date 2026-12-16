@@ -14,7 +14,7 @@ use uom::si::velocity::meter_per_second;
 
 use ynwa_core::game::{Decision, DecisionTarget, GameConfig, GameStage, GameState};
 use ynwa_core::journal::{JournalEntry, JournalEvent};
-use ynwa_core::region::{GridCell, Region};
+use ynwa_core::region::Region;
 use ynwa_core::team::Team;
 use ynwa_core::{Point3D, Velocity3D};
 use ynwa_football::decode_football_events;
@@ -558,15 +558,6 @@ fn decision_target_matches(
             } => point_close(*point, *actual_target),
             _ => false,
         }),
-        DecisionTargetDto::Cell { cell } => {
-            let expected_target = GridCell::from_notation(cell)
-                .map_err(|error| ScenarioError::new(error.to_string()))?;
-            Ok(matches!(
-                actual,
-                Decision::Run(DecisionTarget::GridCell(actual_target))
-                    if *actual_target == expected_target
-            ))
-        }
         DecisionTargetDto::Region { region } => {
             let expected_target =
                 Region::from_grid_notation(region, config.field.grid_dimensions())

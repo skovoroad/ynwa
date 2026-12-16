@@ -4,20 +4,11 @@
 use crate::field::zones::{Point3D, Velocity3D};
 use crate::game::{DecisionTarget, Game};
 use crate::physics_util::player_speed;
-use crate::region::Region;
 use uom::si::length::meter;
 
 pub(crate) fn calculate_target_point(target: &DecisionTarget, game: &Game) -> Point3D {
     match target {
         DecisionTarget::Point(point) => *point,
-        DecisionTarget::GridCell(cell) => {
-            let region = Region::new(*cell, *cell);
-
-            region.center(
-                game.config().field.grid_dimensions(),
-                game.config().field.width().get::<meter>(),
-            )
-        }
         DecisionTarget::Region(region) => region.center(
             game.config().field.grid_dimensions(),
             game.config().field.width().get::<meter>(),

@@ -180,10 +180,6 @@ target = { kind = "point", point = { x = 1.0, y = 0.0, z = 2.0 } }
 
 [[expect.journal]]
 type = "decision_assigned"
-target = { kind = "cell", cell = "M22" }
-
-[[expect.journal]]
-type = "decision_assigned"
 target = { kind = "region", region = "A1:B2" }
 "#,
     );
@@ -204,9 +200,6 @@ target = { kind = "region", region = "A1:B2" }
             Some(DecisionTargetDto::Point {
                 point: Point3D::from_meters(1.0, 0.0, 2.0),
             }),
-            Some(DecisionTargetDto::Cell {
-                cell: "M22".to_string(),
-            }),
             Some(DecisionTargetDto::Region {
                 region: "A1:B2".to_string(),
             }),
@@ -223,6 +216,7 @@ fn journal_target_rejects_unknown_fields() {
     };
 
     assert!(scenario("{ kind = \"ball\" }").is_err());
+    assert!(scenario("{ kind = \"cell\", cell = \"M22\" }").is_err());
     assert!(
         scenario("{ kind = \"point\", point = { x = 1.0, y = 0.0, z = 2.0 }, bogus = 1 }").is_err()
     );

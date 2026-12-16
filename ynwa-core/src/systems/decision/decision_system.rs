@@ -2,7 +2,7 @@ use crate::field::zones::Point3D;
 use crate::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use crate::journal::JournalEvent;
 use crate::physics_util::distance_2d;
-use crate::region::GridCell;
+use crate::region::{GridCell, Region};
 use crate::system::System;
 use std::fmt;
 use uom::si::length::meter;
@@ -76,7 +76,10 @@ impl DecisionMaker for PlaceholderDecisionMaker {
         let cell =
             GridCell::new(col, row).map_err(|e| DecisionError::RuntimeError(e.to_string()))?;
 
-        Ok((Decision::Run(DecisionTarget::GridCell(cell)), None))
+        Ok((
+            Decision::Run(DecisionTarget::Region(Region::new(cell, cell))),
+            None,
+        ))
     }
 }
 

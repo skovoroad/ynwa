@@ -228,10 +228,6 @@ fn event_text(event: &JournalEvent) -> String {
                     DecisionTarget::Region(region) => {
                         format!("Run to {:?}", region.to_grid_notation())
                     }
-                    DecisionTarget::GridCell(cell) => {
-                        let col_label = ynwa_core::GridCell::column_to_label(cell.col);
-                        format!("Run to {}{}", col_label, cell.row)
-                    }
                     DecisionTarget::Point(_) => "Run to point".to_string(),
                 },
                 Decision::Stop => "Stop".to_string(),

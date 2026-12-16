@@ -14,7 +14,7 @@ use ynwa_core::game::{
     PlayerDef, RefereeDef, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::journal::{JournalEntry, JournalEvent};
-use ynwa_core::region::GridCell;
+use ynwa_core::region::{GridCell, Region};
 use ynwa_core::system::System;
 use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
 use ynwa_core::systems::{DecisionSystem, PlayerReactionSystem};
@@ -1275,7 +1275,9 @@ fn test_assign_setup_skips_pending_and_requested_players() {
     let cell = GridCell::new(5, 5).unwrap();
     let states = [
         DecisionState::Requested,
-        DecisionState::Pending(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Pending(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
     ];
 
     for initial in states {
@@ -1298,8 +1300,12 @@ fn handle_event_resets_every_decision_state_to_idle() {
     let states = vec![
         DecisionState::Idle,
         DecisionState::Requested,
-        DecisionState::Pending(Decision::Run(DecisionTarget::GridCell(cell))),
-        DecisionState::Active(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Pending(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
+        DecisionState::Active(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
     ];
     let events = vec![
         FootballEvent::Goal(Team::A),

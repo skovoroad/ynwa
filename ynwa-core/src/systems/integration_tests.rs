@@ -7,7 +7,7 @@ mod tests {
         TACTICAL_POSITION_BASIC,
     };
     use crate::physics_util::distance;
-    use crate::region::GridCell;
+    use crate::region::{GridCell, Region};
     use crate::systems::decision::DecisionError;
     use crate::systems::{
         ActionSystem, DecisionMaker, DecisionSystem, PhysicsSystem, PlayerReactionSystem,
@@ -148,7 +148,10 @@ mod tests {
             (
                 0,
                 vec![
-                    Decision::Run(DecisionTarget::GridCell(GridCell::new(10, 10).unwrap())),
+                    Decision::Run(DecisionTarget::Region(Region::new(
+                        GridCell::new(10, 10).unwrap(),
+                        GridCell::new(10, 10).unwrap(),
+                    ))),
                     Decision::Stop,
                 ],
             ),
@@ -187,7 +190,7 @@ mod tests {
         // - Different decision types: GridCell vs Region
         assert!(matches!(
             world.game().state.player_states[0].current_decision(),
-            Some(Decision::Run(DecisionTarget::GridCell(_)))
+            Some(Decision::Run(DecisionTarget::Region(_)))
         ));
         assert!(matches!(
             world.game().state.player_states[1].current_decision(),
@@ -379,8 +382,8 @@ mod tests {
                     -- Always run to A1
                     return {
                         action = "run",
-                        target_type = "cell",
-                        target = "A1"
+                        target_type = "region",
+                        target = {from = "A1", to = "A1"}
                     }
                 end
                 "#

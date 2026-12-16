@@ -13,7 +13,7 @@ use crate::record_io::{
     json_journal_file_reader, json_journal_file_writer, json_journal_memory_reader,
     json_journal_memory_writer, write_json_record, SharedBytes,
 };
-use crate::region::GridCell;
+use crate::region::{GridCell, Region};
 use crate::team::Team;
 use crate::test_utils::deterministic_rng;
 use std::collections::HashMap;
@@ -69,7 +69,10 @@ fn sample_entries() -> Vec<JournalEntry> {
                 player_index: 0,
                 team: Team::A,
                 number: 1,
-                decision: Decision::Run(DecisionTarget::GridCell(GridCell::new(1, 1).unwrap())),
+                decision: Decision::Run(DecisionTarget::Region(Region::new(
+                    GridCell::new(1, 1).unwrap(),
+                    GridCell::new(1, 1).unwrap(),
+                ))),
                 reason: Some("attack".to_string()),
             },
         },

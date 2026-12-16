@@ -93,13 +93,12 @@ pub enum ReasonOrNoneDto {
     Reason(String),
 }
 
-/// Decision target as written in `decision_assigned`; cell and region notation is resolved during
+/// Decision target as written in `decision_assigned`; region notation is resolved during
 /// comparison, where the field grid dimensions are known.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DecisionTargetDto {
     Point { point: Point3D },
-    Cell { cell: String },
     Region { region: String },
 }
 

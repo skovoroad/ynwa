@@ -4,7 +4,7 @@ use crate::game::{
     BallDef, Decision, DecisionState, DecisionTarget, GameBuilder, GameConfig, GameStage,
     PlayerDef, RefereeDef, TACTICAL_POSITION_BASIC,
 };
-use crate::region::GridCell;
+use crate::region::{GridCell, Region};
 use crate::team::Team;
 use crate::test_utils::deterministic_rng;
 use std::collections::HashMap;
@@ -94,7 +94,9 @@ fn decision_states() -> Vec<DecisionState> {
         DecisionState::Idle,
         DecisionState::Requested,
         DecisionState::Pending(Decision::Stop),
-        DecisionState::Active(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Active(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
     ]
 }
 
@@ -153,7 +155,9 @@ fn play_stage_requests_idle_and_active_players_on_interval() {
     for initial in [
         DecisionState::Idle,
         DecisionState::Active(Decision::Stop),
-        DecisionState::Active(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Active(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
     ] {
         let mut game = create_test_game();
         let mut system = PlayerReactionSystem::new();
@@ -175,7 +179,9 @@ fn play_stage_keeps_requested_and_pending_players() {
     let cell = GridCell::new(1, 1).unwrap();
     for initial in [
         DecisionState::Requested,
-        DecisionState::Pending(Decision::Run(DecisionTarget::GridCell(cell))),
+        DecisionState::Pending(Decision::Run(DecisionTarget::Region(Region::new(
+            cell, cell,
+        )))),
     ] {
         let mut game = create_test_game();
         let mut system = PlayerReactionSystem::new();
