@@ -105,6 +105,7 @@ Read directly by name — **do not** add `()`.
 |---|---|---|
 | `my_position` | `position` | Current player's position |
 | `ball_position` | `position` | Current ball position |
+| `ball` | `position` | Alias for `ball_position` (current ball position) |
 | `basic_position` | `position` | My `basic` play position from `tactical.toml` |
 | `attack_position` | `position` | My `attack` play position from `tactical.toml` |
 | `defence_position` | `position` | My `defence` play position from `tactical.toml` |
@@ -114,8 +115,6 @@ Read directly by name — **do not** add `()`.
 | `right_half` | `area` | Right half of the pitch (`width / 2 <= X <= width`) |
 | `own_half` | `area` | Defensive half of the pitch (`0 <= Z < length / 2`) |
 | `opponent_half` | `area` | Attacking half of the pitch (`length / 2 <= Z <= length`) |
-| `is_ball_ahead` | `boolean` | `true` if ball `Z >` my `Z` (strict, no tolerance; `false` when level) |
-| `is_ball_behind` | `boolean` | `true` if ball `Z <` my `Z` (strict, no tolerance; `false` when level) |
 | `is_corner` | `boolean` | `true` during a corner kick (`Setup` or `Restart`) |
 | `is_throw_in` | `boolean` | `true` during a throw-in (`Setup` or `Restart`) |
 | `is_goal_kick` | `boolean` | `true` during a goal kick (`Setup` or `Restart`) |
@@ -129,10 +128,10 @@ All arguments **must** be passed by name (`param = expr`).
 |---|---|---|---|
 | `distance` | `from: player \| position`, `to: player \| position` | `number` | Horizontal (2D XZ) distance in meters |
 | `is_free` | `player: player` | `boolean` | For a teammate: `true` if no opponent is strictly within `5` m. For an opponent: `true` if no teammate (including me) is strictly within `5` m |
-| `is_ahead` | `player: player` | `boolean` | `true` if `player` is more than `0.5` m closer to the opponent goal line than me (`player.Z > my.Z + 0.5`) |
-| `is_behind` | `player: player` | `boolean` | `true` if `player` is more than `0.5` m closer to the own goal line than me (`player.Z < my.Z - 0.5`) |
-| `is_left` | `player: player` | `boolean` | `true` if `player` is more than `0.5` m to my left (`player.X < my.X - 0.5`) |
-| `is_right` | `player: player` | `boolean` | `true` if `player` is more than `0.5` m to my right (`player.X > my.X + 0.5`) |
+| `is_ahead` | `pos: player \| position`, `of: player \| position` | `boolean` | `true` if `pos` is strictly closer to the opponent goal line than `of` (`pos.Z > of.Z`; zero tolerance, `false` when equal) |
+| `is_behind` | `pos: player \| position`, `of: player \| position` | `boolean` | `true` if `pos` is strictly closer to the own goal line than `of` (`pos.Z < of.Z`; zero tolerance, `false` when equal) |
+| `is_left` | `pos: player \| position`, `of: player \| position` | `boolean` | `true` if `pos` is strictly to the left of `of` (`pos.X < of.X`; zero tolerance, `false` when equal) |
+| `is_right` | `pos: player \| position`, `of: player \| position` | `boolean` | `true` if `pos` is strictly to the right of `of` (`pos.X > of.X`; zero tolerance, `false` when equal) |
 | `count_teammates_around` | `pos: player \| position`, `radius: number` | `number` | Number of teammates (**including me**) strictly closer than `radius` meters to `pos` |
 | `count_opponents_around` | `pos: player \| position`, `radius: number` | `number` | Number of opponents strictly closer than `radius` meters to `pos` |
 | `position_ahead` | `pos: player \| position`, `dist: number` | `position` | Position shifted `dist` meters toward the opponent goal line, clamped to the pitch |

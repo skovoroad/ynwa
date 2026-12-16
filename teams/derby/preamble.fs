@@ -24,7 +24,7 @@ block defender_with_ball
     for p in midfielders
     order by distance_to_me asc
     where
-        is_ahead(player = p)
+        is_ahead(pos = p, of = my_position)
     do
         decision: pass_to p
     end for
@@ -38,7 +38,7 @@ block midfielder_with_ball
     for p in forwards
     order by distance_to_me asc
     where
-        is_ahead(player = p)
+        is_ahead(pos = p, of = my_position)
     do
         decision: pass_to p
     end for

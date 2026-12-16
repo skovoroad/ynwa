@@ -157,12 +157,12 @@ Zero-argument state queries are **globals**, not functions:
 
 ```fs
 # Valid:
-if is_ball_behind and my_position in own_half then
+if is_corner and my_position in own_half then
     decision: run_to defence_position
 end if
 
 # INVALID (compile error — do not add parentheses to globals):
-# if is_ball_behind() then ...
+# if is_corner() then ...
 ```
 
 ---
@@ -187,7 +187,7 @@ Every condition must have type `boolean`. `else if` and `else` are optional; the
 
 ```fs
 for p in teammates[9, 10, 11]
-where is_free(player = p) and is_ahead(player = p)
+where is_free(player = p) and is_ahead(pos = p, of = my_position)
 order by distance_to_opponent_goal asc
 do
     decision: pass_to p because "forward pass"
@@ -256,7 +256,7 @@ Top-level `set`, `if`, `for`, `use`, and `decision:` statements are **forbidden*
 # In preamble.fs:
 block try_forward_pass
     for p in teammates[9, 10, 11]
-    where is_free(player = p) and is_ahead(player = p)
+    where is_free(player = p) and is_ahead(pos = p, of = my_position)
     order by distance_to_me asc
     do
         decision: pass_to p because "pass forward"
@@ -301,4 +301,3 @@ The compiler reports non-blocking warnings for:
 6. Are all `region` bounds within `A1`–`Z40` with `from <= to`, and all player numbers in `1..11`?
 7. Does every `pass_to` target a **teammate** (never an `opponent`)?
 8. Does every handler reach a `decision:` on all paths?
-

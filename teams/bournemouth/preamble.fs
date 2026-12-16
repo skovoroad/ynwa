@@ -20,7 +20,7 @@ block nonforward_with_ball
     let forwards = teammates[10, 11]
     for p in forwards
     where
-        is_ahead(player = p)
+        is_ahead(pos = p, of = my_position)
     do
         decision: pass_to p
     end for

@@ -13,6 +13,11 @@ type = "position"
 lua_fn = "ball_position"
 
 [[globals]]
+name = "ball"
+type = "position"
+lua_fn = "ball_position"
+
+[[globals]]
 name = "basic_position"
 type = "position"
 lua_fn = "basic_position"
@@ -58,16 +63,6 @@ type = "area"
 lua_fn = "opponent_half"
 
 [[globals]]
-name = "is_ball_ahead"
-type = "boolean"
-lua_fn = "is_ball_ahead"
-
-[[globals]]
-name = "is_ball_behind"
-type = "boolean"
-lua_fn = "is_ball_behind"
-
-[[globals]]
 name = "is_corner"
 type = "boolean"
 lua_fn = "is_corner"
@@ -106,25 +101,37 @@ params = [{ name = "player", types = ["player"] }]
 name = "is_ahead"
 returns = "boolean"
 lua_fn = "is_ahead"
-params = [{ name = "player", types = ["player"] }]
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "of", types = ["player", "position"] },
+]
 
 [[functions]]
 name = "is_behind"
 returns = "boolean"
 lua_fn = "is_behind"
-params = [{ name = "player", types = ["player"] }]
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "of", types = ["player", "position"] },
+]
 
 [[functions]]
 name = "is_left"
 returns = "boolean"
 lua_fn = "is_left"
-params = [{ name = "player", types = ["player"] }]
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "of", types = ["player", "position"] },
+]
 
 [[functions]]
 name = "is_right"
 returns = "boolean"
 lua_fn = "is_right"
-params = [{ name = "player", types = ["player"] }]
+params = [
+    { name = "pos", types = ["player", "position"] },
+    { name = "of", types = ["player", "position"] },
+]
 
 [[functions]]
 name = "count_opponents_around"

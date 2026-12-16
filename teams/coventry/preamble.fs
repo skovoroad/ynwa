@@ -14,7 +14,7 @@ block defencer_while_team_has_ball
     if is_among_closest_to_ball(count = 1) then
         decision: chase_ball
     end if
-    if is_ball_behind then
+    if is_behind(pos = ball, of = my_position) then
         decision: run_to defence_position
     end if
     decision: run_to attack_position
@@ -45,7 +45,7 @@ block center_back_with_ball
     for p in targets
     order by distance_to_me asc
     where
-        is_free(player = p) and is_ahead(player = p)
+        is_free(player = p) and is_ahead(pos = p, of = my_position)
     do
         decision: pass_to p
     end for
@@ -55,7 +55,7 @@ block pass_to_first_free_forward_ahead
     let targets = teammates[9, 10]
     for p in targets
     where
-        is_free(player = p) and is_ahead(player = p)
+        is_free(player = p) and is_ahead(pos = p, of = my_position)
     do
         decision: pass_to p
     end for
@@ -64,7 +64,7 @@ block pass_to_first_free_midfielder_ahead
     let targets = teammates[7, 11]
     for p in targets
     where
-        is_free(player = p) and is_ahead(player = p)
+        is_free(player = p) and is_ahead(pos = p, of = my_position)
     do
         decision: pass_to p
     end for

@@ -510,24 +510,23 @@ fn serializes_registry_deterministically() {
     );
 }
 
-const BUILTIN_GLOBALS: [(&str, Type); 17] = [
-    ("my_position", Type::Position),
-    ("ball_position", Type::Position),
-    ("basic_position", Type::Position),
-    ("attack_position", Type::Position),
-    ("defence_position", Type::Position),
-    ("opponent_penalty_area", Type::Area),
-    ("own_penalty_area", Type::Area),
-    ("left_half", Type::Area),
-    ("right_half", Type::Area),
-    ("own_half", Type::Area),
-    ("opponent_half", Type::Area),
-    ("is_ball_ahead", Type::Boolean),
-    ("is_ball_behind", Type::Boolean),
-    ("is_corner", Type::Boolean),
-    ("is_throw_in", Type::Boolean),
-    ("is_goal_kick", Type::Boolean),
-    ("is_kick_off", Type::Boolean),
+const BUILTIN_GLOBALS: [(&str, Type, &str); 16] = [
+    ("my_position", Type::Position, "my_position"),
+    ("ball_position", Type::Position, "ball_position"),
+    ("ball", Type::Position, "ball_position"),
+    ("basic_position", Type::Position, "basic_position"),
+    ("attack_position", Type::Position, "attack_position"),
+    ("defence_position", Type::Position, "defence_position"),
+    ("opponent_penalty_area", Type::Area, "opponent_penalty_area"),
+    ("own_penalty_area", Type::Area, "own_penalty_area"),
+    ("left_half", Type::Area, "left_half"),
+    ("right_half", Type::Area, "right_half"),
+    ("own_half", Type::Area, "own_half"),
+    ("opponent_half", Type::Area, "opponent_half"),
+    ("is_corner", Type::Boolean, "is_corner"),
+    ("is_throw_in", Type::Boolean, "is_throw_in"),
+    ("is_goal_kick", Type::Boolean, "is_goal_kick"),
+    ("is_kick_off", Type::Boolean, "is_kick_off"),
 ];
 
 const PLAYER_OR_POSITION: &[Type] = &[Type::Player, Type::Position];
@@ -542,10 +541,26 @@ const BUILTIN_FUNCTIONS: [ExpectedFunction; 13] = [
         Type::Number,
     ),
     ("is_free", &[("player", &[Type::Player])], Type::Boolean),
-    ("is_ahead", &[("player", &[Type::Player])], Type::Boolean),
-    ("is_behind", &[("player", &[Type::Player])], Type::Boolean),
-    ("is_left", &[("player", &[Type::Player])], Type::Boolean),
-    ("is_right", &[("player", &[Type::Player])], Type::Boolean),
+    (
+        "is_ahead",
+        &[("pos", PLAYER_OR_POSITION), ("of", PLAYER_OR_POSITION)],
+        Type::Boolean,
+    ),
+    (
+        "is_behind",
+        &[("pos", PLAYER_OR_POSITION), ("of", PLAYER_OR_POSITION)],
+        Type::Boolean,
+    ),
+    (
+        "is_left",
+        &[("pos", PLAYER_OR_POSITION), ("of", PLAYER_OR_POSITION)],
+        Type::Boolean,
+    ),
+    (
+        "is_right",
+        &[("pos", PLAYER_OR_POSITION), ("of", PLAYER_OR_POSITION)],
+        Type::Boolean,
+    ),
     (
         "count_opponents_around",
         &[("pos", PLAYER_OR_POSITION), ("radius", &[Type::Number])],
@@ -621,7 +636,7 @@ fn builtin_covers_agreed_globals() {
     let registry = StdlibRegistry::builtin();
 
     assert_eq!(registry.globals.len(), BUILTIN_GLOBALS.len());
-    for (name, ty) in BUILTIN_GLOBALS {
+    for (name, ty, lua_fn) in BUILTIN_GLOBALS {
         let symbol = registry
             .global(name)
             .unwrap_or_else(|| panic!("missing global `{name}`"));
@@ -629,8 +644,15 @@ fn builtin_covers_agreed_globals() {
             symbol,
             &GlobalSymbol {
                 ty,
-                lua_fn: name.to_string(),
+                lua_fn: lua_fn.to_string(),
             }
+        );
+    }
+    for name in ["is_ball_ahead", "is_ball_behind"] {
+        assert!(registry.global(name).is_none(), "`{name}` must be retired");
+        assert!(
+            !registry.contains_name(name),
+            "`{name}` must not be reserved"
         );
     }
 }
@@ -718,12 +740,12 @@ fn builtin_covers_agreed_order_by_keys() {
 fn builtin_reserves_every_catalog_name() {
     let registry = StdlibRegistry::builtin();
 
-    assert_eq!(registry.globals.len(), 17);
+    assert_eq!(registry.globals.len(), 16);
     assert_eq!(registry.functions.len(), 13);
     assert_eq!(registry.actions.len(), 9);
     assert_eq!(registry.order_by_keys.len(), 4);
 
-    for (name, _) in BUILTIN_GLOBALS {
+    for (name, _, _) in BUILTIN_GLOBALS {
         assert!(registry.contains_name(name), "`{name}` must be reserved");
     }
     for (name, _, _) in BUILTIN_FUNCTIONS {
@@ -745,13 +767,15 @@ fn builtin_serializes_all_sections() {
     let registry = StdlibRegistry::builtin();
 
     let value = serde_json::to_value(&registry).expect("serializable builtin registry");
-    assert_eq!(value["globals"].as_object().unwrap().len(), 17);
+    assert_eq!(value["globals"].as_object().unwrap().len(), 16);
     assert_eq!(value["functions"].as_object().unwrap().len(), 13);
     assert_eq!(value["actions"].as_object().unwrap().len(), 9);
     assert_eq!(value["order_by_keys"].as_object().unwrap().len(), 4);
 
     assert_eq!(value["globals"]["left_half"]["type"], "area");
     assert_eq!(value["globals"]["basic_position"]["type"], "position");
+    assert_eq!(value["globals"]["ball"]["type"], "position");
+    assert_eq!(value["globals"]["ball"]["lua_fn"], "ball_position");
     assert_eq!(value["actions"]["shoot_to_goal"]["arg"], "none");
     assert_eq!(value["globals"]["is_kick_off"]["lua_fn"], "is_kick_off");
     assert_eq!(

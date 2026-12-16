@@ -548,3 +548,53 @@ fn test_kick_to_area_is_symmetric_across_teams() {
         "Team B {team_b:?} should be the 180-degree reflection of Team A {team_a:?}"
     );
 }
+
+/// Returns whether `predicate(pos, of)` holds for a caller of `team` in the shared layout.
+fn directional_predicate_holds(team: Team, predicate: &str, pos: &str, of: &str) -> bool {
+    let script = format!(
+        r#"
+function make_decision()
+    if {predicate}({pos}, {of}) then
+        return {{action = "stop"}}
+    end
+    return {{action = "kick", target = {{x = 10.0, z = 10.0}}, speed = 17.0}}
+end
+"#
+    );
+    let decision = run_caller_decision(
+        team,
+        &script,
+        (20.0, 30.0),
+        (60.0, 70.0),
+        (0.0, 0.0),
+        (40.0, 50.0, 0.0, 0.0),
+    );
+    matches!(decision, Decision::Stop)
+}
+
+#[test]
+fn test_directional_predicates_are_opposite_for_both_teams() {
+    let cases = [
+        ("is_ahead", "ball_position()", "my_position()", true, false),
+        ("is_behind", "ball_position()", "my_position()", false, true),
+        ("is_left", "ball_position()", "my_position()", false, true),
+        ("is_right", "ball_position()", "my_position()", true, false),
+        ("is_ahead", "teammate(2)", "my_position()", true, false),
+        ("is_behind", "teammate(2)", "my_position()", false, true),
+        ("is_left", "teammate(2)", "my_position()", false, true),
+        ("is_right", "teammate(2)", "my_position()", true, false),
+    ];
+
+    for (predicate, pos, of, expected_a, expected_b) in cases {
+        assert_eq!(
+            directional_predicate_holds(Team::A, predicate, pos, of),
+            expected_a,
+            "Team A {predicate}({pos}, {of})"
+        );
+        assert_eq!(
+            directional_predicate_holds(Team::B, predicate, pos, of),
+            expected_b,
+            "Team B {predicate}({pos}, {of})"
+        );
+    }
+}

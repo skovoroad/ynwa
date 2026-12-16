@@ -1225,30 +1225,60 @@ end
 fn test_directional_predicates() {
     let script = r#"
 function make_decision()
-    assert(is_ahead(teammate(2)), "teammate 2 is ahead")
-    assert(is_behind(teammate(3)), "teammate 3 is behind")
-    assert(is_left(teammate(4)), "teammate 4 is left")
-    assert(is_right(teammate(5)), "teammate 5 is right")
-    assert(not is_ahead(teammate(6)), "an offset of exactly 0.5 m is not ahead")
-    assert(is_ahead(opponent(1)), "opponent 1 is ahead")
-    assert(is_behind(opponent(2)), "opponent 2 is behind")
-    assert(is_left(opponent(3)), "opponent 3 is left")
-    assert(is_right(opponent(4)), "opponent 4 is right")
-    for _, predicate in ipairs({is_ahead, is_behind, is_left, is_right}) do
-        assert(not pcall(predicate, teammate(99)), "unknown teammate number must raise")
-        assert(not pcall(predicate, opponent(99)), "unknown opponent number must raise")
-    end
+    assert(is_ball_ahead == nil, "is_ball_ahead must be retired")
+    assert(is_ball_behind == nil, "is_ball_behind must be retired")
+    assert(DIRECTION_TOLERANCE == nil, "DIRECTION_TOLERANCE must be removed")
 
-    -- Ball predicates have no tolerance: a 0.1 m offset is enough to decide.
-    local my_z = my_position().z
-    context.ball.position.z = my_z + 0.1
-    assert(is_ball_ahead(), "ball above my Z is ahead")
-    assert(not is_ball_behind(), "ball above my Z is not behind")
-    context.ball.position.z = my_z - 0.1
-    assert(is_ball_behind(), "ball below my Z is behind")
-    assert(not is_ball_ahead(), "ball below my Z is not ahead")
-    context.ball.position.z = my_z
-    assert(not is_ball_ahead() and not is_ball_behind(), "ball level with me is neither")
+    local me = my_position()
+    local ahead = {x = me.x, y = 0, z = me.z + 0.1}
+    local behind = {x = me.x, y = 0, z = me.z - 0.1}
+    local left = {x = me.x - 0.1, y = 0, z = me.z}
+    local right = {x = me.x + 0.1, y = 0, z = me.z}
+
+    -- player/player
+    assert(is_ahead(teammate(2), my_position()), "teammate 2 is ahead")
+    assert(is_behind(teammate(3), my_position()), "teammate 3 is behind")
+    assert(is_left(teammate(4), my_position()), "teammate 4 is left")
+    assert(is_right(teammate(5), my_position()), "teammate 5 is right")
+    assert(is_ahead(opponent(1), my_position()), "opponent 1 is ahead")
+    assert(is_behind(opponent(2), my_position()), "opponent 2 is behind")
+    assert(is_left(opponent(3), my_position()), "opponent 3 is left")
+    assert(is_right(opponent(4), my_position()), "opponent 4 is right")
+
+    -- player/position and position/player
+    assert(is_ahead(teammate(2), ahead), "teammate 2 is ahead of a position")
+    assert(is_behind(ahead, teammate(2)), "a position is behind teammate 2")
+    assert(is_left(teammate(4), left), "teammate 4 is left of a position")
+    assert(is_right(left, teammate(4)), "a position is right of teammate 4")
+
+    -- position/position
+    assert(is_ahead(ahead, me), "position ahead of me")
+    assert(is_behind(behind, me), "position behind me")
+    assert(is_left(left, me), "position left of me")
+    assert(is_right(right, me), "position right of me")
+
+    -- zero tolerance: offsets of 0.1 m and 0.5 m are already directional
+    assert(is_ahead(teammate(7), my_position()), "0.1 m ahead is ahead")
+    assert(is_ahead(teammate(6), my_position()), "0.5 m ahead is ahead")
+    assert(not is_behind(teammate(6), my_position()), "ahead is not behind")
+
+    -- equal coordinates and self-comparison return false
+    assert(not is_ahead(teammate(8), my_position()), "equal Z is not ahead")
+    assert(not is_behind(teammate(8), my_position()), "equal Z is not behind")
+    assert(not is_left(teammate(8), my_position()), "equal X is not left")
+    assert(not is_right(teammate(8), my_position()), "equal X is not right")
+    assert(not is_ahead(my_position(), my_position()), "self is not ahead")
+    assert(not is_behind(my_position(), my_position()), "self is not behind")
+    assert(not is_left(my_position(), my_position()), "self is not left")
+    assert(not is_right(my_position(), my_position()), "self is not right")
+    assert(not is_ahead(teammate(2), teammate(2)), "a player is not ahead of themselves")
+
+    for _, predicate in ipairs({is_ahead, is_behind, is_left, is_right}) do
+        assert(not pcall(predicate, teammate(99), my_position()), "unknown teammate in pos must raise")
+        assert(not pcall(predicate, my_position(), teammate(99)), "unknown teammate in of must raise")
+        assert(not pcall(predicate, opponent(99), my_position()), "unknown opponent in pos must raise")
+        assert(not pcall(predicate, my_position(), opponent(99)), "unknown opponent in of must raise")
+    end
     return {action = "stop"}
 end
 "#;
@@ -1260,6 +1290,8 @@ end
         make_player(Team::A, 4, ""),
         make_player(Team::A, 5, ""),
         make_player(Team::A, 6, ""),
+        make_player(Team::A, 7, ""),
+        make_player(Team::A, 8, ""),
         make_player(Team::B, 1, ""),
         make_player(Team::B, 2, ""),
         make_player(Team::B, 3, ""),
@@ -1272,10 +1304,12 @@ end
     place_player(&mut game, 3, 9.0, 10.0);
     place_player(&mut game, 4, 11.0, 10.0);
     place_player(&mut game, 5, 10.0, 10.5);
-    place_player(&mut game, 6, 10.0, 11.0);
-    place_player(&mut game, 7, 10.0, 9.0);
-    place_player(&mut game, 8, 9.0, 10.0);
-    place_player(&mut game, 9, 11.0, 10.0);
+    place_player(&mut game, 6, 10.0, 10.1);
+    place_player(&mut game, 7, 10.0, 10.0);
+    place_player(&mut game, 8, 10.0, 11.0);
+    place_player(&mut game, 9, 10.0, 9.0);
+    place_player(&mut game, 10, 9.0, 10.0);
+    place_player(&mut game, 11, 11.0, 10.0);
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }

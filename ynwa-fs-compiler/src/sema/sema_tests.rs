@@ -208,6 +208,63 @@ fn overloaded_calls_reorder_arguments_into_lua_order() {
 }
 
 #[test]
+fn directional_predicates_accept_player_or_position_arguments_in_any_order() {
+    let preamble = CheckedPreamble::empty();
+    let combinations = [
+        ("teammate 1", "my_position"),
+        ("my_position", "teammate 1"),
+        ("teammate 1", "opponent 2"),
+        ("my_position", "ball"),
+        ("ball", "teammate 1"),
+    ];
+    for predicate in ["is_ahead", "is_behind", "is_left", "is_right"] {
+        for (pos, of) in combinations {
+            for src in [
+                format!("let a = {predicate}(pos = {pos}, of = {of})"),
+                format!("let a = {predicate}(of = {of}, pos = {pos})"),
+            ] {
+                let handler = check_h(&src, &preamble, None)
+                    .unwrap_or_else(|diagnostics| {
+                        panic!("`{src}` failed: {:?}", codes(&diagnostics))
+                    })
+                    .0;
+                assert_eq!(let_type(&handler.body, "a"), Type::Boolean, "{src}");
+            }
+        }
+    }
+}
+
+#[test]
+fn ball_global_lowers_to_ball_position_call() {
+    let preamble = CheckedPreamble::empty();
+    let handler = check_h("let x = ball", &preamble, None).expect("ok").0;
+    assert_eq!(let_type(&handler.body, "x"), Type::Position);
+    match &handler.body[0] {
+        CheckedStmt::Let { value, .. } => match &value.kind {
+            CheckedExprKind::StdlibGlobal { name, lua_fn } => {
+                assert_eq!(name, "ball");
+                assert_eq!(lua_fn, "ball_position");
+            }
+            other => panic!("expected stdlib global, got {other:?}"),
+        },
+        other => panic!("expected let, got {other:?}"),
+    }
+}
+
+#[test]
+fn ball_identifier_conflicts_with_stdlib() {
+    let preamble = CheckedPreamble::empty();
+    assert_eq!(
+        err_codes(&check_h("let ball = my_position", &preamble, None)),
+        vec!["name_conflicts_with_stdlib"]
+    );
+    assert_eq!(
+        err_codes(&check_p("block ball\nend block")),
+        vec!["name_conflicts_with_stdlib"]
+    );
+}
+
+#[test]
 fn order_by_resolves_lua_iterator() {
     let preamble = CheckedPreamble::empty();
     let handler = check_h(

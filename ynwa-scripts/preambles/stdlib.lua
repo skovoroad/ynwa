@@ -11,7 +11,6 @@ do
     -- =========================================================================
 
     local FREE_PLAYER_RADIUS = 5.0
-    local DIRECTION_TOLERANCE = 0.5
     local EPSILON = 1e-6
 
     -- Lead-target heuristics derived from engine physics so tuning stays in sync.
@@ -515,37 +514,27 @@ do
     end
 
     -- "Ahead" means closer to the opponent goal line (larger Z).
-    function is_ahead(player)
-        return player_position(player).z > my_position().z + DIRECTION_TOLERANCE
+    function is_ahead(pos, of)
+        return to_position(pos).z > to_position(of).z
     end
 
-    function is_behind(player)
-        return player_position(player).z < my_position().z - DIRECTION_TOLERANCE
+    function is_behind(pos, of)
+        return to_position(pos).z < to_position(of).z
     end
 
     -- "Left" means smaller X (X = 0 is the left wing).
-    function is_left(player)
-        return player_position(player).x < my_position().x - DIRECTION_TOLERANCE
+    function is_left(pos, of)
+        return to_position(pos).x < to_position(of).x
     end
 
-    function is_right(player)
-        return player_position(player).x > my_position().x + DIRECTION_TOLERANCE
+    function is_right(pos, of)
+        return to_position(pos).x > to_position(of).x
     end
 
     -- Returns true when fewer than `count` teammates are strictly closer to the ball than me.
     function is_among_closest_to_ball(count)
         local ball = ball_position()
         return count_teammates_around(ball, distance(my_position(), ball)) < count
-    end
-
-    -- Ball on the opponent-goal side of my Z line. No tolerance: level with the ball is
-    -- neither ahead nor behind, so `if is_ball_behind() then ... else ...` has no gap.
-    function is_ball_ahead()
-        return ball_position().z > my_position().z
-    end
-
-    function is_ball_behind()
-        return ball_position().z < my_position().z
     end
 
     -- -----------------------------------------------------------------------------

@@ -379,6 +379,16 @@ fn stdlib_calls_lower_to_positional_arguments() {
 }
 
 #[test]
+fn directional_predicates_and_ball_alias_lower_to_positional_lua_calls() {
+    let handler = handler_src("let a = is_ahead(of = my_position, pos = teammate 1)\nlet b = ball");
+    let lua = emit_handler(HandlerKind::IHaveBall, &handler);
+    assert_eq!(
+        lua,
+        "function i_have_ball()\n    local _fs_v_a = is_ahead(teammate(1), my_position())\n    local _fs_v_b = ball_position()\nend\n"
+    );
+}
+
+#[test]
 fn logical_and_not_operators_parenthesize_operands() {
     let yes = boolean(true);
     let no = boolean(false);
