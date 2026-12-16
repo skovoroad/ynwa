@@ -94,10 +94,10 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** `stdlib.lua` provides:
   - domain constructors, tactical position getters, and zone getters: `teammate(number)`, `opponent(number)`, `teammates(numbers?)`, `opponents(numbers?)`, `region(from, to)`, `basic_position()`, `attack_position()`, `defence_position()`, `opponent_penalty_area()`, `own_penalty_area()`, `left_half()`, `right_half()`, `own_half()`, `opponent_half()`
   - queries (`player | position` where applicable): `distance(a, b)` (2D XZ, ignoring `y`), `count_teammates_around(target, radius)`, `count_opponents_around(target, radius)`, `position_ahead(target, distance)`, `position_behind(target, distance)`, `position_left(target, distance)`, `position_right(target, distance)`
-  - predicates: `is_in_area(subject, area)`, `is_free(player)`, `is_ahead(player)`, `is_behind(player)`, `is_left(player)`, `is_right(player)`, `is_ball_ahead()`, `is_ball_behind()`, `is_among_closest_to_ball(count)`, `is_corner()`, `is_throw_in()`, `is_goal_kick()`, `is_kick_off()`
+  - predicates: `is_in_area(subject, area)`, `is_free(player)`, `is_ahead(pos, of)`, `is_behind(pos, of)`, `is_left(pos, of)`, `is_right(pos, of)`, `is_among_closest_to_ball(count)`, `is_corner()`, `is_throw_in()`, `is_goal_kick()`, `is_kick_off()`
   - equality helpers: `eq_number(a, b)`, `eq_position(a, b)`, `eq_player(a, b)`, `eq_player_list(a, b)`, `eq_area(a, b)`
   - actions: `stop(reason?)`, `chase_ball(reason?)`, `run_to(target, reason?)`, `kick_to(target, reason?)`, `pass_to(player, reason?)`, `shoot_to_goal(reason?)`, `default_set_piece_kick(reason?)` (passes to the nearest teammate excluding me via an internal forward-lead helper when `is_kick_off() or is_goal_kick()`, and via `pass_to(nearest, reason)` otherwise), `default_goalkeeper_cover_position(reason?)` (runs to `z` of `"defence"` from `my_tactical_positions()` and `x = clamp(ball.x, own_goal.min_x, own_goal.max_x)`, or falls back to `stop("no_defence_position")` if `"defence"` is absent), and `default_goalkeeper_with_ball(reason?)` (passes to the nearest teammate at least 15 m away via the internal forward-lead helper when `is_kick_off() or is_goal_kick()`, via `pass_to(teammate(best_number), reason)` otherwise, or `shoot_to_goal(reason)` if none)
-- **AND** retired actions `run_to_start_position`, `run_to_attack_position`, `run_to_defence_position`, `kick_to_opponent_goal`, `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, and `pass_right_to` do not exist in the public scope and evaluate to `nil`
+- **AND** retired actions `run_to_start_position`, `run_to_attack_position`, `run_to_defence_position`, `kick_to_opponent_goal`, `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, and `pass_right_to` as well as retired predicates `is_ball_ahead` and `is_ball_behind` do not exist in the public scope and evaluate to `nil`
 - **AND** in `Play`, `make_decision()` classifies state in priority order `"i_have_ball"` -> `"ball_is_free"` -> `"team_has_ball"` -> `"opponent_has_ball"`, and invokes the corresponding global handler function directly
 
 #### Scenario: Typed equality helpers (`eq_number`, `eq_position`, `eq_player`, `eq_player_list`, `eq_area`)
@@ -118,7 +118,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** `teammates()` returns all teammates except `9` in `get_teammates()` order as `player` values, `teammates({9, 10, 11})` returns `{teammate(10), teammate(11)}` preserving input order while excluding `9`, `opponents()` returns all opponents in `get_opponents()` order, and `opponents({2, 1})` returns `{opponent(2), opponent(1)}` preserving input order
 
 #### Scenario: Overloaded `player | position` queries and `is_in_area`
-- **WHEN** a script passes a `player` (`teammate(n)` or `opponent(n)`) or a `position` to `distance`, `is_in_area`, `count_teammates_around`, `count_opponents_around`, or `position_{ahead,behind,left,right}`
+- **WHEN** a script passes a `player` (`teammate(n)` or `opponent(n)`) or a `position` to `distance`, `is_in_area`, `count_teammates_around`, `count_opponents_around`, `position_{ahead,behind,left,right}`, or `is_{ahead,behind,left,right}`
 - **THEN** `stdlib.lua` resolves any `player` argument to that player's current position in Team Orientation and computes the exact same result as passing that position directly
 
 #### Scenario: Area membership via `is_in_area`
@@ -194,12 +194,13 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** `is_free(teammate(n))` returns `true` iff no opponent is strictly within 5 m, and `is_free(opponent(n))` returns `true` iff no teammate (including me) is strictly within 5 m
 
 #### Scenario: Directional predicates in team orientation
-- **WHEN** a script calls `is_ahead(player)`, `is_behind(player)`, `is_left(player)`, or `is_right(player)`
-- **THEN** with tolerance 0.5 m, they compare `target.z` / `target.x` against `my_position()` in Team Orientation
+- **WHEN** a script calls `is_ahead(pos, of)`, `is_behind(pos, of)`, `is_left(pos, of)`, or `is_right(pos, of)` where both `pos` and `of` are `player | position`
+- **THEN** with zero tolerance (`0.0` m) in Team Orientation, `is_ahead(pos, of)` returns `true` iff `to_position(pos).z > to_position(of).z`, `is_behind(pos, of)` iff `to_position(pos).z < to_position(of).z`, `is_left(pos, of)` iff `to_position(pos).x < to_position(of).x`, and `is_right(pos, of)` iff `to_position(pos).x > to_position(of).x`
+- **AND** when `pos` and `of` have equal `z` (for `ahead`/`behind`) or equal `x` (for `left`/`right`), including self-comparison (`pos == of`), the predicate returns `false`
 
 #### Scenario: Ball directional predicates without tolerance
-- **WHEN** a script calls `is_ball_ahead()` or `is_ball_behind()`
-- **THEN** with no tolerance, `is_ball_ahead()` is `true` iff `ball_position().z > my_position().z`, and `is_ball_behind()` is `true` iff `ball_position().z < my_position().z`
+- **WHEN** a team preamble or player script references `is_ball_ahead` or `is_ball_behind`
+- **THEN** both retired predicates do not exist in the public scope and evaluate to `nil`
 
 #### Scenario: Ball owner number
 - **WHEN** a team preamble or player script references `ball_owner_number`
