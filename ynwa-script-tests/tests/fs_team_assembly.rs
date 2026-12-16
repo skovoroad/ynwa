@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use ynwa_core::game::{
     BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
-    REGION_START_POSITION,
+    TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::region::GridCell;
 use ynwa_core::systems::decision::{DecisionMaker, ScriptedDecisionMaker};
@@ -71,13 +71,7 @@ fn assemble_compiled_team() -> (String, Vec<String>) {
 
 fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
     let field = ynwa_football::field_builder::create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let mut players: Vec<PlayerDef> = player_scripts
         .iter()
@@ -88,7 +82,7 @@ fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
                 (idx + 1) as u32,
                 format!("Player {}", idx + 1),
                 script.clone(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )
         })
         .collect();
@@ -98,7 +92,7 @@ fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
         1,
         "Opponent".to_string(),
         "function make_decision() return {action = 'stop'} end".to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     ));
 
     let config = GameConfig {

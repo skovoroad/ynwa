@@ -5,7 +5,7 @@ use crate::field::zones::Velocity3D;
 use crate::field::Field;
 use crate::game::{
     BallDef, Decision, DecisionTarget, GameBuilder, GameConfig, GameStage, GameState, PlayerDef,
-    RefereeDef, StatSet, REGION_START_POSITION,
+    RefereeDef, StatSet, TACTICAL_POSITION_BASIC,
 };
 use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef, JournalSink};
 use crate::record::{Record, RecordFooter, RecordHeader};
@@ -26,10 +26,7 @@ const TIMESTEP: f32 = 0.016;
 
 fn test_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     GameConfig {
         field,
@@ -38,7 +35,7 @@ fn test_config() -> GameConfig {
             1,
             "Test Player".to_string(),
             String::new(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],

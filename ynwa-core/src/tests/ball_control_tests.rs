@@ -2,7 +2,7 @@ use super::*;
 use crate::field::zones::Point3D;
 use crate::field::Field;
 use crate::game::{
-    BallDef, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION,
+    BallDef, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, TACTICAL_POSITION_BASIC,
 };
 use crate::physics_util::{max_kick_deviation, BALL_FRICTION_DECELERATION};
 use crate::region::GridCell;
@@ -15,11 +15,8 @@ fn test_field() -> Field {
     Field::from_meters(100.0, 60.0, 26, 44)
 }
 
-fn start_region() -> crate::region::Region {
-    test_field()
-        .grid_dimensions()
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-        .unwrap()
+fn start_position() -> GridCell {
+    GridCell::new(1, 1).unwrap()
 }
 
 fn player_def(team: Team, number: u32) -> PlayerDef {
@@ -28,7 +25,7 @@ fn player_def(team: Team, number: u32) -> PlayerDef {
         number,
         format!("Player {team:?} {number}"),
         "function make_decision() return {action='stop'} end".to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region())]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_position())]),
     )
 }
 

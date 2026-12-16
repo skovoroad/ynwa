@@ -448,6 +448,62 @@ fn test_region_grid_notation_roundtrip() {
 }
 
 #[test]
+fn test_grid_cell_from_grid_notation_valid() {
+    let dims = GridDimensions::new(26, 40);
+    for (notation, col, row) in [("A1", 1, 1), ("m22", 13, 22), ("Z40", 26, 40)] {
+        let cell = GridCell::from_grid_notation(notation, dims).unwrap();
+        assert_eq!(cell, GridCell { col, row }, "notation {notation:?}");
+    }
+}
+
+#[test]
+fn test_grid_cell_from_grid_notation_rejects_multi_cell_ranges() {
+    let dims = GridDimensions::new(26, 40);
+    for notation in ["A1:B2", "M1:N1", "A1:A1"] {
+        assert!(
+            GridCell::from_grid_notation(notation, dims).is_err(),
+            "expected error for range {notation:?}"
+        );
+    }
+}
+
+#[test]
+fn test_grid_cell_from_grid_notation_rejects_malformed_labels() {
+    let dims = GridDimensions::new(26, 40);
+    for notation in ["", "0", "A0", "1A"] {
+        assert!(
+            GridCell::from_grid_notation(notation, dims).is_err(),
+            "expected error for malformed label {notation:?}"
+        );
+    }
+}
+
+#[test]
+fn test_grid_cell_from_grid_notation_rejects_out_of_bounds() {
+    let dims = GridDimensions::new(26, 40);
+    for notation in ["AA1", "A41"] {
+        assert!(
+            GridCell::from_grid_notation(notation, dims).is_err(),
+            "expected error for out-of-bounds cell {notation:?}"
+        );
+    }
+}
+
+#[test]
+fn test_grid_cell_center_matches_single_cell_region_center() {
+    let field = Field::from_meters(60.0, 100.0, 26, 44);
+    let dims = field.grid_dimensions();
+    let width = field.width().get::<meter>();
+    for (col, row) in [(1, 1), (13, 22), (26, 44)] {
+        let cell = GridCell::new(col, row).unwrap();
+        assert_eq!(
+            cell.center(dims, width),
+            Region::new(cell, cell).center(dims, width)
+        );
+    }
+}
+
+#[test]
 fn test_region_from_grid_notation_invalid() {
     let grid_dims = GridDimensions::new(26, 44);
 

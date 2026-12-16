@@ -3,7 +3,7 @@ use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
     BallDef, Decision, DecisionState, DecisionTarget, GameBuilder, GameConfig, GameStage,
-    PlayerDef, PlayerState, RefereeDef, REGION_START_POSITION,
+    PlayerDef, PlayerState, RefereeDef, TACTICAL_POSITION_BASIC,
 };
 use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef};
 use crate::region::GridCell;
@@ -36,17 +36,14 @@ fn create_test_player(
     tackle_rate: u32,
     position: Point3D,
 ) -> (PlayerDef, PlayerState) {
-    let grid_dims = create_test_field().grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let player_def = PlayerDef::new(
         team,
         number,
         format!("Player {}", number),
         "function make_decision() return {} end".to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
     .with_tackle_rate(tackle_rate);
 

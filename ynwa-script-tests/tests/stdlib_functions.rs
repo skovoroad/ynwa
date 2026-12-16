@@ -1,6 +1,6 @@
 // Integration tests: verify stdlib functions
 
-use ynwa_core::game::{Decision, DecisionTarget, GameStage, REGION_START_POSITION};
+use ynwa_core::game::{Decision, DecisionTarget, GameStage, TACTICAL_POSITION_BASIC};
 use ynwa_core::systems::decision::{DecisionSystem, ScriptedDecisionMaker};
 use ynwa_core::System;
 use ynwa_script_tests::{
@@ -196,7 +196,10 @@ fn run_dispatch_test(
 fn test_dispatch_handler_returns_run_decision() {
     // ball_is_free → the global handler returns run_to_attack_position → Run decision
     let state = run_dispatch_test(
-        "function ball_is_free() return run_to_start_position() end",
+        r#"
+context.me.tactical_positions["attack"] = {x = 10.0, y = 0, z = 20.0}
+function ball_is_free() return run_to_attack_position() end
+"#,
         GameStage::Play,
     );
     assert!(
@@ -591,17 +594,16 @@ end
 }
 
 #[test]
-fn test_region_notation_in_context() {
-    // Regions carry a "display_notation" field.
-    // Team A: plain notation, e.g. "J10:K11" or "M3" (single cell).
-    // Team B: "display (team)" format, e.g. "R42 (M3)".
-    // The test game uses Team A, so display_notation is plain.
+fn test_tactical_positions_in_context() {
+    // Tactical positions are points {x, y, z} in Team Orientation.
     let script = r#"
 function make_decision()
-    local r = my_regions()["start"]
-    if not r then error("no start position") end
-    if not r.display_notation then error("display_notation field missing") end
-    if type(r.display_notation) ~= "string" then error("display_notation must be a string") end
+    local p = my_tactical_positions()["basic"]
+    if not p then error("no basic tactical position") end
+    if type(p.x) ~= "number" or type(p.y) ~= "number" or type(p.z) ~= "number" then
+        error("tactical position must expose numeric x, y, z")
+    end
+    if p.display_notation ~= nil then error("display_notation must not be present") end
     return {action = "stop"}
 end
 "#;
@@ -612,7 +614,7 @@ end
     ds.update(&mut game, 1.0);
     assert!(
         game.state().player_states[0].last_error.is_none(),
-        "region notation test failed: {:?}",
+        "tactical positions test failed: {:?}",
         game.state().player_states[0].last_error
     );
 }
@@ -663,17 +665,13 @@ end
 "#;
     use ynwa_core::region::GridCell;
 
-    let field = ynwa_football::field_builder::create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
     let player = ynwa_core::game::PlayerDef::new(
         ynwa_core::team::Team::B,
         1,
         "GK B".to_string(),
         script.to_string(),
-        std::collections::HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        std::collections::HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     );
     let mut game = create_test_game_with_all_preambles(vec![player]);
     game.state.player_states[0].decision = ynwa_core::game::DecisionState::Requested;
@@ -694,8 +692,7 @@ fn test_goalkeeper_cover_position_clamps_to_goal() {
     let script = r#"
 function make_decision()
     local goal = get_own_goal()
-    local defence = my_regions()["defence"]
-    local defence_z = (defence.min_z + defence.max_z) / 2
+    local defence_z = my_tactical_positions()["defence"].z
 
     -- Ball at extreme left: target X must clamp to goal.min_x
     context.ball.position.x = -999
@@ -725,15 +722,9 @@ end
     use ynwa_core::field::zones::Point3D;
     use ynwa_core::region::GridCell;
 
-    let field = ynwa_football::field_builder::create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
     // defence position: row 1 (goal line area)
-    let defence_region = grid_dims
-        .create_region(GridCell::new(13, 1).unwrap(), GridCell::new(14, 2).unwrap())
-        .unwrap();
+    let defence_region = GridCell::new(13, 1).unwrap();
 
     let player = ynwa_core::game::PlayerDef::new(
         ynwa_core::team::Team::A,
@@ -742,7 +733,7 @@ end
         script.to_string(),
         {
             let mut r = std::collections::HashMap::new();
-            r.insert(REGION_START_POSITION.to_string(), start_region);
+            r.insert(TACTICAL_POSITION_BASIC.to_string(), start_region);
             r.insert("defence".to_string(), defence_region);
             r
         },
@@ -769,17 +760,13 @@ fn make_player(
     script: &str,
 ) -> ynwa_core::game::PlayerDef {
     use ynwa_core::region::GridCell;
-    let field = ynwa_football::field_builder::create_football_field();
-    let start_region = field
-        .grid_dimensions()
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_cell = GridCell::new(1, 1).unwrap();
     ynwa_core::game::PlayerDef::new(
         team,
         number,
         format!("Player {number}"),
         script.to_string(),
-        std::collections::HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        std::collections::HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_cell)]),
     )
 }
 
@@ -1809,6 +1796,7 @@ end
 fn test_run_to_start_position() {
     let script = r#"
 function make_decision()
+    context.me.tactical_positions["start"] = {x = 10.0, y = 0, z = 20.0}
     return run_to_start_position()
 end
 "#;
@@ -1820,6 +1808,11 @@ end
     let state = &game.state().player_states[0];
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
+    let (x, z) = point_target(state);
+    assert!(
+        (x - 10.0).abs() < 0.01 && (z - 20.0).abs() < 0.01,
+        "expected the start tactical position (10, 20), got ({x}, {z})"
+    );
     assert_eq!(
         state.decision_reason.as_deref(),
         Some("run_to_start_position")
@@ -1827,10 +1820,10 @@ end
 }
 
 #[test]
-fn test_run_to_start_position_without_region_stops() {
+fn test_run_to_start_position_without_position_stops() {
     let script = r#"
 function make_decision()
-    context.me.regions["start"] = nil
+    context.me.tactical_positions["start"] = nil
     return run_to_start_position()
 end
 "#;
@@ -1849,7 +1842,7 @@ end
 fn test_run_to_attack_position_custom_reason() {
     let script = r#"
 function make_decision()
-    context.me.regions["attack"] = {min_x = 10.0, max_x = 20.0, min_z = 10.0, max_z = 20.0}
+    context.me.tactical_positions["attack"] = {x = 15.0, y = 0, z = 15.0}
     return run_to_attack_position("press")
 end
 "#;
@@ -1876,10 +1869,10 @@ end
 }
 
 #[test]
-fn test_run_to_attack_position_targets_region_center() {
+fn test_run_to_attack_position_targets_tactical_position() {
     let script = r#"
 function make_decision()
-    context.me.regions["attack"] = {min_x = 10.0, max_x = 20.0, min_z = 30.0, max_z = 50.0}
+    context.me.tactical_positions["attack"] = {x = 15.0, y = 0, z = 40.0}
     return run_to_attack_position()
 end
 "#;
@@ -1888,7 +1881,7 @@ end
     let (x, z) = point_target(&state);
     assert!(
         (x - 15.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
-        "expected the attack region center (15, 40), got ({x}, {z})"
+        "expected the attack tactical position (15, 40), got ({x}, {z})"
     );
     assert_eq!(
         state.decision_reason.as_deref(),
@@ -1897,10 +1890,10 @@ end
 }
 
 #[test]
-fn test_run_to_defence_position_targets_region_center() {
+fn test_run_to_defence_position_targets_tactical_position() {
     let script = r#"
 function make_decision()
-    context.me.regions["defence"] = {min_x = 5.0, max_x = 25.0, min_z = 20.0, max_z = 40.0}
+    context.me.tactical_positions["defence"] = {x = 15.0, y = 0, z = 30.0}
     return run_to_defence_position()
 end
 "#;
@@ -1909,7 +1902,7 @@ end
     let (x, z) = point_target(&state);
     assert!(
         (x - 15.0).abs() < 0.01 && (z - 30.0).abs() < 0.01,
-        "expected the defence region center (15, 30), got ({x}, {z})"
+        "expected the defence tactical position (15, 30), got ({x}, {z})"
     );
     assert_eq!(
         state.decision_reason.as_deref(),
@@ -2518,7 +2511,7 @@ function make_decision()
     assert(parse_notation == nil, "parse_notation must be internal")
     assert(region_bounds == nil, "region_bounds must be internal")
     assert(is_in_region_obj == nil, "is_in_region_obj must not exist")
-    assert(run_to_region_obj == nil, "run_to_region_obj must be internal")
+    assert(run_to_tactical_position == nil, "run_to_tactical_position must be internal")
     assert(compose_reason == nil, "compose_reason must be internal")
     assert(get_teammate_by_number == nil, "get_teammate_by_number must be internal")
     assert(get_opponent_by_number == nil, "get_opponent_by_number must be internal")

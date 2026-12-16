@@ -9,13 +9,13 @@ use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Rectangle, ZoneGeometry};
 use ynwa_core::field::{FieldBuilder, Zone};
 use ynwa_core::game::{
-    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, REGION_START_POSITION,
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, TACTICAL_POSITION_BASIC,
 };
-use ynwa_core::region::{GridCell, Region};
+use ynwa_core::region::GridCell;
 use ynwa_core::team::Team;
 
-fn start_regions(r: Region) -> HashMap<String, Region> {
-    HashMap::from([(REGION_START_POSITION.to_string(), r)])
+fn tactical_positions(basic: GridCell) -> HashMap<String, GridCell> {
+    HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), basic)])
 }
 
 // Matches the production field width (DEFAULT_WIDTH in field_builder)
@@ -56,10 +56,7 @@ fn create_test_game() -> Game {
         ))
         .build();
 
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let config = GameConfig {
         field,
@@ -68,7 +65,7 @@ fn create_test_game() -> Game {
             1,
             "Test".to_string(),
             String::new(),
-            start_regions(start_region),
+            tactical_positions(start_region),
         )],
         ball: BallDef::default(),
         referees: vec![],

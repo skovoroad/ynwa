@@ -32,9 +32,9 @@ function my_velocity()
     return context.me.velocity
 end
 
--- INTERNAL: my regions as a table {region_name = {min_x, max_x, min_z, max_z}}
-function my_regions()
-    return context.me.regions
+-- INTERNAL: my tactical positions as a table {position_name = {x, y, z}}
+function my_tactical_positions()
+    return context.me.tactical_positions
 end
 
 -- Returns ball position as a table {x, y, z}

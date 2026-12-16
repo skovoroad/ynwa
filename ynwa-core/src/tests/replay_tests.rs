@@ -7,7 +7,7 @@ use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
     BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, GameStage,
-    PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    PlayerDef, RefereeDef, ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef};
 use crate::physics_util::MAX_SPEED_METERS_PER_SECOND;
@@ -25,17 +25,14 @@ use uom::si::velocity::meter_per_second;
 
 fn game() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 16);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(12, 8).unwrap(), GridCell::new(12, 8).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(12, 8).unwrap();
 
     let player = PlayerDef::new(
         Team::A,
         1,
         "Runner".to_string(),
         String::new(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
     .with_speed_rate(100);
 
@@ -61,10 +58,7 @@ fn game() -> Game {
 /// Two Team A players and one Team B player, so bursts and indices above zero are covered.
 fn three_player_game() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 16);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(12, 8).unwrap(), GridCell::new(12, 8).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(12, 8).unwrap();
 
     let make_player = |team: Team, number: u32| {
         PlayerDef::new(
@@ -72,7 +66,7 @@ fn three_player_game() -> Game {
             number,
             format!("P{}", number),
             String::new(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )
         .with_speed_rate(100)
     };

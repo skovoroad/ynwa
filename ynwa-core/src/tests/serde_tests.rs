@@ -4,7 +4,7 @@ use crate::field::zones::{Arc, Circle, Point3D, PointZone, Rectangle, Velocity3D
 use crate::field::{Field, FieldBuilder, Zone};
 use crate::game::{
     BallDef, Decision, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, PlayerDef,
-    RefereeDef, ScriptingConfig, StatSet, REGION_START_POSITION,
+    RefereeDef, ScriptingConfig, StatSet, TACTICAL_POSITION_BASIC,
 };
 use crate::region::{GridCell, GridDimensions, Region};
 use crate::team::Team;
@@ -78,11 +78,8 @@ fn test_player_def(team: Team, number: u32) -> PlayerDef {
         format!("Player {:?}{}", team, number),
         "function make_decision() return { action = 'stop' } end".to_string(),
         HashMap::from([
-            (REGION_START_POSITION.to_string(), test_region()),
-            (
-                "attack".to_string(),
-                Region::new(cell(10, 10), cell(12, 12)),
-            ),
+            (TACTICAL_POSITION_BASIC.to_string(), cell(1, 2)),
+            ("attack".to_string(), cell(10, 10)),
         ]),
     )
     .with_reaction_rate(70)
@@ -332,18 +329,15 @@ fn player_def_round_trip() {
 fn player_def_serialization_is_independent_of_collection_order() {
     let forward = test_player_def(Team::B, 2);
 
-    let mut regions = HashMap::new();
-    regions.insert(
-        "attack".to_string(),
-        Region::new(cell(10, 10), cell(12, 12)),
-    );
-    regions.insert(REGION_START_POSITION.to_string(), test_region());
+    let mut tactical_positions = HashMap::new();
+    tactical_positions.insert("attack".to_string(), cell(10, 10));
+    tactical_positions.insert(TACTICAL_POSITION_BASIC.to_string(), cell(1, 2));
     let backward = PlayerDef::new(
         Team::B,
         2,
         "Player B2".to_string(),
         "function make_decision() return { action = 'stop' } end".to_string(),
-        regions,
+        tactical_positions,
     )
     .with_reaction_rate(70)
     .with_speed_rate(80)
@@ -355,7 +349,7 @@ fn player_def_serialization_is_independent_of_collection_order() {
 
     let json = serde_json::to_string(&forward).unwrap();
     assert_eq!(json, serde_json::to_string(&backward).unwrap());
-    assert!(json.find("\"attack\"").unwrap() < json.find("\"start\"").unwrap());
+    assert!(json.find("\"attack\"").unwrap() < json.find("\"basic\"").unwrap());
     assert!(json.find("\"corner own\"").unwrap() < json.find("\"goal kick own\"").unwrap());
 }
 

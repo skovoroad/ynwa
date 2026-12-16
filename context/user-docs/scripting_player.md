@@ -15,7 +15,7 @@ For FootballScript syntax, types, operators, and control flow, see **[`footballs
 - **Tactical grid**: **26 columns × 40 rows** of square cells (~2.62 m per cell):
   - **Columns (`X`)**: `A` (left touchline) through `Z` (right touchline). Columns `M` and `N` straddle the pitch centerline.
   - **Rows (`Z`)**: `1` (own goal line) through `40` (opponent goal line). The halfway line lies between rows `20` and `21`.
-  - **Notation**: a single cell is `"M22"`; an inclusive rectangular region is `"A1:B2"` (top-left `<=` bottom-right).
+  - **Notation**: a single cell is `"M22"`; an inclusive rectangular region is `"A1:B2"` (top-left `<=` bottom-right). Tactical positions in `tactical.toml` accept **single cells only** — multi-cell ranges (including `"A1:A1"`) are rejected at team load. FootballScript `region` literals still accept rectangular regions.
 - **Area containment (`in`)**: uses half-open interior bounds (`min_x <= x < max_x` and `min_z <= z < max_z`) so adjacent cells and halves partition the pitch without overlap. Outer pitch boundaries (touchlines and goal lines) are inclusive.
 
 ---
@@ -40,8 +40,8 @@ Fixed ratings for each player (do not edit in the template):
 | Field | Meaning |
 |---|---|
 | `number` | Tactical squad number (`1`–`11`, matching directory `01`–`11`) |
-| `[play_positions]` | `attack`, `defence` — regular play regions (cell or region notation) |
-| `[set_piece_positions]` | All 8 mandatory fixed set-piece keys (see below) |
+| `[play_positions]` | Mandatory `basic`, `attack`, and `defence` — regular play positions (single grid cells) |
+| `[set_piece_positions]` | All 8 mandatory fixed set-piece keys, each a single grid cell or `"on_ball"` (see below) |
 
 **The 8 mandatory `[set_piece_positions]` keys:**
 
@@ -56,9 +56,11 @@ Fixed ratings for each player (do not edit in the template):
 "corner opp right"= "..."
 ```
 
-- Each key's value is a valid grid cell/region within `A1`–`Z40` (top-left `<=` bottom-right), or the special `"on_ball"` marker.
+- Each key's value is a valid **single** grid cell within `A1`–`Z40` (e.g. `"M22"`). Multi-cell ranges (`"A1:B2"`, `"M1:N1"`, `"A1:A1"`) are rejected; the 4 `own` keys may use the special `"on_ball"` marker instead.
 - **`"on_ball"` rule**: allowed **only** in the 4 `own` keys (`"kick off own"`, `"goal kick own"`, `"corner own left"`, `"corner own right"`), and **exactly one** player on the team must be `"on_ball"` for each of those 4 keys. Never use `"on_ball"` in any `opp` key.
-- **`start` region**: the `"kick off opp"` position is automatically registered as the player's `start` region (used by `run_to_start_position`).
+- **`basic` play position**: mandatory alongside `attack` and `defence`. It is the player's neutral open-play position and the spawn position when `Play` starts.
+- **No implicit `"start"` alias**: `"kick off opp"` is stored only under its own key and is **not** registered as `"start"`.
+- **Multi-cell run targets**: because tactical positions are single cells, send a player to the center of a multi-cell area with a grid region literal or named zone in the handler, e.g. `decision: run_to region M1:N1` or `decision: run_to opponent_penalty_area()`.
 - **Floating set pieces (throw-ins)**: not configured in `tactical.toml`. During `Setup`, the engine invokes `team_has_set_piece.fs` or `opponent_has_set_piece.fs` so players position themselves dynamically.
 
 ---
@@ -147,9 +149,9 @@ Invoked as `decision: <action> [arg] [because <string_expr>]`.
 | `stop` | Stop in place |
 | `chase_ball` | Run to intercept the ball, leading a moving ball based on its velocity (and friction when free) clamped inside the pitch |
 | `kick_to_opponent_goal` | Shoot at the center of the opponent's goal at maximum shot power (scaled by the player's `shot_power`) |
-| `run_to_start_position` | Run to the center of the player's `start` region (`"kick off opp"` in `tactical.toml`) |
-| `run_to_attack_position` | Run to the center of the player's `attack` region in `tactical.toml` |
-| `run_to_defence_position` | Run to the center of the player's `defence` region in `tactical.toml` |
+| `run_to_start_position` | Legacy lookup of the player's `start` tactical position. Team loading no longer registers `start`, so loaded teams stop with reason `"no_start_position"` |
+| `run_to_attack_position` | Run to the center of the player's `attack` tactical position (single cell) in `tactical.toml` |
+| `run_to_defence_position` | Run to the center of the player's `defence` tactical position (single cell) in `tactical.toml` |
 | `default_set_piece_kick` | Pass to the nearest teammate (excluding me); uses `pass_ahead_to` on `kick off` and `goal kick`, otherwise `pass_to` |
 | `default_goalkeeper_cover_position` | Stay on the goal line at `defence` Z, tracking the ball's X clamped to the goal posts |
 | `default_goalkeeper_with_ball` | Pass to the nearest teammate at least `15` m away (using `pass_ahead_to` on `kick off` and `goal kick`, otherwise `pass_to`); if none, `kick_to_opponent_goal` |

@@ -2,7 +2,7 @@ use super::*;
 use crate::field::Field;
 use crate::game::{
     BallDef, Decision, DecisionState, DecisionTarget, GameBuilder, GameConfig, GameStage,
-    PlayerDef, RefereeDef, REGION_START_POSITION,
+    PlayerDef, RefereeDef, TACTICAL_POSITION_BASIC,
 };
 use crate::region::GridCell;
 use crate::team::Team;
@@ -11,11 +11,8 @@ use std::collections::HashMap;
 
 fn create_test_game() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 11);
-    let grid_dims = field.grid_dimensions();
 
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let players = vec![
         PlayerDef::new(
@@ -23,7 +20,7 @@ fn create_test_game() -> Game {
             1,
             "Player 1".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )
         .with_reaction_rate(100),
         PlayerDef::new(
@@ -31,7 +28,7 @@ fn create_test_game() -> Game {
             2,
             "Player 2".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )
         .with_reaction_rate(55),
         PlayerDef::new(
@@ -39,7 +36,7 @@ fn create_test_game() -> Game {
             3,
             "Player 3".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )
         .with_reaction_rate(10),
     ];
@@ -63,17 +60,14 @@ fn create_test_game() -> Game {
 
 fn make_setup_game() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 11);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let players = vec![PlayerDef::new(
         Team::A,
         1,
         "Player 1".to_string(),
         "function make_decision() return {} end".to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
     .with_reaction_rate(100)];
 

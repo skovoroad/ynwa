@@ -4,7 +4,7 @@ mod tests {
     use crate::field::Field;
     use crate::game::{
         BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, PlayerDef,
-        REGION_START_POSITION,
+        TACTICAL_POSITION_BASIC,
     };
     use crate::physics_util::distance;
     use crate::region::GridCell;
@@ -66,34 +66,29 @@ mod tests {
     /// Creates a test game with two players with different characteristics
     fn create_test_game() -> Game {
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
 
         // Player 0: fast and reactive
-        let start_region_0 = grid_dims
-            .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-            .unwrap();
+        let start_region_0 = GridCell::new(1, 1).unwrap();
 
         let player_0 = PlayerDef::new(
             Team::A,
             1,
             "Fast Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region_0)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region_0)]),
         )
         .with_reaction_rate(100) // reaction_rate = 100 (1 second interval)
         .with_speed_rate(100); // speed_rate = 100 (full speed)
 
         // Player 1: slow and less reactive
-        let start_region_1 = grid_dims
-            .create_region(GridCell::new(5, 1).unwrap(), GridCell::new(5, 1).unwrap())
-            .unwrap();
+        let start_region_1 = GridCell::new(5, 1).unwrap();
 
         let player_1 = PlayerDef::new(
             Team::A,
             2,
             "Slow Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region_1)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region_1)]),
         )
         .with_reaction_rate(50) // reaction_rate = 50 (2 second interval)
         .with_speed_rate(50); // speed_rate = 50 (half speed)
@@ -365,14 +360,8 @@ mod tests {
         use crate::systems::decision::ScriptedDecisionMaker;
 
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
 
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(13, 22).unwrap(), // Center of field
-                GridCell::new(13, 22).unwrap(),
-            )
-            .unwrap();
+        let start_region = GridCell::new(13, 22).unwrap();
 
         // Player with Lua script that runs to A1
         let config = GameConfig {
@@ -396,7 +385,7 @@ mod tests {
                 end
                 "#
                 .to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )
             .with_reaction_rate(100) // Fast reaction
             .with_speed_rate(100)], // Fast movement
@@ -451,14 +440,8 @@ mod tests {
         use crate::systems::decision::ScriptedDecisionMaker;
 
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
 
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(13, 22).unwrap(),
-                GridCell::new(13, 22).unwrap(),
-            )
-            .unwrap();
+        let start_region = GridCell::new(13, 22).unwrap();
 
         // Player with buggy Lua script
         let config = GameConfig {
@@ -473,7 +456,7 @@ mod tests {
                 end
                 "#
                 .to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )],
             ball: BallDef::default(),
             referees: vec![],

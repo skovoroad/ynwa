@@ -1,6 +1,7 @@
 number = 3
 
 [play_positions]
+basic = "L15"
 attack = "L30"
 defence = "L15"
 

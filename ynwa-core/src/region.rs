@@ -219,9 +219,42 @@ impl GridCell {
         Self::from_literal(&col_str, row)
     }
 
+    /// Parses a single-cell grid notation (e.g. "M22") validated against `grid_dims`,
+    /// rejecting ranges, malformed labels, and out-of-bounds cells.
+    pub fn from_grid_notation(
+        notation: &str,
+        grid_dims: GridDimensions,
+    ) -> Result<Self, RegionError> {
+        if notation.contains(':') {
+            return Err(RegionError::InvalidRegion(format!(
+                "Expected a single grid cell, got range '{}'",
+                notation
+            )));
+        }
+        let cell = Self::from_notation(notation)?;
+        if cell.col > grid_dims.columns {
+            return Err(RegionError::ColumnOutOfBounds {
+                col: cell.col,
+                max: grid_dims.columns,
+            });
+        }
+        if cell.row > grid_dims.rows {
+            return Err(RegionError::RowOutOfBounds {
+                row: cell.row,
+                max: grid_dims.rows,
+            });
+        }
+        Ok(cell)
+    }
+
     /// Convenience wrapper for [`crate::orientation::flip_grid_cell_orientation`].
     pub fn flip_orientation(&self, grid_dims: GridDimensions) -> Result<Self, RegionError> {
         crate::orientation::flip_grid_cell_orientation(self, grid_dims)
+    }
+
+    /// Returns the center point of this cell (Y=0, ground level).
+    pub fn center(&self, grid_dims: GridDimensions, field_width_meters: f32) -> Point3D {
+        Region::new(*self, *self).center(grid_dims, field_width_meters)
     }
 
     /// Converts a 1-based column number to Excel-style label (A, B, ..., Z, AA, AB, ...).

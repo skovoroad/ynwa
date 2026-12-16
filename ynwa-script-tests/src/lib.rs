@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use ynwa_core::field::Field;
 use ynwa_core::game::{
-    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, REGION_START_POSITION,
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef,
+    TACTICAL_POSITION_BASIC,
 };
-use ynwa_core::region::{GridCell, Region};
+use ynwa_core::region::GridCell;
 use ynwa_core::team::Team;
 
-pub fn start_regions(r: Region) -> HashMap<String, Region> {
-    HashMap::from([(REGION_START_POSITION.to_string(), r)])
+pub fn tactical_positions(basic: GridCell) -> HashMap<String, GridCell> {
+    HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), basic)])
 }
 
 /// Deterministic RNG for tests: temperature 0 (no variation), fixed seed.
@@ -43,14 +44,7 @@ pub fn create_test_game_with_preambles(script: &str) -> Game {
 /// Create a test game with preambles loaded and specific stage
 pub fn create_test_game_with_preambles_and_stage(script: &str, stage: GameStage) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_cell = GridCell::new(10, 10).unwrap();
 
     // Load preambles from files (CARGO_MANIFEST_DIR points to ynwa-script-tests)
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
@@ -76,7 +70,7 @@ pub fn create_test_game_with_preambles_and_stage(script: &str, stage: GameStage)
             1,
             "Test Player".to_string(),
             script.to_string(),
-            start_regions(start_region),
+            tactical_positions(start_cell),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -100,14 +94,7 @@ pub fn create_test_game_with_preambles_and_stage(script: &str, stage: GameStage)
 /// Create a test game with core, stdlib, and team A preambles loaded, at a specific stage
 pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameStage) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_cell = GridCell::new(10, 10).unwrap();
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
     let workspace_root = std::path::Path::new(&manifest_dir)
@@ -131,7 +118,7 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
             1,
             "Test Player".to_string(),
             script.to_string(),
-            start_regions(start_region),
+            tactical_positions(start_cell),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -153,26 +140,13 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
 }
 
 /// Create a Setup-stage test game for set-piece dispatch: a single player of `team` with
-/// "start", "attack", and "defence" regions, and core + stdlib + both team preambles loaded.
+/// "basic", "attack", and "defence" tactical positions, and core + stdlib + both team preambles
+/// loaded.
 pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
-    let attack_region = grid_dims
-        .create_region(
-            GridCell::new(20, 30).unwrap(),
-            GridCell::new(21, 31).unwrap(),
-        )
-        .unwrap();
-    let defence_region = grid_dims
-        .create_region(GridCell::new(2, 10).unwrap(), GridCell::new(3, 11).unwrap())
-        .unwrap();
+    let basic_cell = GridCell::new(10, 10).unwrap();
+    let attack_cell = GridCell::new(20, 30).unwrap();
+    let defence_cell = GridCell::new(2, 10).unwrap();
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
     let workspace_root = std::path::Path::new(&manifest_dir)
@@ -184,10 +158,10 @@ pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game
             .unwrap_or_else(|e| panic!("Failed to load {}: {}", rel, e))
     };
 
-    let regions = HashMap::from([
-        (REGION_START_POSITION.to_string(), start_region),
-        ("attack".to_string(), attack_region),
-        ("defence".to_string(), defence_region),
+    let positions = HashMap::from([
+        (TACTICAL_POSITION_BASIC.to_string(), basic_cell),
+        ("attack".to_string(), attack_cell),
+        ("defence".to_string(), defence_cell),
     ]);
 
     let config = GameConfig {
@@ -197,7 +171,7 @@ pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game
             1,
             "Test Player".to_string(),
             script.to_string(),
-            regions,
+            positions,
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -222,14 +196,7 @@ pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game
 /// and core + stdlib preambles. Required for tests that access GAME_DATA.zones.goal_*.
 pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {
     let field = ynwa_football::field_builder::create_football_field();
-    let grid_dims = field.grid_dimensions();
-
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_cell = GridCell::new(10, 10).unwrap();
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
     let workspace_root = std::path::Path::new(&manifest_dir)
@@ -250,7 +217,7 @@ pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {
             1,
             "Test Player".to_string(),
             script.to_string(),
-            start_regions(start_region),
+            tactical_positions(start_cell),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],

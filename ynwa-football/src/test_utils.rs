@@ -11,7 +11,7 @@ use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::field::Field;
 use ynwa_core::game::{
     BallDef, Decision, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, GameState,
-    PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    PlayerDef, RefereeDef, ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::journal::{CollectJournalRecorder, JournalEntry};
 use ynwa_core::region::GridCell;
@@ -50,10 +50,7 @@ pub(crate) fn attach_journal(game: &mut Game) -> Rc<RefCell<Vec<JournalEntry>>> 
 /// One striker near the centre spot: chases the ball and kicks it at the far sideline.
 pub(crate) fn single_player_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 16);
-    let grid_dims = field.grid_dimensions();
-    let centre_region = grid_dims
-        .create_region(GridCell::new(12, 8).unwrap(), GridCell::new(12, 8).unwrap())
-        .unwrap();
+    let centre_cell = GridCell::new(12, 8).unwrap();
 
     let player = PlayerDef::new(
         Team::A,
@@ -61,8 +58,8 @@ pub(crate) fn single_player_config() -> GameConfig {
         "Runner".to_string(),
         String::new(),
         HashMap::from([
-            (REGION_START_POSITION.to_string(), centre_region.clone()),
-            ("kick off opp".to_string(), centre_region),
+            (TACTICAL_POSITION_BASIC.to_string(), centre_cell),
+            ("kick off opp".to_string(), centre_cell),
         ]),
     )
     .with_reaction_rate(100)

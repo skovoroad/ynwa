@@ -1,6 +1,7 @@
 number = 3
 
 [play_positions]
+basic   = "J11"
 attack  = "J16"
 defence = "J7"
 

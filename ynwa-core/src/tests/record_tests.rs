@@ -3,7 +3,7 @@
 use crate::field::Field;
 use crate::game::{
     BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
-    REGION_START_POSITION,
+    TACTICAL_POSITION_BASIC,
 };
 use crate::record::{Record, RecordHeader};
 use crate::region::GridCell;
@@ -13,10 +13,7 @@ use std::collections::HashMap;
 
 fn test_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     GameConfig {
         field,
@@ -25,7 +22,7 @@ fn test_config() -> GameConfig {
             1,
             "Test Player".to_string(),
             String::new(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],

@@ -1,6 +1,7 @@
 number = 8
 
 [play_positions]
+basic   = "Q18"
 attack  = "Q24"
 defence = "Q13"
 

@@ -17,7 +17,7 @@ use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::field::Field;
 use ynwa_core::game::{
     BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
-    ScriptingConfig, REGION_START_POSITION,
+    ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::orientation::flip_point_orientation;
@@ -151,10 +151,7 @@ const CONTEST_STEPS: u64 = 150;
 /// the possession radius and contest the ball repeatedly.
 fn contest_config() -> GameConfig {
     let field = Field::from_meters(10.0, 10.0, 10, 10);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(5, 5).unwrap(), GridCell::new(5, 5).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(5, 5).unwrap();
 
     let players = [(Team::A, 1), (Team::A, 2), (Team::B, 3), (Team::B, 4)]
         .into_iter()
@@ -164,7 +161,7 @@ fn contest_config() -> GameConfig {
                 number,
                 format!("Contest {number}"),
                 String::new(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )
             .with_tackle_rate(100)
             .with_reaction_rate(100)

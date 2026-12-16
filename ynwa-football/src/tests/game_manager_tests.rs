@@ -11,29 +11,23 @@ use ynwa_core::field::zones::{Point3D, Rectangle, Velocity3D, ZoneGeometry};
 use ynwa_core::field::{Field, FieldBuilder, Zone};
 use ynwa_core::game::{
     BallDef, Decision, DecisionState, DecisionTarget, Game, GameBuilder, GameConfig, GameStage,
-    PlayerDef, RefereeDef, REGION_START_POSITION,
+    PlayerDef, RefereeDef, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::journal::{JournalEntry, JournalEvent};
-use ynwa_core::region::{GridCell, Region};
+use ynwa_core::region::GridCell;
 use ynwa_core::system::System;
 use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
 use ynwa_core::systems::{DecisionSystem, PlayerReactionSystem};
 use ynwa_core::team::Team;
 
-fn start_regions(r: Region) -> HashMap<String, Region> {
-    HashMap::from([(REGION_START_POSITION.to_string(), r)])
+fn tactical_positions(basic: GridCell) -> HashMap<String, GridCell> {
+    HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), basic)])
 }
 
 fn create_test_game_setup() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
 
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let config = GameConfig {
         field,
@@ -43,14 +37,14 @@ fn create_test_game_setup() -> Game {
                 1,
                 "Test Player 1".to_string(),
                 "function make_decision() return {} end".to_string(),
-                start_regions(start_region.clone()),
+                tactical_positions(start_region),
             ),
             PlayerDef::new(
                 Team::A,
                 2,
                 "Test Player 2".to_string(),
                 "function make_decision() return {} end".to_string(),
-                start_regions(start_region),
+                tactical_positions(start_region),
             ),
         ],
         ball: BallDef::default(),
@@ -143,13 +137,7 @@ fn test_transition_to_play_when_all_ready() {
 #[test]
 fn test_no_updates_in_play_stage() {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let config = GameConfig {
         field,
@@ -158,7 +146,7 @@ fn test_no_updates_in_play_stage() {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            start_regions(start_region),
+            tactical_positions(start_region),
         )],
         ball: BallDef {
             initial_position: Point3D::new(
@@ -201,13 +189,7 @@ fn test_game_resumes_after_event_triggered_setup() {
         ))
         .build();
 
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let config = GameConfig {
         field,
@@ -216,7 +198,7 @@ fn test_game_resumes_after_event_triggered_setup() {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            start_regions(start_region.clone()),
+            tactical_positions(start_region),
         )
         .with_set_piece_roles(HashSet::from(["kick off own".to_string()]))],
         ball: BallDef {
@@ -294,13 +276,7 @@ fn test_game_resumes_after_event_triggered_setup() {
 #[test]
 fn test_ball_resets_to_initial_position_in_setup() {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let initial_ball_position = Point3D::new(
         Length::new::<meter>(50.0),
@@ -315,7 +291,7 @@ fn test_ball_resets_to_initial_position_in_setup() {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            start_regions(start_region),
+            tactical_positions(start_region),
         )],
         ball: BallDef {
             initial_position: initial_ball_position,
@@ -411,13 +387,7 @@ fn test_handle_event_resets_decision_to_idle() {
         ))
         .build();
 
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let config = GameConfig {
         field,
@@ -426,7 +396,7 @@ fn test_handle_event_resets_decision_to_idle() {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            start_regions(start_region),
+            tactical_positions(start_region),
         )],
         ball: BallDef {
             initial_position: Point3D::new(
@@ -484,13 +454,7 @@ fn create_standard_game_with_ball(ball: BallDef) -> Game {
     use crate::field_builder::create_football_field;
 
     let field = create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let config = GameConfig {
         field,
@@ -500,14 +464,14 @@ fn create_standard_game_with_ball(ball: BallDef) -> Game {
                 1,
                 "A".to_string(),
                 "function make_decision() return {} end".to_string(),
-                start_regions(start_region.clone()),
+                tactical_positions(start_region),
             ),
             PlayerDef::new(
                 Team::B,
                 1,
                 "B".to_string(),
                 "function make_decision() return {} end".to_string(),
-                start_regions(start_region),
+                tactical_positions(start_region),
             ),
         ],
         ball,
@@ -1108,14 +1072,11 @@ fn test_resolve_unknown_reason_returns_none() {
 fn test_assign_setup_decisions_sends_non_taker_to_region() {
     use crate::field_builder::create_football_field;
     let field = create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let region = grid_dims
-        .create_region(GridCell::new(5, 5).unwrap(), GridCell::new(6, 6).unwrap())
-        .unwrap();
+    let region = GridCell::new(5, 5).unwrap();
 
     let mut regions = HashMap::new();
-    regions.insert(REGION_START_POSITION.to_string(), region.clone());
-    regions.insert("goal kick opp".to_string(), region.clone());
+    regions.insert(TACTICAL_POSITION_BASIC.to_string(), region);
+    regions.insert("goal kick opp".to_string(), region);
 
     let config = GameConfig {
         field,
@@ -1161,13 +1122,10 @@ fn test_assign_setup_decisions_sends_non_taker_to_region() {
 fn test_assign_setup_decisions_sends_taker_to_restart_position() {
     use crate::field_builder::create_football_field;
     let field = create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let region = grid_dims
-        .create_region(GridCell::new(5, 5).unwrap(), GridCell::new(6, 6).unwrap())
-        .unwrap();
+    let region = GridCell::new(5, 5).unwrap();
 
     let mut regions = HashMap::new();
-    regions.insert(REGION_START_POSITION.to_string(), region.clone());
+    regions.insert(TACTICAL_POSITION_BASIC.to_string(), region);
 
     let mut roles = std::collections::HashSet::new();
     roles.insert("goal kick own".to_string());
@@ -1218,13 +1176,10 @@ fn test_assign_setup_decisions_sends_taker_to_restart_position() {
 fn test_assign_setup_decisions_sets_error_for_missing_region() {
     use crate::field_builder::create_football_field;
     let field = create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let region = grid_dims
-        .create_region(GridCell::new(5, 5).unwrap(), GridCell::new(6, 6).unwrap())
-        .unwrap();
+    let region = GridCell::new(5, 5).unwrap();
 
     // Player has no "goal kick opp" region
-    let regions = HashMap::from([(REGION_START_POSITION.to_string(), region)]);
+    let regions = HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), region)]);
 
     let config = GameConfig {
         field,
@@ -1795,13 +1750,7 @@ fn neutral_kick_off_does_not_push_either_team() {
 #[test]
 fn setup_grants_possession_and_requests_only_the_taker_then_enters_restart() {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let player = |team: Team, number: u32, roles: &[&str]| {
         PlayerDef::new(
@@ -1809,7 +1758,7 @@ fn setup_grants_possession_and_requests_only_the_taker_then_enters_restart() {
             number,
             format!("Player {number}"),
             "function make_decision() return {} end".to_string(),
-            start_regions(start_region.clone()),
+            tactical_positions(start_region),
         )
         .with_set_piece_roles(roles.iter().map(|role| role.to_string()).collect())
     };
@@ -1875,13 +1824,7 @@ fn setup_grants_possession_and_requests_only_the_taker_then_enters_restart() {
 /// `Play`-stage game with one player per given team/number pair.
 fn create_control_game(players: &[(Team, u32)]) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(10, 10).unwrap(),
-            GridCell::new(11, 11).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(10, 10).unwrap();
 
     let player_defs = players
         .iter()
@@ -1891,7 +1834,7 @@ fn create_control_game(players: &[(Team, u32)]) -> Game {
                 *number,
                 format!("{team:?}{number}"),
                 String::new(),
-                start_regions(start_region.clone()),
+                tactical_positions(start_region),
             )
         })
         .collect();

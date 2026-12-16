@@ -2,7 +2,7 @@ use super::*;
 use crate::field::Field;
 use crate::game::{
     BallDef, DecisionState, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef,
-    REGION_START_POSITION,
+    TACTICAL_POSITION_BASIC,
 };
 use crate::journal::JournalEvent;
 use crate::region::GridCell;
@@ -14,11 +14,8 @@ use uom::si::length::meter;
 
 fn create_test_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
 
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     GameConfig {
         field,
@@ -27,7 +24,7 @@ fn create_test_config() -> GameConfig {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -436,10 +433,7 @@ fn make_setup_game_with_player_at(x: f32, z: f32) -> Game {
 
 fn make_setup_game_with_team_and_player_at(team: Team, x: f32, z: f32) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let config = GameConfig {
         field,
@@ -448,7 +442,7 @@ fn make_setup_game_with_team_and_player_at(team: Team, x: f32, z: f32) -> Game {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -550,10 +544,7 @@ fn test_play_stage_arrival_check_fires_and_stops_player() {
     // when the player reaches their target. This prevents overshooting caused
     // by the reaction-rate gap between script calls.
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
     let config = GameConfig {
         field,
         players: vec![PlayerDef::new(
@@ -561,7 +552,7 @@ fn test_play_stage_arrival_check_fires_and_stops_player() {
             1,
             "Test Player".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -972,10 +963,7 @@ fn test_play_accepts_kick_decision_without_error() {
 
 fn make_restart_game_with_teammates() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let player = |team: Team, number: u32| {
         PlayerDef::new(
@@ -983,7 +971,7 @@ fn make_restart_game_with_teammates() -> Game {
             number,
             format!("Player {number}"),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         )
     };
 

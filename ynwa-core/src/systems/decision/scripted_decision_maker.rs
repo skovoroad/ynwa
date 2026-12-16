@@ -245,57 +245,15 @@ impl ScriptedDecisionMaker {
         let field_length = config.field.length().get::<meter>();
         let grid_dims = config.field.grid_dimensions();
 
-        // Build regions map for the current player with exact boundaries
-        let regions_json: serde_json::Map<String, serde_json::Value> = player_def
-            .regions
+        let tactical_positions_json: serde_json::Map<String, serde_json::Value> = player_def
+            .tactical_positions
             .iter()
-            .map(|(name, region)| {
-                // Get exact region boundaries from grid cells
-                let (min_col, max_col) = (region.top_left.col, region.bottom_right.col);
-                let (min_row, max_row) = (region.top_left.row, region.bottom_right.row);
-
-                // Convert grid coordinates to meters
-                // col → X (field width), row → Z (field length); square cells
-                let cell_size = field_width / grid_dims.columns as f32;
-
-                let min_x = (min_col - 1) as f32 * cell_size;
-                let max_x = max_col as f32 * cell_size;
-                let min_z = (min_row - 1) as f32 * cell_size;
-                let max_z = max_row as f32 * cell_size;
-
-                // Apply coordinate transformation if viewer is Team B
-                let (final_min_x, final_max_x, final_min_z, final_max_z) = if player_team == Team::B
-                {
-                    let flipped_min_x = field_width - max_x;
-                    let flipped_max_x = field_width - min_x;
-                    let flipped_min_z = field_length - max_z;
-                    let flipped_max_z = field_length - min_z;
-                    (flipped_min_x, flipped_max_x, flipped_min_z, flipped_max_z)
-                } else {
-                    (min_x, max_x, min_z, max_z)
-                };
-
-                // display_notation: always in Team A (display) orientation, with team B's
-                // own notation appended in parentheses when they differ, e.g. "R42 (M3)"
-                let display_notation = if player_team == Team::B {
-                    let team_notation = region
-                        .flip_orientation(grid_dims)
-                        .map(|r| r.to_grid_notation())
-                        .unwrap_or_default();
-                    format!("{} ({})", region.to_grid_notation(), team_notation)
-                } else {
-                    region.to_grid_notation()
-                };
-
-                let region_json = json!({
-                    "min_x": final_min_x,
-                    "max_x": final_max_x,
-                    "min_z": final_min_z,
-                    "max_z": final_max_z,
-                    "display_notation": display_notation
-                });
-
-                (name.clone(), region_json)
+            .map(|(name, cell)| {
+                let center = cell.center(grid_dims, field_width);
+                (
+                    name.clone(),
+                    Self::position_to_json(&center, player_team, field_width, field_length),
+                )
             })
             .collect();
 
@@ -306,7 +264,7 @@ impl ScriptedDecisionMaker {
                 "index": player_index,
                 "position": Self::position_to_json(&player_state.position, player_team, field_width, field_length),
                 "velocity": Self::velocity_to_json(&player_state.velocity, player_team),
-                "regions": regions_json
+                "tactical_positions": tactical_positions_json
             },
             "teammates": Self::build_team_positions(
                 &config.players,
@@ -436,7 +394,7 @@ mod tests {
     use super::*;
     use crate::field::Field;
     use crate::game::{
-        BallDef, GameBuilder, GameConfig, PlayerDef, RefereeDef, REGION_START_POSITION,
+        BallDef, GameBuilder, GameConfig, PlayerDef, RefereeDef, TACTICAL_POSITION_BASIC,
     };
     use crate::region::GridCell;
     use crate::test_utils::deterministic_rng;
@@ -448,14 +406,8 @@ mod tests {
 
     fn create_test_game_with_script_and_stage(script: &str, stage: crate::game::GameStage) -> Game {
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
 
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(10, 10).unwrap(),
-                GridCell::new(11, 11).unwrap(),
-            )
-            .unwrap();
+        let start_region = GridCell::new(10, 10).unwrap();
 
         let config = GameConfig {
             field,
@@ -464,7 +416,7 @@ mod tests {
                 1,
                 "Test Player".to_string(),
                 script.to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )],
             ball: BallDef::default(),
             referees: vec![RefereeDef::default()],
@@ -483,13 +435,7 @@ mod tests {
     #[test]
     fn test_context_schema_exposes_full_field_set() {
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(10, 10).unwrap(),
-                GridCell::new(11, 11).unwrap(),
-            )
-            .unwrap();
+        let start_region = GridCell::new(10, 10).unwrap();
 
         let player = |team: Team, number: u32| {
             PlayerDef::new(
@@ -497,7 +443,7 @@ mod tests {
                 number,
                 format!("Player {number}"),
                 "function make_decision() return {action='stop'} end".to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )
         };
 
@@ -540,10 +486,20 @@ mod tests {
         let me = &context["me"];
         assert_eq!(
             keys(me),
-            vec!["index", "number", "position", "regions", "team", "velocity"]
+            vec![
+                "index",
+                "number",
+                "position",
+                "tactical_positions",
+                "team",
+                "velocity"
+            ]
         );
         assert_eq!(keys(&me["position"]), vec!["x", "y", "z"]);
         assert_eq!(keys(&me["velocity"]), vec!["x", "z"]);
+        for position in me["tactical_positions"].as_object().unwrap().values() {
+            assert_eq!(keys(position), vec!["x", "y", "z"]);
+        }
 
         for array in ["teammates", "opponents"] {
             let entries = context[array].as_array().unwrap();
@@ -752,21 +708,8 @@ mod tests {
         assert!(matches!(decision_value, Decision::Stop));
     }
 
-    #[test]
-    fn test_region_boundaries_team_a() {
-        // Test that Team A receives correct region boundaries.
-        // Contract: col → X (field width=60m), row → Z (field length=100m).
+    fn game_with_tactical_positions(team: Team, positions: HashMap<String, GridCell>) -> Game {
         let field = Field::from_meters(60.0, 100.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
-
-        // Region: columns 10-12 → X axis, rows 20-22 → Z axis
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(10, 20).unwrap(),
-                GridCell::new(12, 22).unwrap(),
-            )
-            .unwrap();
-
         let script = r#"
             function make_decision()
                 return {action = "stop"}
@@ -776,11 +719,11 @@ mod tests {
         let config = GameConfig {
             field,
             players: vec![PlayerDef::new(
-                Team::A,
+                team,
                 1,
-                "Test Player A".to_string(),
+                "Test Player".to_string(),
                 script.to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+                positions,
             )],
             ball: BallDef::default(),
             referees: vec![RefereeDef::default()],
@@ -791,264 +734,74 @@ mod tests {
             scripting: crate::game::ScriptingConfig::empty(),
         };
 
-        let game = GameBuilder::new(config, deterministic_rng()).build();
+        GameBuilder::new(config, deterministic_rng()).build()
+    }
 
-        // Build context and check region boundaries
+    fn assert_point(value: &serde_json::Value, expected: Point3D) {
+        assert_eq!(
+            value
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec!["x", "y", "z"],
+            "point must expose only x, y, z"
+        );
+        assert!((value["x"].as_f64().unwrap() - expected.x.get::<meter>() as f64).abs() < 0.001);
+        assert!((value["y"].as_f64().unwrap() - expected.y.get::<meter>() as f64).abs() < 0.001);
+        assert!((value["z"].as_f64().unwrap() - expected.z.get::<meter>() as f64).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_tactical_positions_in_team_a_orientation() {
+        let cells = HashMap::from([
+            (
+                TACTICAL_POSITION_BASIC.to_string(),
+                GridCell::from_notation("J20").unwrap(),
+            ),
+            ("attack".to_string(), GridCell::from_notation("B3").unwrap()),
+        ]);
+        let game = game_with_tactical_positions(Team::A, cells.clone());
+        let grid_dims = game.config().field.grid_dimensions();
+        let fw = game.config().field.width().get::<meter>();
+
         let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let regions = context["me"]["regions"].as_object().unwrap();
-        let start_pos = regions.get("start").unwrap();
 
-        // Expected boundaries for Team A (no transformation):
-        // cell_size = 60 / 26 = 2.307...
-        // columns 10-12 → X from (10-1)*cell_size to 12*cell_size
-        // rows 20-22    → Z from (20-1)*cell_size to 22*cell_size
-        let cell_size = 60.0 / 26.0_f64;
-
-        let expected_min_x = 9.0 * cell_size;
-        let expected_max_x = 12.0 * cell_size;
-        let expected_min_z = 19.0 * cell_size;
-        let expected_max_z = 22.0 * cell_size;
-
-        assert!(
-            (start_pos["min_x"].as_f64().unwrap() - expected_min_x).abs() < 0.01,
-            "Team A min_x: expected {}, got {}",
-            expected_min_x,
-            start_pos["min_x"]
-        );
-        assert!(
-            (start_pos["max_x"].as_f64().unwrap() - expected_max_x).abs() < 0.01,
-            "Team A max_x: expected {}, got {}",
-            expected_max_x,
-            start_pos["max_x"]
-        );
-        assert!(
-            (start_pos["min_z"].as_f64().unwrap() - expected_min_z).abs() < 0.01,
-            "Team A min_z: expected {}, got {}",
-            expected_min_z,
-            start_pos["min_z"]
-        );
-        assert!(
-            (start_pos["max_z"].as_f64().unwrap() - expected_max_z).abs() < 0.01,
-            "Team A max_z: expected {}, got {}",
-            expected_max_z,
-            start_pos["max_z"]
-        );
+        assert!(context["me"].get("regions").is_none());
+        let positions = context["me"]["tactical_positions"].as_object().unwrap();
+        assert_eq!(positions.len(), cells.len());
+        for (key, cell) in &cells {
+            let expected = cell.center(grid_dims, fw);
+            let point = &positions[key];
+            assert_point(point, expected);
+            assert!(point.get("display_notation").is_none());
+        }
     }
 
     #[test]
-    fn test_region_boundaries_team_b() {
-        // Test that Team B receives correctly flipped region boundaries.
-        // Contract: col → X (field width=60m), row → Z (field length=100m).
-        let field = Field::from_meters(60.0, 100.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
+    fn test_tactical_positions_in_team_b_orientation() {
+        let cells = HashMap::from([
+            (
+                TACTICAL_POSITION_BASIC.to_string(),
+                GridCell::from_notation("J20").unwrap(),
+            ),
+            ("attack".to_string(), GridCell::from_notation("B3").unwrap()),
+        ]);
+        let game = game_with_tactical_positions(Team::B, cells.clone());
+        let grid_dims = game.config().field.grid_dimensions();
+        let fw = game.config().field.width().get::<meter>();
+        let fl = game.config().field.length().get::<meter>();
 
-        // Region: columns 10-12 → X axis, rows 20-22 → Z axis
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(10, 20).unwrap(),
-                GridCell::new(12, 22).unwrap(),
-            )
-            .unwrap();
-
-        let script = r#"
-            function make_decision()
-                return {action = "stop"}
-            end
-        "#;
-
-        let config = GameConfig {
-            field,
-            players: vec![PlayerDef::new(
-                Team::B,
-                1,
-                "Test Player B".to_string(),
-                script.to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
-            )],
-            ball: BallDef::default(),
-            referees: vec![RefereeDef::default()],
-            team_a_id: "team_a".to_string(),
-            team_b_id: "team_b".to_string(),
-            team_a_display_name: "Team A".to_string(),
-            team_b_display_name: "Team B".to_string(),
-            scripting: crate::game::ScriptingConfig::empty(),
-        };
-
-        let game = GameBuilder::new(config, deterministic_rng()).build();
-
-        // Build context and check region boundaries
         let context = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let regions = context["me"]["regions"].as_object().unwrap();
-        let start_pos = regions.get("start").unwrap();
 
-        // Pre-flip (Team A frame):
-        // cell_size = 60 / 26
-        // columns 10-12 → X: (9..12) * cell_size
-        // rows 20-22    → Z: (19..22) * cell_size
-        //
-        // After flip (Team B): x' = field_width - x,  z' = field_length - z  (min/max swap)
-        let cell_size = 60.0 / 26.0_f64;
-
-        let orig_min_x = 9.0 * cell_size;
-        let orig_max_x = 12.0 * cell_size;
-        let orig_min_z = 19.0 * cell_size;
-        let orig_max_z = 22.0 * cell_size;
-
-        let expected_min_x = 60.0 - orig_max_x;
-        let expected_max_x = 60.0 - orig_min_x;
-        let expected_min_z = 100.0 - orig_max_z;
-        let expected_max_z = 100.0 - orig_min_z;
-
-        assert!(
-            (start_pos["min_x"].as_f64().unwrap() - expected_min_x).abs() < 0.01,
-            "Team B min_x: expected {}, got {}",
-            expected_min_x,
-            start_pos["min_x"]
-        );
-        assert!(
-            (start_pos["max_x"].as_f64().unwrap() - expected_max_x).abs() < 0.01,
-            "Team B max_x: expected {}, got {}",
-            expected_max_x,
-            start_pos["max_x"]
-        );
-        assert!(
-            (start_pos["min_z"].as_f64().unwrap() - expected_min_z).abs() < 0.01,
-            "Team B min_z: expected {}, got {}",
-            expected_min_z,
-            start_pos["min_z"]
-        );
-        assert!(
-            (start_pos["max_z"].as_f64().unwrap() - expected_max_z).abs() < 0.01,
-            "Team B max_z: expected {}, got {}",
-            expected_max_z,
-            start_pos["max_z"]
-        );
-    }
-
-    /// build_context() region JSON must agree with Region::center() on which axis is X.
-    /// Specifically, (min_x+max_x)/2 from the JSON must equal Region::center().x,
-    /// and same for Z. This catches any divergence between the two computations.
-    #[test]
-    fn test_build_context_region_agrees_with_region_center() {
-        use crate::field::Field;
-        use uom::si::length::meter;
-
-        let field = Field::from_meters(60.0, 101.538_46, 26, 44);
-        let grid_dims = field.grid_dimensions();
-
-        // Use an off-centre region so X/Z confusion is clearly detectable
-        let start_region = grid_dims
-            .create_region(
-                GridCell::from_notation("B3").unwrap(),
-                GridCell::from_notation("D5").unwrap(),
-            )
-            .unwrap();
-
-        // Ground truth from Region::center()
-        let center = start_region.center(grid_dims, field.width().get::<meter>());
-        let expected_cx = center.x.get::<meter>();
-        let expected_cz = center.z.get::<meter>();
-
-        let script = r#"function make_decision() return {action="stop"} end"#;
-        let config = GameConfig {
-            field,
-            players: vec![PlayerDef::new(
-                Team::A,
-                1,
-                "tester".to_string(),
-                script.to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
-            )],
-            ball: BallDef::default(),
-            referees: vec![RefereeDef::default()],
-            team_a_id: "team_a".to_string(),
-            team_b_id: "team_b".to_string(),
-            team_a_display_name: "Team A".to_string(),
-            team_b_display_name: "Team B".to_string(),
-            scripting: crate::game::ScriptingConfig::empty(),
-        };
-        let game = GameBuilder::new(config, deterministic_rng()).build();
-
-        let ctx = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let sp = &ctx["me"]["regions"]["start"];
-
-        let json_cx =
-            ((sp["min_x"].as_f64().unwrap() + sp["max_x"].as_f64().unwrap()) / 2.0) as f32;
-        let json_cz =
-            ((sp["min_z"].as_f64().unwrap() + sp["max_z"].as_f64().unwrap()) / 2.0) as f32;
-
-        assert!(
-            (json_cx - expected_cx).abs() < 0.01,
-            "build_context center_x={json_cx:.4} must equal Region::center().x={expected_cx:.4}"
-        );
-        assert!(
-            (json_cz - expected_cz).abs() < 0.01,
-            "build_context center_z={json_cz:.4} must equal Region::center().z={expected_cz:.4}"
-        );
-    }
-
-    /// For Team B, the center of the flipped region from build_context must equal
-    /// flip_point_orientation applied to Region::center().
-    #[test]
-    fn test_build_context_region_team_b_agrees_with_flipped_center() {
-        use crate::field::Field;
-        use crate::orientation::flip_point_orientation;
-        use uom::si::length::meter;
-
-        let field = Field::from_meters(60.0, 101.538_46, 26, 44);
-        let grid_dims = field.grid_dimensions();
-        let fw = field.width().get::<meter>();
-        let fl = field.length().get::<meter>();
-
-        let start_region = grid_dims
-            .create_region(
-                GridCell::from_notation("B3").unwrap(),
-                GridCell::from_notation("D5").unwrap(),
-            )
-            .unwrap();
-
-        // Ground truth: flip Region::center() the same way build_context does
-        let center_a = start_region.center(grid_dims, fw);
-        let center_b = flip_point_orientation(&center_a, fw, fl);
-        let expected_cx = center_b.x.get::<meter>();
-        let expected_cz = center_b.z.get::<meter>();
-
-        let script = r#"function make_decision() return {action="stop"} end"#;
-        let config = GameConfig {
-            field,
-            players: vec![PlayerDef::new(
-                Team::B,
-                1,
-                "tester".to_string(),
-                script.to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
-            )],
-            ball: BallDef::default(),
-            referees: vec![RefereeDef::default()],
-            team_a_id: "team_a".to_string(),
-            team_b_id: "team_b".to_string(),
-            team_a_display_name: "Team A".to_string(),
-            team_b_display_name: "Team B".to_string(),
-            scripting: crate::game::ScriptingConfig::empty(),
-        };
-        let game = GameBuilder::new(config, deterministic_rng()).build();
-
-        let ctx = ScriptedDecisionMaker::build_context(&game, 0).unwrap();
-        let sp = &ctx["me"]["regions"]["start"];
-
-        let json_cx =
-            ((sp["min_x"].as_f64().unwrap() + sp["max_x"].as_f64().unwrap()) / 2.0) as f32;
-        let json_cz =
-            ((sp["min_z"].as_f64().unwrap() + sp["max_z"].as_f64().unwrap()) / 2.0) as f32;
-
-        assert!(
-            (json_cx - expected_cx).abs() < 0.01,
-            "Team B build_context center_x={json_cx:.4} must equal flip(Region::center()).x={expected_cx:.4}"
-        );
-        assert!(
-            (json_cz - expected_cz).abs() < 0.01,
-            "Team B build_context center_z={json_cz:.4} must equal flip(Region::center()).z={expected_cz:.4}"
-        );
+        assert!(context["me"].get("regions").is_none());
+        let positions = context["me"]["tactical_positions"].as_object().unwrap();
+        for (key, cell) in &cells {
+            let center_a = cell.center(grid_dims, fw);
+            let expected = crate::orientation::flip_point_orientation(&center_a, fw, fl);
+            assert_point(&positions[key], expected);
+        }
     }
 
     #[test]
@@ -1064,10 +817,7 @@ mod tests {
             ))
             .build();
 
-        let grid_dims = field.grid_dimensions();
-        let start_region = grid_dims
-            .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-            .unwrap();
+        let start_region = GridCell::new(1, 1).unwrap();
 
         let test_logic = r#"
             local zone = GAME_DATA.zones.test_zone_a
@@ -1094,7 +844,7 @@ mod tests {
                 1,
                 "Test Player".to_string(),
                 script,
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )],
             ball: BallDef::default(),
             referees: vec![RefereeDef::default()],
@@ -1281,14 +1031,8 @@ mod tests {
         use crate::team::Team;
 
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
 
-        let start_region = grid_dims
-            .create_region(
-                GridCell::new(13, 22).unwrap(),
-                GridCell::new(13, 22).unwrap(),
-            )
-            .unwrap();
+        let start_region = GridCell::new(13, 22).unwrap();
 
         // Script that returns ball owner_team
         let script = r#"
@@ -1307,7 +1051,7 @@ mod tests {
                 number,
                 format!("Player {team:?} {number}"),
                 script.clone(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )
         };
 
@@ -1371,10 +1115,7 @@ mod tests {
     fn test_game_data_field_dimensions_in_static_data() {
         // Deliberately unusual dimensions to avoid accidental match with any defaults
         let field = Field::from_meters(47.0, 83.0, 47, 83);
-        let grid_dims = field.grid_dimensions();
-        let start_region = grid_dims
-            .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-            .unwrap();
+        let start_region = GridCell::new(1, 1).unwrap();
 
         let config = GameConfig {
             field,
@@ -1383,7 +1124,7 @@ mod tests {
                 1,
                 "Test Player".to_string(),
                 "function make_decision() return {action='stop'} end".to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )],
             ball: BallDef::default(),
             referees: vec![RefereeDef::default()],
@@ -1454,10 +1195,7 @@ mod tests {
 
     fn create_velocity_test_game() -> Game {
         let field = Field::from_meters(100.0, 60.0, 26, 44);
-        let grid_dims = field.grid_dimensions();
-        let start_region = grid_dims
-            .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-            .unwrap();
+        let start_region = GridCell::new(1, 1).unwrap();
         let script = "function make_decision() return {action='stop'} end";
         let make = |team, number, name: &str| {
             PlayerDef::new(
@@ -1465,7 +1203,7 @@ mod tests {
                 number,
                 name.to_string(),
                 script.to_string(),
-                HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+                HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
             )
         };
 

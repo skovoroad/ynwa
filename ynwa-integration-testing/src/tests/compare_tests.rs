@@ -9,7 +9,7 @@ use crate::dto::{
 use ynwa_core::field::Field;
 use ynwa_core::game::{
     BallDef, DecisionTarget, GameBuilder, PlayerDef, RefereeDef, ScriptingConfig,
-    REGION_START_POSITION,
+    TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::journal::JournalPlayerRef;
 use ynwa_core::record::{Record, RecordFooter, RecordHeader};
@@ -19,19 +19,18 @@ use ynwa_football::statistics::{BallControlEvent, FOOTBALL_STAT_EVENT_KIND};
 
 fn test_config(players: &[(Team, u32)]) -> GameConfig {
     let field = Field::from_meters(68.0, 104.615_38, 26, 40);
-    let grid_dims = field.grid_dimensions();
     let defs = players
         .iter()
         .map(|&(team, number)| {
-            let region = grid_dims
-                .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-                .unwrap();
             PlayerDef::new(
                 team,
                 number,
                 format!("Player {team:?}{number}"),
                 String::new(),
-                HashMap::from([(REGION_START_POSITION.to_string(), region)]),
+                HashMap::from([(
+                    TACTICAL_POSITION_BASIC.to_string(),
+                    GridCell::new(1, 1).unwrap(),
+                )]),
             )
         })
         .collect();

@@ -40,7 +40,12 @@ fn static_with_rate(field: usize, rate: u32) -> PlayerStatic {
 fn tactical(number: u32) -> PlayerTactical {
     PlayerTactical {
         number,
-        play_positions: [("attack".to_string(), "A1".to_string())].into(),
+        play_positions: [
+            ("basic".to_string(), "A1".to_string()),
+            ("attack".to_string(), "A2".to_string()),
+            ("defence".to_string(), "A3".to_string()),
+        ]
+        .into(),
         set_piece_positions: [("kick off own".to_string(), "A1".to_string())].into(),
     }
 }

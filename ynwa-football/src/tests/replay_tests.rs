@@ -15,7 +15,7 @@ use uom::si::length::meter;
 use ynwa_core::field::zones::Point3D;
 use ynwa_core::game::{
     BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, GameState, PlayerDef,
-    RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    RefereeDef, ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::record::{Record, RecordHeader};
@@ -220,12 +220,7 @@ fn goal_scenario_config() -> GameConfig {
     let field = create_football_field();
     let grid_dims = field.grid_dimensions();
     let width = field.width().get::<meter>();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(13, 20).unwrap(),
-            GridCell::new(13, 20).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(13, 20).unwrap();
     let ball_position = start_region.center(grid_dims, width);
 
     let player = PlayerDef::new(
@@ -233,7 +228,7 @@ fn goal_scenario_config() -> GameConfig {
         1,
         "Striker".to_string(),
         String::new(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
     .with_reaction_rate(100)
     .with_speed_rate(100)

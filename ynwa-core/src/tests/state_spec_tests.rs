@@ -2,9 +2,9 @@ use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
     BallDef, DecisionState, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef,
-    ScriptingConfig, REGION_START_POSITION,
+    ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
-use crate::region::{GridCell, Region};
+use crate::region::GridCell;
 use crate::state_spec::{
     PartialBallSpec, PartialPlayerSpec, PartialSetupSpec, PartialStateSpec, Score,
 };
@@ -12,14 +12,8 @@ use crate::team::Team;
 use crate::test_utils::deterministic_rng;
 use std::collections::HashMap;
 
-fn start_region(field: &Field, column: u32) -> Region {
-    field
-        .grid_dimensions()
-        .create_region(
-            GridCell::new(column, 8).unwrap(),
-            GridCell::new(column, 8).unwrap(),
-        )
-        .unwrap()
+fn start_position(column: u32) -> GridCell {
+    GridCell::new(column, 8).unwrap()
 }
 
 /// Three players (two of team A, one of team B) so indices above zero and both teams are covered.
@@ -31,10 +25,7 @@ fn game() -> Game {
             number,
             format!("{:?}{}", team, number),
             String::new(),
-            HashMap::from([(
-                REGION_START_POSITION.to_string(),
-                start_region(&field, column),
-            )]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_position(column))]),
         )
     };
     let players = vec![

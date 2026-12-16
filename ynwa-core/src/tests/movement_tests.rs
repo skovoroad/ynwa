@@ -5,7 +5,7 @@ use crate::field::zones::{Point3D, Velocity3D};
 use crate::field::Field;
 use crate::game::{
     BallDef, DecisionTarget, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef,
-    ScriptingConfig, REGION_START_POSITION,
+    ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use crate::physics_util::player_speed;
 use crate::region::{GridCell, Region};
@@ -17,17 +17,14 @@ use uom::si::velocity::meter_per_second;
 
 fn game() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 16);
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(12, 8).unwrap(), GridCell::new(12, 8).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(12, 8).unwrap();
 
     let player = PlayerDef::new(
         Team::A,
         1,
         "Runner".to_string(),
         String::new(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     );
 
     let config = GameConfig {

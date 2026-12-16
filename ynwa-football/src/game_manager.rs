@@ -37,6 +37,7 @@ use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::{Decision, DecisionState, DecisionTarget, Game, GameStage};
 use ynwa_core::journal::JournalEvent;
 use ynwa_core::physics_util::distance_2d;
+use ynwa_core::region::Region;
 use ynwa_core::system::System;
 use ynwa_core::systems::decision::util::resolve_target_point;
 use ynwa_core::systems::decision::ARRIVAL_THRESHOLD_METERS;
@@ -353,8 +354,8 @@ impl FootballGameManager {
                 let target = restart_position.unwrap_or(ball_initial);
                 Decision::Run(DecisionTarget::Point(target))
             } else {
-                match game.config().players[i].regions.get(key) {
-                    Some(region) => Decision::Run(DecisionTarget::Region(region.clone())),
+                match game.config().players[i].tactical_positions.get(key) {
+                    Some(cell) => Decision::Run(DecisionTarget::Region(Region::new(*cell, *cell))),
                     None => {
                         game.state.player_states[i].last_error =
                             Some(format!("missing region for set-piece key '{}'", key));

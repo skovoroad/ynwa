@@ -5,7 +5,7 @@ use super::*;
 use crate::dto::JournalMatchDto;
 use ynwa_core::field::Field;
 use ynwa_core::game::{
-    BallDef, GameBuilder, PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    BallDef, GameBuilder, PlayerDef, RefereeDef, ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::region::GridCell;
 use ynwa_core::{Point3D, Score, Velocity3D};
@@ -14,19 +14,18 @@ use ynwa_core::{Point3D, Score, Velocity3D};
 /// conversion without touching the filesystem.
 fn test_game(players: &[(Team, u32)]) -> Game {
     let field = Field::from_meters(68.0, 104.615_38, 26, 40);
-    let grid_dims = field.grid_dimensions();
     let defs = players
         .iter()
         .map(|&(team, number)| {
-            let region = grid_dims
-                .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-                .unwrap();
             PlayerDef::new(
                 team,
                 number,
                 format!("Player {team:?}{number}"),
                 String::new(),
-                HashMap::from([(REGION_START_POSITION.to_string(), region)]),
+                HashMap::from([(
+                    TACTICAL_POSITION_BASIC.to_string(),
+                    GridCell::new(1, 1).unwrap(),
+                )]),
             )
         })
         .collect();

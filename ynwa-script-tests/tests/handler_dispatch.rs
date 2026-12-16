@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use ynwa_core::game::{Decision, GameStage, PlayerDef, PlayerState, REGION_START_POSITION};
+use ynwa_core::game::{Decision, GameStage, PlayerDef, PlayerState, TACTICAL_POSITION_BASIC};
 use ynwa_core::region::GridCell;
 use ynwa_core::systems::decision::{DecisionMaker, DecisionSystem, ScriptedDecisionMaker};
 use ynwa_core::team::Team;
@@ -75,17 +75,13 @@ impl DispatchCase {
 }
 
 fn player(team: Team, number: u32, script: &str) -> PlayerDef {
-    let field = ynwa_football::field_builder::create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
     PlayerDef::new(
         team,
         number,
         format!("Player {team:?} {number}"),
         script.to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
 }
 

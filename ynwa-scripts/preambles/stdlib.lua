@@ -61,10 +61,10 @@ do
         }
     end
 
-    -- Action: run to center of a region object {min_x, max_x, min_z, max_z}.
-    local function run_to_region_obj(r, reason)
+    -- Action: run to a tactical position point {x, y, z}.
+    local function run_to_tactical_position(pos, reason)
         return {action="run", target_type="point",
-                target={x=(r.min_x+r.max_x)/2, z=(r.min_z+r.max_z)/2, y=0},
+                target={x=pos.x, z=pos.z, y=0},
                 reason=reason}
     end
 
@@ -702,36 +702,36 @@ do
     end
 
     -- -----------------------------------------------------------------------------
-    -- Tactical actions  (use my_regions() or tactical profile)
+    -- Tactical actions  (use my_tactical_positions() or tactical profile)
     -- -----------------------------------------------------------------------------
 
-    -- Action: run to center of "start" region
+    -- Action: run to "start" tactical position
     function run_to_start_position(reason)
-        local pos = my_regions()["start"]
+        local pos = my_tactical_positions()["start"]
         if pos == nil then return stop("no_start_position") end
-        return run_to_region_obj(pos, compose_reason(reason, "run_to_start_position"))
+        return run_to_tactical_position(pos, compose_reason(reason, "run_to_start_position"))
     end
 
-    -- Action: run to center of "attack" region
+    -- Action: run to "attack" tactical position
     function run_to_attack_position(reason)
-        local pos = my_regions()["attack"]
+        local pos = my_tactical_positions()["attack"]
         if pos == nil then return stop("no_attack_position") end
-        return run_to_region_obj(pos, compose_reason(reason, "run_to_attack_position"))
+        return run_to_tactical_position(pos, compose_reason(reason, "run_to_attack_position"))
     end
 
-    -- Action: run to center of "defence" region
+    -- Action: run to "defence" tactical position
     function run_to_defence_position(reason)
-        local pos = my_regions()["defence"]
+        local pos = my_tactical_positions()["defence"]
         if pos == nil then return stop("no_defence_position") end
-        return run_to_region_obj(pos, compose_reason(reason, "run_to_defence_position"))
+        return run_to_tactical_position(pos, compose_reason(reason, "run_to_defence_position"))
     end
 
     -- Action: stay on the goal line at defence Z, tracking ball X clamped to goal width.
     function default_goalkeeper_cover_position(reason)
-        local defence = my_regions()["defence"]
+        local defence = my_tactical_positions()["defence"]
         if defence == nil then return run_to_defence_position() end
         local goal = get_own_goal()
-        local target_z = (defence.min_z + defence.max_z) / 2
+        local target_z = defence.z
         -- clamp ball X to goal post positions so keeper never steps outside
         local ball_x = ball_position().x
         local clamped_x = math.max(goal.min_x, math.min(goal.max_x, ball_x))

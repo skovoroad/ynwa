@@ -1,7 +1,7 @@
 /// Integration tests for `Team::A`/`Team::B` symmetry of stdlib actions and helpers.
 /// The same physical setup is given to a Team A and a Team B caller; the resulting display-orientation
 /// targets must be identical (or the 180-degree reflection where the helper is orientation-aware).
-use ynwa_core::game::{Decision, DecisionTarget, GameStage, PlayerDef, REGION_START_POSITION};
+use ynwa_core::game::{Decision, DecisionTarget, GameStage, PlayerDef, TACTICAL_POSITION_BASIC};
 use ynwa_core::region::GridCell;
 use ynwa_core::system::System;
 use ynwa_core::systems::decision::{DecisionSystem, ScriptedDecisionMaker};
@@ -9,17 +9,13 @@ use ynwa_core::team::Team;
 use ynwa_script_tests::create_test_game_with_all_preambles_and_stage;
 
 fn script_test_player(team: Team, number: u32, script: &str) -> PlayerDef {
-    let field = ynwa_football::field_builder::create_football_field();
-    let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
     PlayerDef::new(
         team,
         number,
         format!("Player {number}"),
         script.to_string(),
-        std::collections::HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        std::collections::HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
 }
 

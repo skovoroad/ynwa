@@ -21,9 +21,8 @@ use game_manager::FootballGameManager;
 use ynwa_core::field::zones::ZoneGeometry;
 use ynwa_core::game::{
     BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
-    REGION_START_POSITION,
 };
-use ynwa_core::region::Region;
+use ynwa_core::region::GridCell;
 use ynwa_core::repository::{TeamRecord, TeamRepository};
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_core::systems::decision::ScriptedDecisionMaker;
@@ -76,28 +75,33 @@ fn build_player_defs(
         .players
         .iter()
         .map(|p| {
-            let parse = |s: &str| {
-                Region::from_grid_notation(s, grid_dims)
-                    .map_err(|e| format!("Invalid position '{}': {}", s, e))
-            };
-
-            // Team B positions are in own orientation; flip to absolute field coordinates.
-            let flip = |r: Region| {
+            let parse_and_orient = |key: &str, notation: &str| -> Result<GridCell, String> {
+                let cell = GridCell::from_grid_notation(notation, grid_dims).map_err(|e| {
+                    format!(
+                        "player {}: invalid position '{}' for '{}': {}",
+                        p.tactical.number, notation, key, e
+                    )
+                })?;
+                // Team B positions are in own orientation; flip to absolute field coordinates.
                 if team == Team::B {
-                    r.flip_orientation(grid_dims)
-                        .map_err(|e| format!("Flip error: {}", e))
+                    cell.flip_orientation(grid_dims).map_err(|e| {
+                        format!(
+                            "player {}: flip error for '{}': {}",
+                            p.tactical.number, key, e
+                        )
+                    })
                 } else {
-                    Ok(r)
+                    Ok(cell)
                 }
             };
 
             let script = p.script.clone();
 
-            let mut regions = std::collections::HashMap::new();
+            let mut tactical_positions = std::collections::HashMap::new();
             let mut set_piece_roles = std::collections::HashSet::new();
 
             for (key, pos) in &p.tactical.play_positions {
-                regions.insert(key.clone(), flip(parse(pos)?)?);
+                tactical_positions.insert(key.clone(), parse_and_orient(key, pos)?);
             }
 
             for (key, pos) in &p.tactical.set_piece_positions {
@@ -105,14 +109,7 @@ fn build_player_defs(
                     set_piece_roles.insert(key.clone());
                     continue;
                 }
-                let region = flip(parse(pos)?)?;
-                if key == "kick off opp" {
-                    // "kick off opp" is used as the generic start position for core's initial
-                    // placement: every player waits in this position before the game begins.
-                    // Task 2.x will introduce proper kick-off team selection and replace this.
-                    regions.insert(REGION_START_POSITION.to_string(), region.clone());
-                }
-                regions.insert(key.clone(), region);
+                tactical_positions.insert(key.clone(), parse_and_orient(key, pos)?);
             }
 
             let def = PlayerDef::new(
@@ -120,7 +117,7 @@ fn build_player_defs(
                 p.tactical.number,
                 p.static_data.name.clone(),
                 script,
-                regions,
+                tactical_positions,
             )
             .with_reaction_rate(p.static_data.reaction_rate)
             .with_speed_rate(p.static_data.speed_rate)
@@ -132,6 +129,23 @@ fn build_player_defs(
             Ok(def)
         })
         .collect()
+}
+
+/// Complete set of play position keys every player must declare in `[play_positions]`.
+pub const PLAY_POSITION_KEYS: &[&str] = &["basic", "attack", "defence"];
+
+fn validate_play_position_keys(team_record: &TeamRecord, team_label: &str) -> Result<(), String> {
+    for player in &team_record.players {
+        for key in PLAY_POSITION_KEYS {
+            if !player.tactical.play_positions.contains_key(*key) {
+                return Err(format!(
+                    "team {}: player {}: missing play position key '{}'",
+                    team_label, player.tactical.number, key
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Complete set of set-piece keys every player must declare in `[set_piece_positions]`.
@@ -314,6 +328,8 @@ impl<'a> FootballWorldBuilder<'a> {
         validate_on_ball(&team_b_record, team_b_id)?;
         validate_set_piece_keys(&team_a_record, team_a_id)?;
         validate_set_piece_keys(&team_b_record, team_b_id)?;
+        validate_play_position_keys(&team_a_record, team_a_id)?;
+        validate_play_position_keys(&team_b_record, team_b_id)?;
 
         let mut players = build_player_defs(Team::A, &team_a_record, grid_dims)?;
         players.extend(build_player_defs(Team::B, &team_b_record, grid_dims)?);
@@ -381,53 +397,36 @@ mod tests {
     use super::*;
     use crate::test_utils::deterministic_rng;
     use uom::si::length::meter;
-    use ynwa_core::region::*;
+    use ynwa_core::game::TACTICAL_POSITION_BASIC;
     use ynwa_core::team::Team;
 
     fn create_football_game_config() -> GameConfig {
         let field = create_football_field();
-        let grid_dims = field.grid_dimensions();
         let ball_initial_position = get_ball_initial_position(&field);
 
         let mut players = Vec::new();
         for i in 0..11 {
             let row = i + 1;
-            let start_region = grid_dims
-                .create_region(
-                    GridCell::new(1, row).unwrap(),
-                    GridCell::new(2, row).unwrap(),
-                )
-                .unwrap();
+            let basic = GridCell::new(1, row).unwrap();
 
             players.push(PlayerDef::new(
                 Team::A,
                 i + 1,
                 format!("Player A{}", i + 1),
                 "function make_decision() return {} end".to_string(),
-                std::collections::HashMap::from([(
-                    REGION_START_POSITION.to_string(),
-                    start_region,
-                )]),
+                std::collections::HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), basic)]),
             ));
         }
         for i in 0..11 {
             let row = i + 1;
-            let start_region = grid_dims
-                .create_region(
-                    GridCell::new(25, row).unwrap(),
-                    GridCell::new(26, row).unwrap(),
-                )
-                .unwrap();
+            let basic = GridCell::new(25, row).unwrap();
 
             players.push(PlayerDef::new(
                 Team::B,
                 i + 1,
                 format!("Player B{}", i + 1),
                 "function make_decision() return {} end".to_string(),
-                std::collections::HashMap::from([(
-                    REGION_START_POSITION.to_string(),
-                    start_region,
-                )]),
+                std::collections::HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), basic)]),
             ));
         }
 
@@ -524,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn build_player_defs_optional_regions_team_a() {
+    fn build_player_defs_registers_play_and_set_piece_positions() {
         use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
 
         let field = create_football_field();
@@ -533,8 +532,9 @@ mod tests {
         let tactical = PlayerTactical {
             number: 1,
             play_positions: [
-                ("attack".to_string(), "A1".to_string()),
-                ("defence".to_string(), "A1".to_string()),
+                ("basic".to_string(), "A1".to_string()),
+                ("attack".to_string(), "A2".to_string()),
+                ("defence".to_string(), "A3".to_string()),
             ]
             .into(),
             set_piece_positions: [
@@ -564,33 +564,46 @@ mod tests {
 
         let defs = build_player_defs(Team::A, &record, grid_dims).unwrap();
 
-        // play_positions: keys inserted as-is ("attack", "defence")
-        assert!(defs[0].regions.contains_key("attack"));
-        assert!(defs[0].regions.contains_key("defence"));
-
-        // set_piece_positions: present keys are registered as-is
-        assert!(defs[0].regions.contains_key("kick off own"));
-        assert!(defs[0].regions.contains_key("kick off opp"));
-        assert!(defs[0].regions.contains_key("goal kick own"));
-        assert!(defs[0].regions.contains_key("corner own left"));
-
-        // only "kick off opp" registers REGION_START_POSITION
-        assert!(defs[0].regions.contains_key(REGION_START_POSITION));
         assert_eq!(
-            defs[0].regions[REGION_START_POSITION], defs[0].regions["kick off opp"],
-            "REGION_START_POSITION must alias kick off opp"
+            defs[0].tactical_positions["basic"],
+            GridCell::new(1, 1).unwrap()
+        );
+        assert_eq!(
+            defs[0].tactical_positions["attack"],
+            GridCell::new(1, 2).unwrap()
+        );
+        assert_eq!(
+            defs[0].tactical_positions["defence"],
+            GridCell::new(1, 3).unwrap()
         );
 
-        // absent keys produce no region
-        assert!(!defs[0].regions.contains_key("goal kick opp"));
-        assert!(!defs[0].regions.contains_key("corner own right"));
+        assert_eq!(
+            defs[0].tactical_positions["kick off own"],
+            GridCell::new(1, 1).unwrap()
+        );
+        assert_eq!(
+            defs[0].tactical_positions["kick off opp"],
+            GridCell::new(2, 1).unwrap()
+        );
+        assert_eq!(
+            defs[0].tactical_positions["goal kick own"],
+            GridCell::new(2, 2).unwrap()
+        );
+        assert_eq!(
+            defs[0].tactical_positions["corner own left"],
+            GridCell::new(3, 3).unwrap()
+        );
+
+        // absent keys produce no position
+        assert!(!defs[0].tactical_positions.contains_key("goal kick opp"));
+        assert!(!defs[0].tactical_positions.contains_key("corner own right"));
 
         // set_piece_roles is empty when no "on_ball" values present
         assert!(defs[0].set_piece_roles.is_empty());
     }
 
     #[test]
-    fn build_player_defs_on_ball_goes_to_roles_not_regions() {
+    fn build_player_defs_on_ball_goes_to_roles_not_positions() {
         use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
 
         let field = create_football_field();
@@ -598,7 +611,12 @@ mod tests {
 
         let tactical = PlayerTactical {
             number: 9,
-            play_positions: [("attack".to_string(), "A1".to_string())].into(),
+            play_positions: [
+                ("basic".to_string(), "A1".to_string()),
+                ("attack".to_string(), "A1".to_string()),
+                ("defence".to_string(), "A1".to_string()),
+            ]
+            .into(),
             set_piece_positions: [
                 ("kick off".to_string(), "A1".to_string()),
                 ("goal kick own".to_string(), "on_ball".to_string()),
@@ -625,12 +643,12 @@ mod tests {
 
         let defs = build_player_defs(Team::A, &record, grid_dims).unwrap();
 
-        // "on_ball" value → key in set_piece_roles, not in regions
+        // "on_ball" value → key in set_piece_roles, not in tactical_positions
         assert!(defs[0].set_piece_roles.contains("goal kick own"));
-        assert!(!defs[0].regions.contains_key("goal kick own"));
+        assert!(!defs[0].tactical_positions.contains_key("goal kick own"));
 
-        // other set_piece entries still go to regions
-        assert!(defs[0].regions.contains_key("corner own left"));
+        // other set_piece entries still go to tactical_positions
+        assert!(defs[0].tactical_positions.contains_key("corner own left"));
         assert!(
             defs[0].set_piece_roles.is_empty()
                 || !defs[0].set_piece_roles.contains("corner own left")
@@ -638,18 +656,16 @@ mod tests {
     }
 
     #[test]
-    fn build_player_defs_optional_regions_flipped_for_team_b() {
-        use uom::si::length::meter;
+    fn build_player_defs_positions_flipped_for_team_b() {
         use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
 
         let field = create_football_field();
         let grid_dims = field.grid_dimensions();
-        let field_width = field.width().get::<meter>();
-        let field_length = field.length().get::<meter>();
 
         let tactical = PlayerTactical {
             number: 1,
             play_positions: [
+                ("basic".to_string(), "A1".to_string()),
                 ("attack".to_string(), "A1".to_string()),
                 ("defence".to_string(), "A1".to_string()),
             ]
@@ -681,29 +697,141 @@ mod tests {
         let defs_b = build_player_defs(Team::B, &record, grid_dims).unwrap();
 
         // play_positions are present in both
-        assert!(defs_a[0].regions.contains_key("attack"));
-        assert!(defs_a[0].regions.contains_key("defence"));
-        assert!(defs_b[0].regions.contains_key("attack"));
-        assert!(defs_b[0].regions.contains_key("defence"));
+        for key in ["basic", "attack", "defence"] {
+            assert!(defs_a[0].tactical_positions.contains_key(key));
+            assert!(defs_b[0].tactical_positions.contains_key(key));
+        }
 
-        let ra = &defs_a[0].regions["goal kick own"];
-        let rb = &defs_b[0].regions["goal kick own"];
+        let cell_a = defs_a[0].tactical_positions["goal kick own"];
+        let cell_b = defs_b[0].tactical_positions["goal kick own"];
+        assert_eq!(cell_b, cell_a.flip_orientation(grid_dims).unwrap());
+    }
 
-        // flip_orientation swaps: min_x ↔ (field_width - max_x), min_z ↔ (field_length - max_z)
-        let cell_size = field_width / grid_dims.columns as f32;
-        let a_min_x = (ra.top_left.col - 1) as f32 * cell_size;
-        let a_max_x = ra.bottom_right.col as f32 * cell_size;
-        let a_min_z = (ra.top_left.row - 1) as f32 * cell_size;
-        let a_max_z = ra.bottom_right.row as f32 * cell_size;
-        let b_min_x = (rb.top_left.col - 1) as f32 * cell_size;
-        let b_max_x = rb.bottom_right.col as f32 * cell_size;
-        let b_min_z = (rb.top_left.row - 1) as f32 * cell_size;
-        let b_max_z = rb.bottom_right.row as f32 * cell_size;
+    fn make_single_player_record(
+        play_positions: &[(&str, &str)],
+        set_piece_positions: &[(&str, &str)],
+    ) -> TeamRecord {
+        use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
+        TeamRecord {
+            display_name: String::new(),
+            preamble: String::new(),
+            players: vec![PlayerRecord {
+                static_data: PlayerStatic {
+                    name: "P".to_string(),
+                    reaction_rate: 50,
+                    speed_rate: 50,
+                    tackle_rate: 50,
+                    shot_power: 50,
+                    shot_accuracy: 50,
+                },
+                tactical: PlayerTactical {
+                    number: 1,
+                    play_positions: play_positions
+                        .iter()
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect(),
+                    set_piece_positions: set_piece_positions
+                        .iter()
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect(),
+                },
+                script: String::new(),
+            }],
+        }
+    }
 
-        assert!((b_min_x - (field_width - a_max_x)).abs() < 0.01);
-        assert!((b_max_x - (field_width - a_min_x)).abs() < 0.01);
-        assert!((b_min_z - (field_length - a_max_z)).abs() < 0.01);
-        assert!((b_max_z - (field_length - a_min_z)).abs() < 0.01);
+    #[test]
+    fn build_player_defs_rejects_multi_cell_ranges() {
+        let grid_dims = create_football_field().grid_dimensions();
+        let valid_play = [("basic", "A1"), ("attack", "A1"), ("defence", "A1")];
+        let valid_set_piece = [("kick off own", "A1"), ("kick off opp", "A1")];
+        type Case<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)], &'a str);
+        let cases: [Case; 4] = [
+            (
+                &[("basic", "A1:B2"), ("attack", "A1"), ("defence", "A1")],
+                &valid_set_piece,
+                "A1:B2",
+            ),
+            (
+                &[("basic", "A1"), ("attack", "M1:N1"), ("defence", "A1")],
+                &valid_set_piece,
+                "M1:N1",
+            ),
+            (
+                &[("basic", "A1"), ("attack", "A1"), ("defence", "A1:A1")],
+                &valid_set_piece,
+                "A1:A1",
+            ),
+            (
+                &valid_play,
+                &[("kick off own", "A1"), ("kick off opp", "M1:N1")],
+                "M1:N1",
+            ),
+        ];
+
+        for (play, set_piece, bad_notation) in cases {
+            let record = make_single_player_record(play, set_piece);
+            let error = build_player_defs(Team::A, &record, grid_dims)
+                .expect_err("multi-cell range must be rejected");
+            assert!(
+                error.contains("player 1"),
+                "error must name the player: {error}"
+            );
+            assert!(
+                error.contains(bad_notation),
+                "error must include the invalid notation '{bad_notation}': {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn build_player_defs_does_not_alias_kick_off_opp_as_start() {
+        let grid_dims = create_football_field().grid_dimensions();
+        let record = make_single_player_record(
+            &[("basic", "A1"), ("attack", "A1"), ("defence", "A1")],
+            &[("kick off own", "A1"), ("kick off opp", "B1")],
+        );
+
+        let defs = build_player_defs(Team::A, &record, grid_dims).unwrap();
+
+        assert!(defs[0].tactical_positions.contains_key("kick off opp"));
+        assert!(
+            !defs[0].tactical_positions.contains_key("start"),
+            "\"kick off opp\" must not be aliased as \"start\""
+        );
+    }
+
+    #[test]
+    fn validate_play_position_keys_ok() {
+        let record =
+            make_single_player_record(&[("basic", "A1"), ("attack", "A1"), ("defence", "A1")], &[]);
+        assert!(validate_play_position_keys(&record, "team_a").is_ok());
+    }
+
+    #[test]
+    fn validate_play_position_keys_missing_key() {
+        for missing in PLAY_POSITION_KEYS {
+            let play: Vec<(&str, &str)> = PLAY_POSITION_KEYS
+                .iter()
+                .filter(|key| *key != missing)
+                .map(|key| (*key, "A1"))
+                .collect();
+            let record = make_single_player_record(&play, &[]);
+
+            let error = validate_play_position_keys(&record, "team_a").unwrap_err();
+            assert!(
+                error.contains(missing),
+                "error must name the missing key '{missing}': {error}"
+            );
+            assert!(
+                error.contains("team_a"),
+                "error must name the team: {error}"
+            );
+            assert!(
+                error.contains("player 1"),
+                "error must name the player: {error}"
+            );
+        }
     }
 
     fn make_team_record(players_positions: &[&[(&str, &str)]]) -> TeamRecord {

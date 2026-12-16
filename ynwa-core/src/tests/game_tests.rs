@@ -2,9 +2,13 @@ use super::*;
 use crate::region::GridCell;
 use crate::test_utils::deterministic_rng;
 
-fn make_regions(start: Region, attack: Region, defence: Region) -> HashMap<String, Region> {
+fn make_tactical_positions(
+    basic: GridCell,
+    attack: GridCell,
+    defence: GridCell,
+) -> HashMap<String, GridCell> {
     HashMap::from([
-        (REGION_START_POSITION.to_string(), start),
+        (TACTICAL_POSITION_BASIC.to_string(), basic),
         ("attack".to_string(), attack),
         ("defence".to_string(), defence),
     ])
@@ -61,46 +65,18 @@ fn test_game_initializes_player_stats_parallel_to_players() {
 
 fn create_test_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
-    let grid_dims = field.grid_dimensions();
 
-    let start_region_a1 = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
-    let start_region_a2 = grid_dims
-        .create_region(GridCell::new(3, 3).unwrap(), GridCell::new(4, 4).unwrap())
-        .unwrap();
-    let start_region_b = grid_dims
-        .create_region(
-            GridCell::new(20, 20).unwrap(),
-            GridCell::new(21, 21).unwrap(),
-        )
-        .unwrap();
+    let basic_a1 = GridCell::new(1, 1).unwrap();
+    let basic_a2 = GridCell::new(3, 3).unwrap();
+    let basic_b = GridCell::new(20, 20).unwrap();
 
-    let attack_region_a1 = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
-    let attack_region_a2 = grid_dims
-        .create_region(GridCell::new(3, 3).unwrap(), GridCell::new(4, 4).unwrap())
-        .unwrap();
-    let attack_region_b = grid_dims
-        .create_region(
-            GridCell::new(20, 20).unwrap(),
-            GridCell::new(21, 21).unwrap(),
-        )
-        .unwrap();
+    let attack_a1 = GridCell::new(1, 1).unwrap();
+    let attack_a2 = GridCell::new(3, 3).unwrap();
+    let attack_b = GridCell::new(20, 20).unwrap();
 
-    let defence_region_a1 = grid_dims
-        .create_region(GridCell::new(1, 3).unwrap(), GridCell::new(2, 4).unwrap())
-        .unwrap();
-    let defence_region_a2 = grid_dims
-        .create_region(GridCell::new(3, 5).unwrap(), GridCell::new(4, 6).unwrap())
-        .unwrap();
-    let defence_region_b = grid_dims
-        .create_region(
-            GridCell::new(20, 22).unwrap(),
-            GridCell::new(21, 23).unwrap(),
-        )
-        .unwrap();
+    let defence_a1 = GridCell::new(1, 3).unwrap();
+    let defence_a2 = GridCell::new(3, 5).unwrap();
+    let defence_b = GridCell::new(20, 22).unwrap();
 
     GameConfig {
         field,
@@ -110,21 +86,21 @@ fn create_test_config() -> GameConfig {
                 1,
                 "Player A1".to_string(),
                 "function make_decision() return {} end".to_string(),
-                make_regions(start_region_a1, attack_region_a1, defence_region_a1),
+                make_tactical_positions(basic_a1, attack_a1, defence_a1),
             ),
             PlayerDef::new(
                 Team::A,
                 2,
                 "Player A2".to_string(),
                 "function make_decision() return {} end".to_string(),
-                make_regions(start_region_a2, attack_region_a2, defence_region_a2),
+                make_tactical_positions(basic_a2, attack_a2, defence_a2),
             ),
             PlayerDef::new(
                 Team::B,
                 1,
                 "Player B1".to_string(),
                 "function make_decision() return {} end".to_string(),
-                make_regions(start_region_b, attack_region_b, defence_region_b),
+                make_tactical_positions(basic_b, attack_b, defence_b),
             ),
         ],
         ball: BallDef::default(),
@@ -161,48 +137,40 @@ fn test_step_updates_time_and_step_count() {
 }
 
 #[test]
-fn test_player_initial_position_from_start_region() {
+fn test_player_initial_position_from_basic_tactical_position() {
     let config = create_test_config();
+    let grid_dims = config.field.grid_dimensions();
+    let field_width = config.field.width().get::<meter>();
+    let expected: Vec<Point3D> = config
+        .players
+        .iter()
+        .map(|player| {
+            player.tactical_positions[TACTICAL_POSITION_BASIC].center(grid_dims, field_width)
+        })
+        .collect();
+
     let game = GameBuilder::new(config, deterministic_rng())
         .with_stage(GameStage::Play)
         .build();
 
-    let cell_width =
-        game.config().field.width().get::<meter>() / game.config().field.grid_columns() as f32;
-
-    let expected_a1_x = 1.0 * cell_width;
-    let expected_a1_z = 1.0 * cell_width;
-    let expected_a2_x = 3.0 * cell_width;
-    let expected_a2_z = 3.0 * cell_width;
-    let expected_b1_x = 20.0 * cell_width;
-    let expected_b1_z = 20.0 * cell_width;
-
-    assert_eq!(game.state().player_states.len(), 3);
-
-    let tolerance = 0.01;
-
-    assert!(
-        (game.state().player_states[0].position.x.get::<meter>() - expected_a1_x).abs() < tolerance
-    );
-    assert!(
-        (game.state().player_states[0].position.z.get::<meter>() - expected_a1_z).abs() < tolerance
-    );
-    assert!(
-        (game.state().player_states[1].position.x.get::<meter>() - expected_a2_x).abs() < tolerance
-    );
-    assert!(
-        (game.state().player_states[1].position.z.get::<meter>() - expected_a2_z).abs() < tolerance
-    );
-    assert!(
-        (game.state().player_states[2].position.x.get::<meter>() - expected_b1_x).abs() < tolerance
-    );
-    assert!(
-        (game.state().player_states[2].position.z.get::<meter>() - expected_b1_z).abs() < tolerance
-    );
-
-    for player_state in &game.state().player_states {
+    assert_eq!(game.state().player_states.len(), expected.len());
+    for (player_state, expected_position) in game.state().player_states.iter().zip(expected) {
+        assert_eq!(player_state.position, expected_position);
         assert_eq!(player_state.position.y.get::<meter>(), 0.0);
     }
+}
+
+#[test]
+#[should_panic(expected = "basic")]
+fn game_builder_with_stage_play_panics_without_basic_tactical_position() {
+    let mut config = create_test_config();
+    config.players[0]
+        .tactical_positions
+        .remove(TACTICAL_POSITION_BASIC);
+
+    GameBuilder::new(config, deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build();
 }
 
 #[test]

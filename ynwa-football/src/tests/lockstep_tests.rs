@@ -13,7 +13,7 @@ use uom::si::length::meter;
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::{
     BallDef, Decision, DecisionTarget, Game, GameConfig, GameStage, PlayerDef, RefereeDef,
-    ScriptingConfig, REGION_START_POSITION,
+    ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::record::{Record, RecordHeader};
 use ynwa_core::region::GridCell;
@@ -27,20 +27,15 @@ const LOCKSTEP_STEPS: u64 = 150;
 fn lockstep_config() -> GameConfig {
     let field = create_football_field();
     let grid_dims = field.grid_dimensions();
-    let start_region = grid_dims
-        .create_region(
-            GridCell::new(13, 20).unwrap(),
-            GridCell::new(13, 20).unwrap(),
-        )
-        .unwrap();
+    let start_region = GridCell::new(13, 20).unwrap();
     let ball_position = start_region.center(grid_dims, field.width().get::<meter>());
 
     let make_player = |team: Team, number: u32| {
         let mut regions = HashMap::new();
-        regions.insert(REGION_START_POSITION.to_string(), start_region.clone());
+        regions.insert(TACTICAL_POSITION_BASIC.to_string(), start_region);
         let mut set_piece_roles = HashSet::new();
         for key in crate::SET_PIECE_KEYS {
-            regions.insert((*key).to_string(), start_region.clone());
+            regions.insert((*key).to_string(), start_region);
             set_piece_roles.insert((*key).to_string());
         }
         PlayerDef::new(

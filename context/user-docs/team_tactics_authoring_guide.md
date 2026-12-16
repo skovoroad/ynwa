@@ -22,14 +22,14 @@ Your goal is to design and implement a complete team tactic based on the provide
 ### What You May Edit
 
 - `meta.toml` — optionally set `display_name` to name your team.
-- `players/<NN>/tactical.toml` — edit `[play_positions]` (`attack`, `defence`) and `[set_piece_positions]` (all 8 keys, including moving `"on_ball"` markers as long as validation rules are satisfied).
+- `players/<NN>/tactical.toml` — edit `[play_positions]` (`basic`, `attack`, `defence`) and `[set_piece_positions]` (all 8 keys, including moving `"on_ball"` markers as long as validation rules are satisfied).
 - `preamble.fs` — define shared literal constants and reusable `block ... end block` routines referenced by player handlers.
 - `players/02/<handler>.fs` through `players/11/<handler>.fs` — implement the 7 reaction handlers for each outfield player.
 
 ### What You Must Not Edit
 
 - `players/<NN>/static.toml` — **do not modify** player attributes or ratings.
-- **Goalkeeper behavior** — **do not modify** any `.fs` file in `players/01/`. Goalkeeper handlers are pre-configured using built-in actions (`default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`, `run_to_defence_position`).
+- **Goalkeeper behavior** — **do not modify** any `.fs` file in `players/01/`. Goalkeeper handlers are pre-configured using built-in actions (`default_goalkeeper_with_ball`, `default_goalkeeper_cover_position`) and a hardcoded `run_to region M1:N1` target.
 - **Squad structure** — keep all 11 player directories (`01` through `11`) and their contiguous tactical `number` values (`1` through `11`) in `tactical.toml`.
 
 ---
@@ -38,7 +38,7 @@ Your goal is to design and implement a complete team tactic based on the provide
 
 YNWA is a programmable 11-vs-11 football simulator. Instead of controlling players manually during a match, you configure each team ahead of time with:
 
-1. **Tactical positions** (`tactical.toml`) — where each player positions themselves in attack, in defence, and on fixed set pieces.
+1. **Tactical positions** (`tactical.toml`) — where each player positions themselves in neutral play (`basic`), in attack, in defence, and on fixed set pieces.
 2. **Decision scripts** (`preamble.fs` and `players/<NN>/<handler>.fs`) — stateless FootballScript handlers that evaluate the current field situation and choose each player's next action.
 
 The objective is to outscore the opponent over the course of a match through coherent team shape, set-piece organization, and decision-making.
@@ -106,9 +106,11 @@ A team tactic is stored as a directory with the following layout:
   - **`static.toml`** (required, **do not edit**): player `name` and fixed skill ratings (`10`–`100`).
   - **`tactical.toml`** (required):
     - `number`: contiguous squad number `1`–`11` matching the player directory.
-    - `[play_positions]`: `attack` and `defence` positions in grid notation (single cell like `"G15"` or inclusive rectangular region like `"F14:H16"`).
-    - `[set_piece_positions]`: must declare **all 8 mandatory fixed keys** listed in Section 2 of [`scripting_player.md`](./scripting_player.md).
-    - **Grid bounds**: every cell/region must stay within `A1`–`Z40` with top-left `<=` bottom-right (e.g., `"A1:C3"` is valid; `"C3:A1"` or `"AA1"` is invalid).
+    - `[play_positions]`: mandatory `basic`, `attack`, and `defence` positions, each a **single grid cell** (e.g. `"G15"`). Multi-cell ranges such as `"F14:H16"` or `"G15:G15"` are rejected.
+    - `[set_piece_positions]`: must declare **all 8 mandatory fixed keys** listed in Section 2 of [`scripting_player.md`](./scripting_player.md), each a single grid cell (or `"on_ball"` on the 4 `own` keys).
+    - **Grid bounds**: every cell must stay within `A1`–`Z40` (e.g., `"A1"` is valid; `"AA1"`, `"A41"`, `"A0"`, `"1A"` are invalid).
+    - **No `"start"` alias**: `"kick off opp"` is a defensive set-piece position only and is not mirrored to `"start"`. Use `basic` as the neutral open-play position and initial `Play` spawn point.
+    - **Multi-cell run targets**: because tactical positions are single cells, send a player to the center of a multi-cell area with a grid region literal in the handler, e.g. `decision: run_to region M1:N1` (or a named zone such as `decision: run_to opponent_penalty_area()`).
     - **`"on_ball"` constraint**: each of the **4 `own` fixed set-piece keys** must be set to `"on_ball"` for **exactly one** player on the team. None of the **4 `opp` set-piece keys** may use `"on_ball"`.
   - **7 reaction handler `.fs` files** (all 7 required per player):
     - `i_have_ball.fs`, `ball_is_free.fs`, `team_has_ball.fs`, `opponent_has_ball.fs`, `team_has_set_piece.fs`, `opponent_has_set_piece.fs`, `i_have_set_piece.fs`.
@@ -134,7 +136,7 @@ A team tactic is stored as a directory with the following layout:
 The [`template/`](./template/) directory provides a valid, compilable starting point:
 
 - **Formation**: standard 4-4-2 baseline (`01` GK; `02`–`05` defenders; `06`–`09` midfielders; `10`–`11` forwards).
-- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_attack`) and `opponent_has_set_piece.fs` (`decision: run_to_defence_position`).
+- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_attack`) and `opponent_has_set_piece.fs` (`decision: run_to_defence_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
 - **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate`, which is `90` for the goalkeeper (`01`) and `50`–`60` for outfield players (`02`–`11`).
 - **FootballScript files**:
   - `preamble.fs` defines two shared blocks: `not_implemented` (placeholder) and `take_or_hold_attack` (throw-in setup).

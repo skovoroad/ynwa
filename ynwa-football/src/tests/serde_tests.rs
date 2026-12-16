@@ -8,7 +8,7 @@ use crate::field_builder::create_football_field;
 use std::collections::{HashMap, HashSet};
 use ynwa_core::field::Field;
 use ynwa_core::game::{
-    BallDef, GameConfig, PlayerDef, RefereeDef, ScriptingConfig, REGION_START_POSITION,
+    BallDef, GameConfig, PlayerDef, RefereeDef, ScriptingConfig, TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::region::GridCell;
 use ynwa_core::team::Team;
@@ -16,16 +16,13 @@ use ynwa_core::team::Team;
 fn football_game_config() -> GameConfig {
     let field = create_football_field();
     let ball_position = crate::get_ball_initial_position(&field);
-    let start_region = field
-        .grid_dimensions()
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(2, 2).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
     let player = PlayerDef::new(
         Team::A,
         1,
         "Player A1".to_string(),
         "function make_decision() return { action = 'stop' } end".to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
     .with_set_piece_roles(HashSet::from([
         "corner own".to_string(),

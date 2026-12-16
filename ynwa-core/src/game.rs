@@ -63,9 +63,10 @@ pub enum DecisionState {
     Active(Decision),
 }
 
-/// Region key required in `PlayerDef::regions` when starting in `GameStage::Play`.
-/// Contract between core and game-specific layers (e.g. `ynwa-football`).
-pub const REGION_START_POSITION: &str = "start";
+/// Tactical position key required in `PlayerDef::tactical_positions` when starting in
+/// `GameStage::Play` or `GameStage::Restart`. Contract between core and game-specific layers
+/// (e.g. `ynwa-football`).
+pub const TACTICAL_POSITION_BASIC: &str = "basic";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayerDef {
@@ -79,7 +80,7 @@ pub struct PlayerDef {
     pub shot_accuracy: u32,
     pub script: String,
     #[serde(serialize_with = "crate::sorted_collections::map")]
-    pub regions: HashMap<String, Region>,
+    pub tactical_positions: HashMap<String, GridCell>,
     /// Set-piece types this player is the designated taker for (e.g. `"goal kick own"`).
     #[serde(serialize_with = "crate::sorted_collections::set")]
     pub set_piece_roles: HashSet<String>,
@@ -91,7 +92,7 @@ impl PlayerDef {
         number: u32,
         name: String,
         script: String,
-        regions: HashMap<String, Region>,
+        tactical_positions: HashMap<String, GridCell>,
     ) -> Self {
         Self {
             team,
@@ -103,7 +104,7 @@ impl PlayerDef {
             shot_power: 50,
             shot_accuracy: 50,
             script,
-            regions,
+            tactical_positions,
             set_piece_roles: HashSet::new(),
         }
     }
@@ -336,11 +337,11 @@ impl GameBuilder {
                         Point3D::from_meters(-5.0, 0.0, field_length / 2.0)
                     }
                     GameStage::Play | GameStage::Restart(_) => {
-                        let start_region = config.players[idx]
-                            .regions
-                            .get(REGION_START_POSITION)
-                            .expect("Player must have 'start' region");
-                        start_region.center(
+                        let basic_cell = config.players[idx]
+                            .tactical_positions
+                            .get(TACTICAL_POSITION_BASIC)
+                            .expect("Player must have 'basic' tactical position");
+                        basic_cell.center(
                             config.field.grid_dimensions(),
                             config.field.width().get::<meter>(),
                         )

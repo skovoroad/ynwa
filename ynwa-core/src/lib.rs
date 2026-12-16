@@ -41,7 +41,7 @@ pub use codec::{
 pub use field::zones::{Point3D, Velocity3D};
 pub use game::{
     BallDef, BallState, Decision, DecisionState, DecisionTarget, Game, GameConfig, GameStage,
-    GameState, PlayerDef, PlayerState, RefereeDef, RefereeState, StatSet, REGION_START_POSITION,
+    GameState, PlayerDef, PlayerState, RefereeDef, RefereeState, StatSet, TACTICAL_POSITION_BASIC,
 };
 pub use journal::{
     CollectJournalRecorder, JournalEntry, JournalEvent, JournalSink, NullJournalSink,

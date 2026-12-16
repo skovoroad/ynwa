@@ -3,7 +3,7 @@ use crate::field::zones::Point3D;
 use crate::field::Field;
 use crate::game::{
     BallDef, DecisionState, DecisionTarget, GameBuilder, GameConfig, PlayerDef, RefereeDef,
-    REGION_START_POSITION,
+    TACTICAL_POSITION_BASIC,
 };
 use crate::journal::JournalEvent;
 use crate::physics_util::player_speed;
@@ -25,18 +25,15 @@ fn create_test_game_config(
     shot_accuracy: u32,
 ) -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 11);
-    let grid_dims = field.grid_dimensions();
 
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let players = vec![PlayerDef::new(
         Team::A,
         1,
         "Test Player".to_string(),
         "function make_decision() return {} end".to_string(),
-        HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+        HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
     )
     .with_reaction_rate(reaction_rate)
     .with_speed_rate(speed_rate)
@@ -82,11 +79,8 @@ fn create_test_game_with_rng(shot_power: u32, shot_accuracy: u32, sequence: Vec<
 
 fn create_test_game_with_two_players() -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 11);
-    let grid_dims = field.grid_dimensions();
 
-    let start_region = grid_dims
-        .create_region(GridCell::new(1, 1).unwrap(), GridCell::new(1, 1).unwrap())
-        .unwrap();
+    let start_region = GridCell::new(1, 1).unwrap();
 
     let players = vec![
         PlayerDef::new(
@@ -94,14 +88,14 @@ fn create_test_game_with_two_players() -> Game {
             1,
             "Player 1".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region.clone())]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         ),
         PlayerDef::new(
             Team::A,
             2,
             "Player 2".to_string(),
             "function make_decision() return {} end".to_string(),
-            HashMap::from([(REGION_START_POSITION.to_string(), start_region)]),
+            HashMap::from([(TACTICAL_POSITION_BASIC.to_string(), start_region)]),
         ),
     ];
 
