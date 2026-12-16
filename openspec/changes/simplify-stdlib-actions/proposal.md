@@ -32,5 +32,5 @@ The FootballScript standard library currently exposes 16 `decision:` actions, ma
 
 - Affected crates: `ynwa-scripts`, `ynwa-fs-compiler`, `ynwa-core`, `ynwa-decisions`, `ynwa-script-tests`, `ynwa-integration-testing`.
 - Affected assets: `teams/`, `context/user-docs/`, `context/user-docs/template/`.
-- Intended sequence: execute after `migrate-integration-tests-to-fs` and `single-cell-tactical-positions`.
+- Intended sequence: execute after `single-cell-tactical-positions`.
 

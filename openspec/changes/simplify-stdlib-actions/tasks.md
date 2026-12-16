@@ -8,7 +8,7 @@
 ## 2. Update `stdlib.toml`, `stdlib.lua`, and Compiler/Stdlib Tests
 
 - [ ] 2.1 (Red) Update `ynwa-fs-compiler` registry tests and `ynwa-script-tests` to expect `basic_position`, `attack_position`, `defence_position`, `shoot_to_goal`, `kick_to(position)` `1.0` m field margin, `default_goalkeeper_with_ball` fallback to `Decision::Shoot`, and `nil` / absence for the 8 retired actions (`run_to_{start,attack,defence}_position`, `kick_to_opponent_goal`, `pass_{ahead,behind,left,right}_to`). Confirm tests fail.
-- [ ] 2.2 (Green) Update `ynwa-scripts/stdlib.toml` and `ynwa-scripts/preambles/stdlib.lua` (keeping internal `local` forward-lead helper for `default_set_piece_kick` and `default_goalkeeper_with_ball`). Confirm `cargo test -p ynwa-fs-compiler -p ynwa-script-tests` passes.
+- [ ] 2.2 (Green) Update `ynwa-scripts/stdlib.toml` and `ynwa-scripts/preambles/stdlib.lua` (implementing `basic_position`/`attack_position`/`defence_position` directly over `my_tactical_positions()`, removing retired actions and `local run_to_tactical_position`, updating `default_goalkeeper_cover_position` missing-`"defence"` fallback to `stop("no_defence_position")`, and keeping internal `local` forward-lead helper for `default_set_piece_kick` and `default_goalkeeper_with_ball`). Confirm `cargo test -p ynwa-fs-compiler -p ynwa-script-tests` passes.
 
 ## 3. Migrate Teams, Template, Integration Scenarios, and User Docs
 
