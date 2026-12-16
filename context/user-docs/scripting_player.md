@@ -15,6 +15,10 @@ For FootballScript syntax, types, operators, and control flow, see **[`footballs
 - **Tactical grid**: **26 columns × 40 rows** of square cells (~2.62 m per cell):
   - **Columns (`X`)**: `A` (left touchline) through `Z` (right touchline). Columns `M` and `N` straddle the pitch centerline.
   - **Rows (`Z`)**: `1` (own goal line) through `40` (opponent goal line). The halfway line lies between rows `20` and `21`.
+  - **Key pitch zones on the grid**:
+    - `own_penalty_area`: `E1:V7` (`~47.1 m` wide × `~18.3 m` deep).
+    - `opponent_penalty_area`: `E34:V40`.
+    - Goals: `7.32 m` wide, centered between columns `M` and `N` on rows `1` (own) and `40` (opponent).
   - **Notation**: a single cell is `"M22"`; an inclusive rectangular region is `"A1:B2"` (top-left `<=` bottom-right). Tactical positions in `tactical.toml` accept **single cells only** — multi-cell ranges (including `"A1:A1"`) are rejected at team load. FootballScript `region` literals still accept rectangular regions.
 - **Area containment (`in`)**: uses half-open interior bounds (`min_x <= x < max_x` and `min_z <= z < max_z`) so adjacent cells and halves partition the pitch without overlap. Outer pitch boundaries (touchlines and goal lines) are inclusive.
 
@@ -60,7 +64,7 @@ Fixed ratings for each player (do not edit in the template):
 - **`"on_ball"` rule**: allowed **only** in the 4 `own` keys (`"kick off own"`, `"goal kick own"`, `"corner own left"`, `"corner own right"`), and **exactly one** player on the team must be `"on_ball"` for each of those 4 keys. Never use `"on_ball"` in any `opp` key.
 - **`basic` play position**: mandatory alongside `attack` and `defence`. It is the player's neutral open-play position and the spawn position when `Play` starts.
 - **No implicit `"start"` alias**: `"kick off opp"` is stored only under its own key and is **not** registered as `"start"`.
-- **Multi-cell run targets**: because tactical positions are single cells, send a player to the center of a multi-cell area with a grid region literal or named zone in the handler, e.g. `decision: run_to region M1:N1` or `decision: run_to opponent_penalty_area()`.
+- **Multi-cell run targets**: because tactical positions are single cells, send a player to the center of a multi-cell area with a grid region literal or named zone in the handler, e.g. `decision: run_to region M1:N1` or `decision: run_to opponent_penalty_area`.
 - **Floating set pieces (throw-ins)**: not configured in `tactical.toml`. During `Setup`, the engine invokes `team_has_set_piece.fs` or `opponent_has_set_piece.fs` so players position themselves dynamically.
 
 ---
@@ -86,6 +90,10 @@ In `Play`, `ball_is_free` vs `team_has_ball` vs `opponent_has_ball` is determine
 - While a player physically possesses the ball — that player's team has control (`i_have_ball` for the carrier, `team_has_ball` for teammates, `opponent_has_ball` for opponents).
 - While a free ball is stopped or nearly stopped (horizontal speed `< 1` m/s) — neither team has control (`ball_is_free` for everyone).
 - While a free ball is rolling — the last possessing team keeps tactical control **only if** at least one of its players is ahead of the ball inside the forward sector (half-angle ~27.2° around the ball's planar velocity, radius `v² / (2 · 3.5) + 5` m, i.e., stopping distance plus 5 m); otherwise neither team has control (`ball_is_free` for both teams).
+
+### Set-Piece Taker Requirement (`i_have_set_piece.fs`)
+
+During `Restart`, the match transitions back to `Play` only when the taker releases the ball. Every path in `i_have_set_piece.fs` **must** end with a kick, pass, or shoot action (`pass_to`, `kick_to`, `shoot_to_goal`, `default_set_piece_kick`, or `default_goalkeeper_with_ball`); returning `stop`, `run_to`, or `chase_ball` will leave the restart unfinished.
 
 ### No-Decision Fallback
 
@@ -163,8 +171,9 @@ Invoked as `decision: <action> [arg] [because <string_expr>]`.
 | `kick_to` | `position \| area` | Kick at pass reference speed (`17` m/s) toward a `position` (clamped `1` m inside the pitch), or the center of a grid `region` / named zone (`area`) |
 | `pass_to` | `player` (teammate) | Pass at `17` m/s leading the teammate by their current velocity (friction-aware flight time, capped at `1.5` s, clamped `1` m inside the pitch) |
 
-**Notes on passing:**
-- `pass_to` requires a **teammate**; passing an `opponent` raises a runtime error.
+**Notes on passing and kicking:**
+- `pass_to` requires a **teammate**; passing an `opponent` raises a runtime error. Targeting the current player's own squad number is not blocked at compile time and kicks the ball to their own position.
+- `kick_to`, `pass_to`, and `shoot_to_goal` require ball possession; executing them when the player does not own the ball is not a compile error, but the engine ignores the action.
 - Directional passes are composed from `kick_to` and a directional position offset, e.g. `decision: kick_to position_ahead(pos = teammate 2, dist = 5)`. `position_*` clamps to the pitch and `kick_to` clamps the final target `1` m inside the touchlines and goal lines.
 
 ### 4.4 `order by` Sort Keys

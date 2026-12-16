@@ -98,7 +98,7 @@ A team tactic is stored as a directory with the following layout:
 ### File Roles and Validation Rules
 
 - **`meta.toml`** (optional):
-  - Contains `display_name = "<Team Name>"`. If omitted, the directory name is used.
+  - Contains `display_name = "<Team Name>"` (required if the file is present). If the file is omitted, the directory name is used.
 - **`preamble.fs`** (required):
   - Shared across all 11 players.
   - May contain **only** `block <name> ... end block` declarations and top-level read-only literal `let` constants (no top-level `set`, `if`, `for`, `use`, or `decision:`).
@@ -110,7 +110,7 @@ A team tactic is stored as a directory with the following layout:
     - `[set_piece_positions]`: must declare **all 8 mandatory fixed keys** listed in Section 2 of [`scripting_player.md`](./scripting_player.md), each a single grid cell (or `"on_ball"` on the 4 `own` keys).
     - **Grid bounds**: every cell must stay within `A1`–`Z40` (e.g., `"A1"` is valid; `"AA1"`, `"A41"`, `"A0"`, `"1A"` are invalid).
     - **No `"start"` alias**: `"kick off opp"` is a defensive set-piece position only and is not mirrored to `"start"`. Use `basic` as the neutral open-play position and initial `Play` spawn point.
-    - **Multi-cell run targets**: because tactical positions are single cells, send a player to the center of a multi-cell area with a grid region literal in the handler, e.g. `decision: run_to region M1:N1` (or a named zone such as `decision: run_to opponent_penalty_area()`).
+    - **Multi-cell run targets**: because tactical positions are single cells, send a player to the center of a multi-cell area with a grid region literal in the handler, e.g. `decision: run_to region M1:N1` (or a named zone such as `decision: run_to opponent_penalty_area`).
     - **`"on_ball"` constraint**: each of the **4 `own` fixed set-piece keys** must be set to `"on_ball"` for **exactly one** player on the team. None of the **4 `opp` set-piece keys** may use `"on_ball"`.
   - **7 reaction handler `.fs` files** (all 7 required per player):
     - `i_have_ball.fs`, `ball_is_free.fs`, `team_has_ball.fs`, `opponent_has_ball.fs`, `team_has_set_piece.fs`, `opponent_has_set_piece.fs`, `i_have_set_piece.fs`.
@@ -126,7 +126,7 @@ A team tactic is stored as a directory with the following layout:
 4. **Use `because "..."` tags.** Short descriptive reasons (e.g., `decision: pass_to p because "switch flank"`) make tactical intent obvious and help when reading match logs.
 5. **Respect set-piece roles.**
    - In `team_has_set_piece.fs`, ensure at least one player runs to `ball_position` (for example via `is_among_closest_to_ball(count = 1)`) so throw-ins are taken promptly.
-   - In `i_have_set_piece.fs`, you can distinguish set-piece types with `is_corner`, `is_throw_in`, `is_goal_kick`, and `is_kick_off` (and corner side with `ball_position in left_half` / `right_half`).
+   - In `i_have_set_piece.fs`, you can distinguish set-piece types with `is_corner`, `is_throw_in`, `is_goal_kick`, and `is_kick_off` (and corner side with `ball_position in left_half` / `right_half`). Ensure every path ends with a kick/pass/shoot action (`pass_to`, `kick_to`, `shoot_to_goal`, `default_set_piece_kick`, or `default_goalkeeper_with_ball`) so the ball is released and play resumes.
 6. **Double-check FootballScript syntax rules** before finishing — especially named arguments (`distance(from = ..., to = ...)`), no `()` on globals (`my_position`, `ball_position`, `is_corner`), no `/` division operator, and no chained comparisons (`a < b < c`). See the checklist in Section 10 of [`footballscript_guide.md`](./footballscript_guide.md).
 
 ---
@@ -136,8 +136,8 @@ A team tactic is stored as a directory with the following layout:
 The [`template/`](./template/) directory provides a valid, compilable starting point:
 
 - **Formation**: standard 4-4-2 baseline (`01` GK; `02`–`05` defenders; `06`–`09` midfielders; `10`–`11` forwards).
-- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_attack`) and `opponent_has_set_piece.fs` (`decision: run_to defence_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
-- **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate`, which is `90` for the goalkeeper (`01`) and `50`–`60` for outfield players (`02`–`11`).
+- **Set pieces**: all 8 mandatory fixed keys are present for every player using their `defence` 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_attack`) and `opponent_has_set_piece.fs` (`decision: run_to defence_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
+- **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate`, which is `90` for the goalkeeper (`01`) and `51`–`60` for outfield players (`02`–`11`).
 - **FootballScript files**:
   - `preamble.fs` defines two shared blocks: `not_implemented` (placeholder) and `take_or_hold_attack` (throw-in setup).
   - `players/01/*.fs` contains the pre-configured goalkeeper handlers (**do not modify**).
