@@ -11,6 +11,6 @@ block take_or_hold_attack
     if is_among_closest_to_ball(count = 1) then
         decision: run_to ball_position because "take set piece"
     end if
-    decision: run_to_attack_position because "set-piece shape"
+    decision: run_to attack_position because "set-piece shape"
 end block
 

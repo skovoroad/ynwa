@@ -18,14 +18,14 @@ about 5.6 m.
 
 ## Action
 
-- The taker uses the built-in `i_have_set_piece` default, which dispatches to `pass_ahead_to`
+- The taker uses the built-in `i_have_set_piece` default, which uses the internal forward-lead pass helper
   because `is_kick_off()` is true.
 - On `Play`, the supporting teammate runs to its `attack` region, straight through the
   forward-led pass target.
 
 ## Checks
 
-- The `Restart` stage records a `Kick` decision for team B #1 with reason `pass_ahead_to_#2`
+- The `Restart` stage records a `Kick` decision for team B #1 with the internal forward-lead reason `pass_ahead_to_#2`
   and a diagonal target ahead of the teammate's starting position.
 - A `KickOutcome` is recorded for team B #1.
 - Team B #2 captures the pass while still running: a `PossessionChange` gives it the ball

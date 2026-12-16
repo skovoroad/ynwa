@@ -106,74 +106,27 @@ test_distance()
 }
 
 #[test]
-fn test_kick_to_opponent_goal() {
-    // kick_to_opponent_goal() must aim at the center of the opponent goal zone.
-    // We derive expected coordinates from the actual field, not from hardcoded constants,
-    // so the test stays valid if field dimensions change.
-    let script = r#"
-        function make_decision()
-            return kick_to_opponent_goal()
-        end
-    "#;
-    let mut game = create_test_game_football_field_with_preambles(script);
-    request_decisions_for_all(&mut game);
+fn test_shoot_to_goal_returns_shoot_decision() {
+    let cases = [
+        ("shoot_to_goal()", "shoot_to_goal"),
+        ("shoot_to_goal(\"open\")", "open | shoot_to_goal"),
+    ];
 
-    let decision_maker =
-        ScriptedDecisionMaker::new(&game).expect("Failed to create ScriptedDecisionMaker");
-    let mut decision_system = DecisionSystem::new().with_decision_maker(Box::new(decision_maker));
-    decision_system.update(&mut game, 1.0);
-
-    let player_state = &game.state().player_states[0];
-    assert!(
-        player_state.last_error.is_none(),
-        "kick_to_opponent_goal() error: {:?}",
-        player_state.last_error
-    );
-
-    let Some(ynwa_core::game::Decision::Kick { target, speed }) = player_state.current_decision()
-    else {
-        panic!(
-            "Expected Kick decision, got: {:?}",
-            player_state.current_decision()
+    for (call, expected_reason) in cases {
+        let script = format!("function make_decision() return {call} end");
+        let state = run_caller(create_test_game_football_field_with_preambles(&script));
+        assert!(
+            state.last_error.is_none(),
+            "shoot_to_goal error: {:?}",
+            state.last_error
         );
-    };
-
-    use uom::si::length::meter;
-    use ynwa_core::field::zones::ZoneGeometry;
-    use ynwa_core::team::Team;
-
-    // Team A player → opponent goal is goal_b
-    let goal_zone = game
-        .config()
-        .field
-        .get_zone("goal", Some(Team::B))
-        .expect("goal_b must exist on football field");
-    let ZoneGeometry::Rectangle(ref rect) = goal_zone.geometry else {
-        panic!("goal zone must be a Rectangle");
-    };
-
-    let target_x = target.x.get::<meter>();
-    let target_z = target.z.get::<meter>();
-    let goal_min_x = rect.min.x.get::<meter>();
-    let goal_max_x = rect.max.x.get::<meter>();
-    let goal_min_z = rect.min.z.get::<meter>();
-    let goal_max_z = rect.max.z.get::<meter>();
-
-    let expected_x = (goal_min_x + goal_max_x) / 2.0;
-    let expected_z = (goal_min_z + goal_max_z) / 2.0;
-
-    assert!(
-        (target_x - expected_x).abs() < 0.1,
-        "kick target x={target_x:.4} must equal goal center x={expected_x:.4}"
-    );
-    assert!(
-        (target_z - expected_z).abs() < 0.1,
-        "kick target z={target_z:.4} must equal goal center z={expected_z:.4}"
-    );
-    assert!(
-        (*speed - ynwa_core::physics_util::MAX_KICK_SPEED).abs() < 0.01,
-        "kick speed {speed} must equal the engine maximum reference speed"
-    );
+        assert!(
+            matches!(state.current_decision(), Some(Decision::Shoot)),
+            "expected Decision::Shoot, got: {:?}",
+            state.current_decision()
+        );
+        assert_eq!(state.decision_reason.as_deref(), Some(expected_reason));
+    }
 }
 
 // --- Dispatch table tests ---
@@ -198,7 +151,7 @@ fn test_dispatch_handler_returns_run_decision() {
     let state = run_dispatch_test(
         r#"
 context.me.tactical_positions["attack"] = {x = 10.0, y = 0, z = 20.0}
-function ball_is_free() return run_to_attack_position() end
+function ball_is_free() return run_to(attack_position()) end
 "#,
         GameStage::Play,
     );
@@ -752,6 +705,23 @@ end
     );
 }
 
+#[test]
+fn test_goalkeeper_cover_position_without_defence_stops() {
+    let script = r#"
+function make_decision()
+    context.me.tactical_positions["defence"] = nil
+    return default_goalkeeper_cover_position()
+end
+"#;
+    let state = run_caller(create_test_game_football_field_with_preambles(script));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    assert!(matches!(state.current_decision(), Some(Decision::Stop)));
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("no_defence_position")
+    );
+}
+
 // --- Multi-player helpers ---
 
 fn make_player(
@@ -821,6 +791,22 @@ fn kick_target(state: &ynwa_core::game::PlayerState) -> (f32, f32) {
         panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     (target.x.get::<meter>(), target.z.get::<meter>())
+}
+
+fn assert_kick_at(state: &ynwa_core::game::PlayerState, expected: (f32, f32), builtin: &str) {
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let Some(Decision::Kick { target, speed }) = state.current_decision() else {
+        panic!("Expected Kick, got: {:?}", state.current_decision());
+    };
+    use uom::si::length::meter;
+    let x = target.x.get::<meter>();
+    let z = target.z.get::<meter>();
+    assert!(
+        (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+        "expected target {expected:?}, got ({x}, {z})"
+    );
+    assert!((speed - 17.0).abs() < 0.01, "pass speed must be 17 m/s");
+    assert_eq!(state.decision_reason.as_deref(), Some(builtin));
 }
 
 /// Runs `chase_ball()` for a team A player at `caller` against a ball with the given state.
@@ -1631,7 +1617,7 @@ fn test_pass_to_custom_reason() {
 fn test_passes_reject_opponent_and_unknown_targets() {
     let script = r#"
 function make_decision()
-    local passes = {pass_to, pass_ahead_to, pass_behind_to, pass_left_to, pass_right_to}
+    local passes = {pass_to}
     for i = 1, #passes do
         assert(not pcall(passes[i], opponent(1)), "opponent target must raise in pass " .. i)
         assert(not pcall(passes[i], teammate(99)), "unknown teammate number must raise in pass " .. i)
@@ -1647,267 +1633,66 @@ end
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
 }
 
-// --- directional lead passes ---
-
-/// `(direction, unit offset)` for the four directional lead-pass actions.
-const DIRECTIONAL_PASSES: [(&str, (f32, f32)); 4] = [
-    ("ahead", (0.0, 1.0)),
-    ("behind", (0.0, -1.0)),
-    ("left", (-1.0, 0.0)),
-    ("right", (1.0, 0.0)),
-];
-
-fn directional_pass_script(direction: &str) -> String {
-    format!("function make_decision() return pass_{direction}_to(teammate(2)) end")
-}
-
-fn assert_kick_at(state: &ynwa_core::game::PlayerState, expected: (f32, f32), builtin: &str) {
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let Some(Decision::Kick { target, speed }) = state.current_decision() else {
-        panic!("Expected Kick, got: {:?}", state.current_decision());
-    };
-    use uom::si::length::meter;
-    let x = target.x.get::<meter>();
-    let z = target.z.get::<meter>();
-    assert!(
-        (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
-        "expected target {expected:?}, got ({x}, {z})"
-    );
-    assert!((speed - 17.0).abs() < 0.01, "pass speed must be 17 m/s");
-    assert_eq!(state.decision_reason.as_deref(), Some(builtin));
-}
+// --- tactical position globals ---
 
 #[test]
-fn test_directional_pass_leads_stationary_teammate() {
-    // Caller (30, 40), teammate (40, 52): 15.62 m at a friction-aware average speed of
-    // 15.20 m/s → t_est ≈ 1.028 s → 6.977 m of lead at AVG_PLAYER_SPEED = 6.79 m/s.
-    let teammate = (40.0, 52.0);
-    let lead = 6.977;
-
-    for (direction, (dx, dz)) in DIRECTIONAL_PASSES {
-        let state = run_pass(
-            (30.0, 40.0),
-            teammate,
-            (0.0, 0.0),
-            &directional_pass_script(direction),
-        );
-        let expected = (teammate.0 + dx * lead, teammate.1 + dz * lead);
-        assert_kick_at(&state, expected, &format!("pass_{direction}_to_#2"));
-    }
-}
-
-#[test]
-fn test_directional_pass_ignores_teammate_velocity() {
-    let caller = (30.0, 40.0);
-    let teammate = (40.0, 52.0);
-
-    for (direction, _) in DIRECTIONAL_PASSES {
-        let script = directional_pass_script(direction);
-        let stationary = run_pass(caller, teammate, (0.0, 0.0), &script);
-        let moving = run_pass(caller, teammate, (5.0, -2.0), &script);
-        assert_eq!(
-            kick_target(&stationary),
-            kick_target(&moving),
-            "{direction}: teammate velocity must not change the lead target"
-        );
-    }
-}
-
-#[test]
-fn test_directional_pass_caps_lead_time() {
-    // 72.3 m apart: the flight estimate exceeds MAX_LEAD_TIME, so the lead caps at
-    // AVG_PLAYER_SPEED * 1.5 s = 10.185 m.
-    let caller = (10.0, 10.0);
-    let teammate = (40.0, 80.0);
+fn test_tactical_position_globals_return_current_player_positions() {
     let cases = [
-        ("ahead", (40.0, 90.185)),
-        ("behind", (40.0, 69.815)),
-        ("left", (29.815, 80.0)),
-        ("right", (50.185, 80.0)),
+        ("basic", "basic_position", (10.0, 20.0)),
+        ("attack", "attack_position", (15.0, 40.0)),
+        ("defence", "defence_position", (5.0, 8.0)),
     ];
 
-    for (direction, expected) in cases {
-        let state = run_pass(
-            caller,
-            teammate,
-            (0.0, 0.0),
-            &directional_pass_script(direction),
-        );
-        assert_kick_at(&state, expected, &format!("pass_{direction}_to_#2"));
-    }
-}
-
-#[test]
-fn test_directional_pass_clamps_to_field_with_margin() {
-    let cases = [
-        // Caller (10, 90), teammate (10, 103.5): the lead crosses the far goal line.
-        ("ahead", (10.0, 90.0), (10.0, 103.5), (10.0, 103.615_38)),
-        // Caller (10, 12), teammate (10, 1.5): the lead crosses the own goal line.
-        ("behind", (10.0, 12.0), (10.0, 1.5), (10.0, 1.0)),
-        // Caller (10, 40), teammate (1, 40): the lead crosses the left touchline.
-        ("left", (10.0, 40.0), (1.0, 40.0), (1.0, 40.0)),
-        // Caller (57, 40), teammate (67, 40): the lead crosses the right touchline.
-        ("right", (57.0, 40.0), (67.0, 40.0), (67.0, 40.0)),
-    ];
-
-    for (direction, caller, teammate, expected) in cases {
-        let state = run_pass(
-            caller,
-            teammate,
-            (0.0, 0.0),
-            &directional_pass_script(direction),
-        );
-        assert_kick_at(&state, expected, &format!("pass_{direction}_to_#2"));
-    }
-}
-
-#[test]
-fn test_directional_pass_custom_reason() {
-    let teammate = (40.0, 52.0);
-
-    for (direction, _) in DIRECTIONAL_PASSES {
+    for (key, getter, expected) in cases {
         let script = format!(
-            "function make_decision() return pass_{direction}_to(teammate(2), \"build_up\") end"
+            r#"
+function make_decision()
+    context.me.tactical_positions["{key}"] = {{x = {x}, y = 0, z = {z}}}
+    local pos = {getter}()
+    assert(pos.x == {x} and pos.y == 0 and pos.z == {z}, "expected {key} position")
+    return run_to({getter}())
+end
+"#,
+            x = expected.0,
+            z = expected.1
         );
-        let state = run_pass((30.0, 40.0), teammate, (0.0, 0.0), &script);
-        assert!(state.last_error.is_none(), "{:?}", state.last_error);
-        assert_eq!(
-            state.decision_reason.as_deref(),
-            Some(format!("build_up | pass_{direction}_to_#2").as_str())
+        let state = run_caller(create_test_game_with_preambles(&script));
+        assert!(
+            state.last_error.is_none(),
+            "{getter}: {:?}",
+            state.last_error
+        );
+        let (x, z) = point_target(&state);
+        assert!(
+            (x - expected.0).abs() < 0.01 && (z - expected.1).abs() < 0.01,
+            "{getter}: expected {expected:?}, got ({x}, {z})"
         );
     }
 }
 
 #[test]
-fn test_internal_pass_helper_is_not_public() {
-    let script = r#"
-function make_decision()
-    assert(pass_to_with_velocity == nil, "the shared pass helper must stay local")
-    return {action = "stop"}
-end
-"#;
-    let state = run_caller(create_test_game_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-}
+fn test_tactical_position_globals_error_when_missing() {
+    let cases = [
+        ("basic", "basic_position"),
+        ("attack", "attack_position"),
+        ("defence", "defence_position"),
+    ];
 
-// --- run_to_start_position ---
-
-#[test]
-fn test_run_to_start_position() {
-    let script = r#"
+    for (key, getter) in cases {
+        let script = format!(
+            r#"
 function make_decision()
-    context.me.tactical_positions["start"] = {x = 10.0, y = 0, z = 20.0}
-    return run_to_start_position()
+    context.me.tactical_positions["{key}"] = nil
+    return {getter}()
 end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    let state = &game.state().player_states[0];
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
-    let (x, z) = point_target(state);
-    assert!(
-        (x - 10.0).abs() < 0.01 && (z - 20.0).abs() < 0.01,
-        "expected the start tactical position (10, 20), got ({x}, {z})"
-    );
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("run_to_start_position")
-    );
-}
-
-#[test]
-fn test_run_to_start_position_without_position_stops() {
-    let script = r#"
-function make_decision()
-    context.me.tactical_positions["start"] = nil
-    return run_to_start_position()
-end
-"#;
-    let mut game = create_test_game_with_preambles(script);
-    request_decisions_for_all(&mut game);
-    let dm = ScriptedDecisionMaker::new(&game).unwrap();
-    let mut ds = DecisionSystem::new().with_decision_maker(Box::new(dm));
-    ds.update(&mut game, 1.0);
-    let state = &game.state().player_states[0];
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision(), Some(Decision::Stop)));
-    assert_eq!(state.decision_reason.as_deref(), Some("no_start_position"));
-}
-
-#[test]
-fn test_run_to_attack_position_custom_reason() {
-    let script = r#"
-function make_decision()
-    context.me.tactical_positions["attack"] = {x = 15.0, y = 0, z = 15.0}
-    return run_to_attack_position("press")
-end
-"#;
-    let state = run_caller(create_test_game_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision(), Some(Decision::Run(_))));
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("press | run_to_attack_position")
-    );
-}
-
-#[test]
-fn test_run_to_attack_position_without_region_keeps_builtin_reason() {
-    let script = r#"
-function make_decision()
-    return run_to_attack_position("press")
-end
-"#;
-    let state = run_caller(create_test_game_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(state.current_decision(), Some(Decision::Stop)));
-    assert_eq!(state.decision_reason.as_deref(), Some("no_attack_position"));
-}
-
-#[test]
-fn test_run_to_attack_position_targets_tactical_position() {
-    let script = r#"
-function make_decision()
-    context.me.tactical_positions["attack"] = {x = 15.0, y = 0, z = 40.0}
-    return run_to_attack_position()
-end
-"#;
-    let state = run_caller(create_test_game_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let (x, z) = point_target(&state);
-    assert!(
-        (x - 15.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
-        "expected the attack tactical position (15, 40), got ({x}, {z})"
-    );
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("run_to_attack_position")
-    );
-}
-
-#[test]
-fn test_run_to_defence_position_targets_tactical_position() {
-    let script = r#"
-function make_decision()
-    context.me.tactical_positions["defence"] = {x = 15.0, y = 0, z = 30.0}
-    return run_to_defence_position()
-end
-"#;
-    let state = run_caller(create_test_game_with_preambles(script));
-    assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    let (x, z) = point_target(&state);
-    assert!(
-        (x - 15.0).abs() < 0.01 && (z - 30.0).abs() < 0.01,
-        "expected the defence tactical position (15, 30), got ({x}, {z})"
-    );
-    assert_eq!(
-        state.decision_reason.as_deref(),
-        Some("run_to_defence_position")
-    );
+"#
+        );
+        let state = run_caller(create_test_game_with_preambles(&script));
+        assert!(
+            state.last_error.is_some(),
+            "{getter} must error when `{key}` is missing"
+        );
+    }
 }
 
 // --- default_goalkeeper_with_ball ---
@@ -1955,18 +1740,28 @@ end
     place_player(&mut game, 1, 10.0, 20.0); // 10 m, below the 15 m threshold
     let state = run_caller(game);
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
-    assert!(matches!(
-        state.current_decision(),
-        Some(Decision::Kick { .. })
-    ));
-    assert!(
-        state
-            .decision_reason
-            .as_deref()
-            .unwrap_or("")
-            .starts_with("kick_to_goal("),
-        "expected a goal kick, got {:?}",
-        state.decision_reason
+    assert!(matches!(state.current_decision(), Some(Decision::Shoot)));
+    assert_eq!(state.decision_reason.as_deref(), Some("shoot_to_goal"));
+}
+
+#[test]
+fn test_default_goalkeeper_with_ball_fallback_composes_reason() {
+    let script = r#"
+function make_decision()
+    return default_goalkeeper_with_ball("clear")
+end
+"#;
+    use ynwa_core::team::Team;
+    let players = vec![make_player(Team::A, 1, script), make_player(Team::A, 2, "")];
+    let mut game = create_test_game_with_all_preambles(players);
+    place_player(&mut game, 0, 10.0, 10.0);
+    place_player(&mut game, 1, 10.0, 20.0);
+    let state = run_caller(game);
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    assert!(matches!(state.current_decision(), Some(Decision::Shoot)));
+    assert_eq!(
+        state.decision_reason.as_deref(),
+        Some("clear | shoot_to_goal")
     );
 }
 
@@ -2524,6 +2319,15 @@ function make_decision()
     assert(teammate_velocity == nil, "teammate_velocity must be internal")
     assert(opponent_velocity == nil, "opponent_velocity must be internal")
     assert(kick_to_position == nil, "kick_to_position must be internal")
+    assert(pass_ahead_to_internal == nil, "pass_ahead_to_internal must be internal")
+    assert(run_to_start_position == nil, "run_to_start_position must be removed")
+    assert(run_to_attack_position == nil, "run_to_attack_position must be removed")
+    assert(run_to_defence_position == nil, "run_to_defence_position must be removed")
+    assert(kick_to_opponent_goal == nil, "kick_to_opponent_goal must be removed")
+    assert(pass_ahead_to == nil, "pass_ahead_to must be removed")
+    assert(pass_behind_to == nil, "pass_behind_to must be removed")
+    assert(pass_left_to == nil, "pass_left_to must be removed")
+    assert(pass_right_to == nil, "pass_right_to must be removed")
     assert(ball_owner_number == nil, "ball_owner_number must be removed")
     assert(pass_to_teammate == nil, "pass_to_teammate must be removed")
     assert(pass_to_players_by_numbers == nil, "pass_to_players_by_numbers must be removed")
@@ -2790,6 +2594,7 @@ fn test_run_to_named_zone_targets_zone_center() {
 #[test]
 fn test_kick_to_position_clamps_to_field_and_composes_reason() {
     let (width, length) = football_field_size();
+    let margin = 1.0;
     let cases = [
         (
             "{x = 12.5, z = 34.5}",
@@ -2798,13 +2603,13 @@ fn test_kick_to_position_clamps_to_field_and_composes_reason() {
         ),
         (
             "{x = -5.0, z = 200.0}",
-            (0.0, length),
-            format!("kick_to_position(0.0,{length:.1})"),
+            (margin, length - margin),
+            format!("kick_to_position({margin:.1},{:.1})", length - margin),
         ),
         (
             "{x = 100.0, z = -3.0}",
-            (width, 0.0),
-            format!("kick_to_position({width:.1},0.0)"),
+            (width - margin, margin),
+            format!("kick_to_position({:.1},{margin:.1})", width - margin),
         ),
         (
             "{x = 1.0, z = 2.0}, \"corner\"",

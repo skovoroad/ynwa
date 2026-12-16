@@ -236,6 +236,7 @@ fn event_text(event: &JournalEvent) -> String {
                 },
                 Decision::Stop => "Stop".to_string(),
                 Decision::Kick { .. } => "Kick".to_string(),
+                Decision::Shoot => "Shoot".to_string(),
             };
             match reason {
                 Some(reason) => format!("{} {} ({})", player, decision, reason),

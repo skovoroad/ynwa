@@ -22,7 +22,7 @@ possessed_by = { team = "B", number = 2 }
 type = "decision_assigned"
 player = { team = "B", number = 1 }
 decision = "Kick"
-reason = "pass_behind_to_#2"
+reason = "kick_to_position(34.0,58.7)"
 target = { kind = "point", point = { x = 34, y = 0, z = 45.95848184 } }
 
 [[expect.journal]]

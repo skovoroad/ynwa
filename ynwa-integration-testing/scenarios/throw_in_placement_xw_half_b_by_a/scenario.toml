@@ -20,13 +20,13 @@ stage = "Play"
 type = "decision_assigned"
 player = { team = "A", number = 1 }
 decision = "Run"
-reason = "run_to_defence_position"
+reason = "run_to_position(35.3,37.9)"
 
 [[expect.journal]]
 type = "decision_assigned"
 player = { team = "A", number = 2 }
 decision = "Run"
-reason = "run_to_defence_position"
+reason = "run_to_position(32.7,37.9)"
 
 [[expect.journal]]
 type = "decision_assigned"
@@ -38,7 +38,7 @@ reason = "run_to_position(0.0,24.6)"
 type = "decision_assigned"
 player = { team = "B", number = 2 }
 decision = "Run"
-reason = "run_to_attack_position"
+reason = "run_to_position(32.7,77.2)"
 
 [[expect.journal]]
 type = "decision_assigned"

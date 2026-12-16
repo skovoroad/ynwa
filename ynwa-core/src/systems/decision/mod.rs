@@ -48,6 +48,7 @@ fn convert_decision_to_display_orientation(
             target: flip_point_orientation(target, field_width, field_height),
             speed: *speed,
         },
+        Decision::Shoot => Decision::Shoot,
     }
 }
 

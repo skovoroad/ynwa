@@ -121,7 +121,7 @@ A team tactic is stored as a directory with the following layout:
 ## 4. Authoring Best Practices
 
 1. **Factor shared logic into `preamble.fs`.** Keep individual `<handler>.fs` files short — often a single `use <block_name>` or a single `decision: <action>` — and put reusable tactical patterns (`press_or_defend`, `defender_with_ball`, `take_or_hold_attack`, etc.) in `preamble.fs`.
-2. **Compose behaviors with fall-through `use` blocks.** A block does not have to end in a `decision:`. For example, a `try_through_ball` block can scan forwards and execute `decision: pass_ahead_to p` if a good option exists, or fall through to the caller's fallback (such as dribbling or shooting) if none is found.
+2. **Compose behaviors with fall-through `use` blocks.** A block does not have to end in a `decision:`. For example, a `try_through_ball` block can scan forwards and execute `decision: kick_to position_ahead(pos = p, dist = 5)` if a good option exists, or fall through to the caller's fallback (such as dribbling or shooting) if none is found.
 3. **Guarantee a `decision:` on every handler path.** If a handler ends without executing a `decision:`, the player stops in place (`"no decision"`). End every top-level handler (or its final `use` block) with a clear fallback decision.
 4. **Use `because "..."` tags.** Short descriptive reasons (e.g., `decision: pass_to p because "switch flank"`) make tactical intent obvious and help when reading match logs.
 5. **Respect set-piece roles.**
@@ -136,7 +136,7 @@ A team tactic is stored as a directory with the following layout:
 The [`template/`](./template/) directory provides a valid, compilable starting point:
 
 - **Formation**: standard 4-4-2 baseline (`01` GK; `02`–`05` defenders; `06`–`09` midfielders; `10`–`11` forwards).
-- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_attack`) and `opponent_has_set_piece.fs` (`decision: run_to_defence_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
+- **Set pieces**: all 8 mandatory fixed keys are present for every player using their base 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_attack`) and `opponent_has_set_piece.fs` (`decision: run_to defence_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
 - **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate`, which is `90` for the goalkeeper (`01`) and `50`–`60` for outfield players (`02`–`11`).
 - **FootballScript files**:
   - `preamble.fs` defines two shared blocks: `not_implemented` (placeholder) and `take_or_hold_attack` (throw-in setup).

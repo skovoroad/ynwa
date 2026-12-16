@@ -6,19 +6,19 @@ block press_or_attack
     if is_among_closest_to_ball(count = press_count) then
         decision: chase_ball
     end if
-    decision: run_to_attack_position
+    decision: run_to attack_position
 end block
 block press_or_defend
     if is_among_closest_to_ball(count = press_count) then
         decision: chase_ball
     end if
-    decision: run_to_defence_position
+    decision: run_to defence_position
 end block
 block take_or_hold_attack
     if is_among_closest_to_ball(count = 1) then
         decision: run_to ball_position because "take set piece"
     end if
-    decision: run_to_attack_position because "set-piece shape"
+    decision: run_to attack_position because "set-piece shape"
 end block
 block defender_with_ball
     for p in midfielders
@@ -36,7 +36,7 @@ block midfielder_with_ball
 end block
 block forward_with_ball
     if my_position in shooting_zone then
-        decision: kick_to_opponent_goal
+        decision: shoot_to_goal
     end if
     decision: run_to shooting_zone
 end block

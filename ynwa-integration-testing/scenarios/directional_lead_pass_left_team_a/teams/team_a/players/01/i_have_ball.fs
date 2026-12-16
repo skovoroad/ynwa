@@ -1,1 +1,1 @@
-decision: pass_left_to teammate 2
+decision: kick_to position_left(pos = teammate 2, dist = 5.34310184)

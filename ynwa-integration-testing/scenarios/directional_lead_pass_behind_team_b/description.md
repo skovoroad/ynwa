@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Checks that `pass_behind_to(teammate(2))` leads a stationary team B receiver one
+Checks that `kick_to position_behind(pos = teammate 2, dist = 5.34310184)` leads a stationary team B receiver one
 `AVG_PLAYER_SPEED * t_est` in the `behind` direction even though the receiver has no
 velocity at the moment the pass is decided. The pass is struck diagonally from the side of the
 receiver's running line, so a pass without the lead would miss the receiver by about 5.3 m.
@@ -17,7 +17,7 @@ receiver's running line, so a pass without the lead would miss the receiver by a
 
 ## Action
 
-- On the first tick player 1 calls `pass_behind_to(teammate(2))` while player 2 starts sprinting
+- On the first tick player 1 calls `kick_to position_behind(pos = teammate 2, dist = 5.34310184)` while player 2 starts sprinting
   `behind` at 6.79 m/s (`speed_rate = 50`, matching `AVG_PLAYER_SPEED`).
 - The kick targets `{ x = 34, y = 0, z = 45.95848184 }`, 5.34 m ahead of player 2's current position. The lead makes
   the ball travel exactly the passer-to-receiver distance, so it reaches the target at the same
@@ -25,7 +25,7 @@ receiver's running line, so a pass without the lead would miss the receiver by a
 
 ## Checks
 
-- The passer gets a `Kick` decision whose reason is `pass_behind_to_#2` and whose target is
+- The passer gets a `Kick` decision whose reason is `kick_to_position(34.0,58.7)` and whose target is
   the explicit directional lead point, 5.34 m ahead of the receiver rather than at their feet.
 - A `KickOutcome` is recorded for the passer.
 - Player 2 captures the pass on the run: a `PossessionChange` gives the ball to team B #2

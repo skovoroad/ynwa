@@ -47,6 +47,7 @@ pub fn parse_decision(
 
     match action {
         "stop" => Ok((Decision::Stop, reason)),
+        "shoot" => Ok((Decision::Shoot, reason)),
         "run" => {
             let target_type = value
                 .get("target_type")
@@ -227,6 +228,14 @@ mod tests {
             }
             _ => panic!("Expected Run with Point"),
         }
+    }
+
+    #[test]
+    fn test_parse_shoot_decision() {
+        let json = json!({"action": "shoot", "reason": "open"});
+        let (decision, reason) = parse_decision(&json).unwrap();
+        assert!(matches!(decision, Decision::Shoot));
+        assert_eq!(reason.as_deref(), Some("open"));
     }
 
     #[test]

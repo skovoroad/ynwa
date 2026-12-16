@@ -696,6 +696,7 @@ fn decision_matches(expected: &str, actual: &Decision) -> bool {
         Decision::Run(_) => "Run",
         Decision::Stop => "Stop",
         Decision::Kick { .. } => "Kick",
+        Decision::Shoot => "Shoot",
     };
     expected == actual
 }

@@ -135,7 +135,7 @@ impl DecisionSystem {
         let player_number = game.config().players[player_index].number;
 
         let (decision, reason, last_error) = match decision_result {
-            Ok((decision @ Decision::Kick { .. }, reason)) => {
+            Ok((decision @ (Decision::Kick { .. } | Decision::Shoot), reason)) => {
                 let display = convert_decision_to_display_orientation(
                     &decision,
                     player_team,

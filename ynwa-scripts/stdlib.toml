@@ -13,6 +13,21 @@ type = "position"
 lua_fn = "ball_position"
 
 [[globals]]
+name = "basic_position"
+type = "position"
+lua_fn = "basic_position"
+
+[[globals]]
+name = "attack_position"
+type = "position"
+lua_fn = "attack_position"
+
+[[globals]]
+name = "defence_position"
+type = "position"
+lua_fn = "defence_position"
+
+[[globals]]
 name = "opponent_penalty_area"
 type = "area"
 lua_fn = "opponent_penalty_area"
@@ -176,20 +191,8 @@ name = "chase_ball"
 lua_fn = "chase_ball"
 
 [[actions]]
-name = "kick_to_opponent_goal"
-lua_fn = "kick_to_opponent_goal"
-
-[[actions]]
-name = "run_to_start_position"
-lua_fn = "run_to_start_position"
-
-[[actions]]
-name = "run_to_attack_position"
-lua_fn = "run_to_attack_position"
-
-[[actions]]
-name = "run_to_defence_position"
-lua_fn = "run_to_defence_position"
+name = "shoot_to_goal"
+lua_fn = "shoot_to_goal"
 
 [[actions]]
 name = "stop"
@@ -211,26 +214,6 @@ lua_fn = "default_set_piece_kick"
 name = "pass_to"
 arg_types = ["player"]
 lua_fn = "pass_to"
-
-[[actions]]
-name = "pass_ahead_to"
-arg_types = ["player"]
-lua_fn = "pass_ahead_to"
-
-[[actions]]
-name = "pass_behind_to"
-arg_types = ["player"]
-lua_fn = "pass_behind_to"
-
-[[actions]]
-name = "pass_left_to"
-arg_types = ["player"]
-lua_fn = "pass_left_to"
-
-[[actions]]
-name = "pass_right_to"
-arg_types = ["player"]
-lua_fn = "pass_right_to"
 
 [[actions]]
 name = "run_to"

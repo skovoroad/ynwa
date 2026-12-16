@@ -1,1 +1,1 @@
-decision: run_to_attack_position
+decision: run_to attack_position

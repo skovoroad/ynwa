@@ -1,1 +1,1 @@
-decision: kick_to_opponent_goal
+decision: shoot_to_goal

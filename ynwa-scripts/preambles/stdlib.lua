@@ -61,13 +61,6 @@ do
         }
     end
 
-    -- Action: run to a tactical position point {x, y, z}.
-    local function run_to_tactical_position(pos, reason)
-        return {action="run", target_type="point",
-                target={x=pos.x, z=pos.z, y=0},
-                reason=reason}
-    end
-
     -- Join a team-supplied reason with the action's built-in reason.
     local function compose_reason(custom, builtin)
         if custom == nil or custom == "" then return builtin end
@@ -186,6 +179,12 @@ do
         return kick_to_position(target, PASS_SPEED, compose_reason(reason, builtin_prefix .. number))
     end
 
+    -- Internal forward-lead pass helper used by restart defaults.
+    local function pass_ahead_to_internal(player, reason)
+        return pass_to_with_velocity(pass_target_number(player),
+            {x = 0.0, z = AVG_PLAYER_SPEED}, "pass_ahead_to_#", reason)
+    end
+
     -- Yields `players` ordered by `key_fn`, preserving input order on equal keys.
     local function make_order_by(players, key_fn, descending)
         local ordered = {}
@@ -291,6 +290,27 @@ do
     -- Grid region covering cells `from` through `to` (inclusive).
     function region(from, to)
         return {from = from, to = to}
+    end
+
+    -- My `basic` tactical position as an opaque position.
+    function basic_position()
+        local pos = my_tactical_positions()["basic"]
+        if pos == nil then error("basic_position: missing 'basic' tactical position") end
+        return pos
+    end
+
+    -- My `attack` tactical position as an opaque position.
+    function attack_position()
+        local pos = my_tactical_positions()["attack"]
+        if pos == nil then error("attack_position: missing 'attack' tactical position") end
+        return pos
+    end
+
+    -- My `defence` tactical position as an opaque position.
+    function defence_position()
+        local pos = my_tactical_positions()["defence"]
+        if pos == nil then error("defence_position: missing 'defence' tactical position") end
+        return pos
     end
 
     -- Opponent penalty area in team orientation.
@@ -652,7 +672,7 @@ do
             point = {x = (target.min_x + target.max_x) / 2, z = (target.min_z + target.max_z) / 2}
             builtin = string.format("kick_to_area(%.1f,%.1f)", point.x, point.z)
         else
-            point = clamp_to_field(target, 0.0)
+            point = clamp_to_field(target, PASS_FIELD_MARGIN)
             builtin = string.format("kick_to_position(%.1f,%.1f)", point.x, point.z)
         end
 
@@ -665,71 +685,19 @@ do
         return pass_to_with_velocity(number, teammate_velocity(number), "pass_to_#", reason)
     end
 
-    -- Returns a Kick decision leading the teammate one average player speed ahead of their position.
-    function pass_ahead_to(player, reason)
-        return pass_to_with_velocity(pass_target_number(player),
-            {x = 0.0, z = AVG_PLAYER_SPEED}, "pass_ahead_to_#", reason)
-    end
-
-    -- Returns a Kick decision leading the teammate one average player speed behind their position.
-    function pass_behind_to(player, reason)
-        return pass_to_with_velocity(pass_target_number(player),
-            {x = 0.0, z = -AVG_PLAYER_SPEED}, "pass_behind_to_#", reason)
-    end
-
-    -- Returns a Kick decision leading the teammate one average player speed to their left.
-    function pass_left_to(player, reason)
-        return pass_to_with_velocity(pass_target_number(player),
-            {x = -AVG_PLAYER_SPEED, z = 0.0}, "pass_left_to_#", reason)
-    end
-
-    -- Returns a Kick decision leading the teammate one average player speed to their right.
-    function pass_right_to(player, reason)
-        return pass_to_with_velocity(pass_target_number(player),
-            {x = AVG_PLAYER_SPEED, z = 0.0}, "pass_right_to_#", reason)
-    end
-
-    -- Returns a Kick decision aimed at the center of the opponent's goal.
-    -- Works transparently for both teams: get_opponent_goal() handles coordinate perspective.
-    function kick_to_opponent_goal(reason)
-        local goal = get_opponent_goal()
-        local target = {
-            x = (goal.min_x + goal.max_x) / 2,
-            z = (goal.min_z + goal.max_z) / 2,
-        }
-        local builtin = string.format("kick_to_goal(%.1f,%.1f)", target.x, target.z)
-        return kick_to_position(target, GAME_DATA.physics.max_kick_speed, compose_reason(reason, builtin))
+    -- Returns a Shoot decision aimed at a sampled point inside the opponent goal mouth.
+    function shoot_to_goal(reason)
+        return {action = "shoot", reason = compose_reason(reason, "shoot_to_goal")}
     end
 
     -- -----------------------------------------------------------------------------
     -- Tactical actions  (use my_tactical_positions() or tactical profile)
     -- -----------------------------------------------------------------------------
 
-    -- Action: run to "start" tactical position
-    function run_to_start_position(reason)
-        local pos = my_tactical_positions()["start"]
-        if pos == nil then return stop("no_start_position") end
-        return run_to_tactical_position(pos, compose_reason(reason, "run_to_start_position"))
-    end
-
-    -- Action: run to "attack" tactical position
-    function run_to_attack_position(reason)
-        local pos = my_tactical_positions()["attack"]
-        if pos == nil then return stop("no_attack_position") end
-        return run_to_tactical_position(pos, compose_reason(reason, "run_to_attack_position"))
-    end
-
-    -- Action: run to "defence" tactical position
-    function run_to_defence_position(reason)
-        local pos = my_tactical_positions()["defence"]
-        if pos == nil then return stop("no_defence_position") end
-        return run_to_tactical_position(pos, compose_reason(reason, "run_to_defence_position"))
-    end
-
     -- Action: stay on the goal line at defence Z, tracking ball X clamped to goal width.
     function default_goalkeeper_cover_position(reason)
         local defence = my_tactical_positions()["defence"]
-        if defence == nil then return run_to_defence_position() end
+        if defence == nil then return stop("no_defence_position") end
         local goal = get_own_goal()
         local target_z = defence.z
         -- clamp ball X to goal post positions so keeper never steps outside
@@ -753,10 +721,10 @@ do
             end
         end
         if best == nil then
-            return kick_to_opponent_goal()
+            return shoot_to_goal(reason)
         end
         if is_kick_off() or is_goal_kick() then
-            return pass_ahead_to(best, reason)
+            return pass_ahead_to_internal(best, reason)
         end
         return pass_to(best, reason)
     end
@@ -772,7 +740,7 @@ do
             error("default_set_piece_kick: no teammates to pass to")
         end
         if is_kick_off() or is_goal_kick() then
-            return pass_ahead_to(nearest, reason)
+            return pass_ahead_to_internal(nearest, reason)
         end
         return pass_to(nearest, reason)
     end

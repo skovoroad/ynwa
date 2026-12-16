@@ -45,6 +45,7 @@ pub enum Decision {
     Run(DecisionTarget),
     Stop,
     Kick { target: Point3D, speed: f32 }, // Reference kick speed in m/s
+    Shoot,
 }
 
 /// Decision lifecycle of a single player. Encodes the three former flag fields

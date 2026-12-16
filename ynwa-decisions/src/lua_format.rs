@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 /// - `{action = "run", target_type = "region", target = {from = "A5", to = "C7"}}` for region
 /// - `{action = "run", target_type = "point", target = {x = 10.5, z = 20.0}}` for point
 /// - `{action = "kick", target = {x = 50.0, z = 30.0}}` for kicking towards point
+/// - `{action = "shoot"}` for shooting at the opponent goal
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 pub enum LuaDecision {
@@ -26,6 +27,7 @@ pub enum LuaDecision {
     Kick {
         target: serde_json::Value,
     },
+    Shoot,
 }
 
 #[cfg(test)]
@@ -100,6 +102,19 @@ mod tests {
                 // Success
             }
             _ => panic!("Expected Kick"),
+        }
+    }
+
+    #[test]
+    fn test_lua_decision_shoot() {
+        let cases = [
+            json!({"action": "shoot"}),
+            json!({"action": "shoot", "reason": "open"}),
+        ];
+
+        for json in cases {
+            let decision: LuaDecision = serde_json::from_value(json).unwrap();
+            assert!(matches!(decision, LuaDecision::Shoot));
         }
     }
 }

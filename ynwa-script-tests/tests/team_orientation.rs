@@ -216,19 +216,19 @@ fn test_directional_pass_actions_are_symmetric_across_teams() {
     let caller = (20.0, 30.0);
     let teammate = (40.0, 50.0);
     let ball = (0.0, 0.0, 0.0, 0.0);
-    // 28.28 m apart caps the lead at MAX_LEAD_TIME → 6.79 m/s * 1.5 s = 10.185 m.
-    let lead = 10.185;
+    let offset = 5.0;
     // Team A keeps display coordinates; Team B's target is the 180-degree opposite offset.
     let cases = [
-        ("ahead", (40.0, 50.0 + lead), (40.0, 50.0 - lead)),
-        ("behind", (40.0, 50.0 - lead), (40.0, 50.0 + lead)),
-        ("left", (40.0 - lead, 50.0), (40.0 + lead, 50.0)),
-        ("right", (40.0 + lead, 50.0), (40.0 - lead, 50.0)),
+        ("ahead", (40.0, 50.0 + offset), (40.0, 50.0 - offset)),
+        ("behind", (40.0, 50.0 - offset), (40.0, 50.0 + offset)),
+        ("left", (40.0 - offset, 50.0), (40.0 + offset, 50.0)),
+        ("right", (40.0 + offset, 50.0), (40.0 - offset, 50.0)),
     ];
 
     for (direction, expected_a, expected_b) in cases {
-        let script =
-            format!("function make_decision() return pass_{direction}_to(teammate(2)) end");
+        let script = format!(
+            "function make_decision() return kick_to(position_{direction}(teammate(2), 5.0)) end"
+        );
         let decision_a = run_caller_decision(Team::A, &script, caller, teammate, (4.0, 6.0), ball);
         let decision_b = run_caller_decision(Team::B, &script, caller, teammate, (4.0, 6.0), ball);
 

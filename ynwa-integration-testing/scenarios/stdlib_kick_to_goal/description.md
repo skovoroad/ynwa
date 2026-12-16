@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Legacy preliminary scenario: a player scripted with the standard library's `kick_to_opponent_goal()` scores.
+Legacy preliminary scenario: a player scripted with the standard library's `shoot_to_goal()` scores.
 
 ## Initial state
 
@@ -12,7 +12,7 @@ Legacy preliminary scenario: a player scripted with the standard library's `kick
 
 ## Action
 
-Team A's script returns a kick towards the opponent's goal.
+Team A's script returns a shot towards the opponent's goal.
 
 ## Checks
 

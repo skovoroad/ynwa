@@ -962,8 +962,17 @@ fn test_play_accepts_kick_decision_without_error() {
 // ── Restart stage: taker-only dispatch and forced kick fallback ────────────
 
 fn make_restart_game_with_teammates() -> Game {
+    make_restart_game_with_taker_team(Team::A)
+}
+
+fn make_restart_game_with_taker_team(taker_team: Team) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
     let start_region = GridCell::new(1, 1).unwrap();
+    let opponent_team = if taker_team == Team::A {
+        Team::B
+    } else {
+        Team::A
+    };
 
     let player = |team: Team, number: u32| {
         PlayerDef::new(
@@ -978,10 +987,10 @@ fn make_restart_game_with_teammates() -> Game {
     let config = GameConfig {
         field,
         players: vec![
-            player(Team::A, 1),
-            player(Team::A, 2),
-            player(Team::A, 3),
-            player(Team::B, 1),
+            player(taker_team, 1),
+            player(taker_team, 2),
+            player(taker_team, 3),
+            player(opponent_team, 1),
         ],
         ball: BallDef::default(),
         referees: vec![RefereeDef::default()],
@@ -1095,5 +1104,90 @@ fn test_restart_falls_back_to_nearest_teammate_on_error() {
             assert_eq!(*speed, 17.0);
         }
         other => panic!("expected Pending(Kick) toward nearest teammate, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_setup_rejects_shoot_with_stop_fallback() {
+    let calls = Arc::new(Mutex::new(0));
+    let mut game = GameBuilder::new(create_test_config(), deterministic_rng())
+        .with_stage(GameStage::Setup("throw in".to_string()))
+        .build();
+    let journal = attach_journal(&mut game);
+    let mut system = DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+        calls: Arc::clone(&calls),
+        decision: Decision::Shoot,
+    }));
+
+    game.state.player_states[0].decision = DecisionState::Requested;
+    system.update(&mut game, 2.5);
+
+    assert_eq!(*calls.lock().unwrap(), 1);
+    let state = &game.state.player_states[0];
+    assert!(state.last_error.is_some());
+    assert_eq!(state.decision, DecisionState::Pending(Decision::Stop));
+    assert_eq!(state.decision_reason, None);
+    assert_eq!(state.last_decision_time, 2.5);
+    assert!(journal.borrow().iter().any(|entry| matches!(
+        &entry.event,
+        JournalEvent::DecisionAssigned {
+            player_index: 0,
+            decision: Decision::Stop,
+            reason: None,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn test_restart_passes_through_shoot_without_orientation_flip() {
+    for team in [Team::A, Team::B] {
+        let mut game = make_restart_game_with_taker_team(team);
+        let journal = attach_journal(&mut game);
+        let mut system =
+            DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+                calls: Arc::new(Mutex::new(0)),
+                decision: Decision::Shoot,
+            }));
+
+        system.update(&mut game, 1.0);
+
+        let state = &game.state.player_states[0];
+        assert!(state.last_error.is_none());
+        assert_eq!(state.decision, DecisionState::Pending(Decision::Shoot));
+        assert_eq!(state.decision_reason.as_deref(), Some("setup-decision"));
+        assert!(journal.borrow().iter().any(|entry| matches!(
+            &entry.event,
+            JournalEvent::DecisionAssigned {
+                player_index: 0,
+                decision: Decision::Shoot,
+                reason: Some(reason),
+                ..
+            } if reason == "setup-decision"
+        )));
+    }
+}
+
+#[test]
+fn test_play_accepts_shoot_without_orientation_flip() {
+    for team in [Team::A, Team::B] {
+        let mut config = create_test_config();
+        config.players[0].team = team;
+        let mut game = GameBuilder::new(config, deterministic_rng())
+            .with_stage(GameStage::Play)
+            .build();
+        let mut system =
+            DecisionSystem::new().with_decision_maker(Box::new(CountingDecisionMaker {
+                calls: Arc::new(Mutex::new(0)),
+                decision: Decision::Shoot,
+            }));
+
+        game.state.player_states[0].decision = DecisionState::Requested;
+        system.update(&mut game, 1.0);
+
+        let state = &game.state.player_states[0];
+        assert!(state.last_error.is_none());
+        assert_eq!(state.decision, DecisionState::Pending(Decision::Shoot));
+        assert_eq!(state.decision_reason.as_deref(), Some("setup-decision"));
     }
 }

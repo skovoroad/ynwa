@@ -510,9 +510,12 @@ fn serializes_registry_deterministically() {
     );
 }
 
-const BUILTIN_GLOBALS: [(&str, Type); 14] = [
+const BUILTIN_GLOBALS: [(&str, Type); 17] = [
     ("my_position", Type::Position),
     ("ball_position", Type::Position),
+    ("basic_position", Type::Position),
+    ("attack_position", Type::Position),
+    ("defence_position", Type::Position),
     ("opponent_penalty_area", Type::Area),
     ("own_penalty_area", Type::Area),
     ("left_half", Type::Area),
@@ -580,24 +583,28 @@ const BUILTIN_FUNCTIONS: [ExpectedFunction; 13] = [
     ),
 ];
 
-const BUILTIN_ZERO_ARG_ACTIONS: [&str; 9] = [
+const BUILTIN_ZERO_ARG_ACTIONS: [&str; 6] = [
     "chase_ball",
-    "kick_to_opponent_goal",
-    "run_to_start_position",
-    "run_to_attack_position",
-    "run_to_defence_position",
+    "shoot_to_goal",
     "stop",
     "default_goalkeeper_with_ball",
     "default_goalkeeper_cover_position",
     "default_set_piece_kick",
 ];
 
-const BUILTIN_ONE_ARG_ACTIONS: [ExpectedParam; 7] = [
+const RETIRED_ACTIONS: [&str; 8] = [
+    "run_to_start_position",
+    "run_to_attack_position",
+    "run_to_defence_position",
+    "kick_to_opponent_goal",
+    "pass_ahead_to",
+    "pass_behind_to",
+    "pass_left_to",
+    "pass_right_to",
+];
+
+const BUILTIN_ONE_ARG_ACTIONS: [ExpectedParam; 3] = [
     ("pass_to", &[Type::Player]),
-    ("pass_ahead_to", &[Type::Player]),
-    ("pass_behind_to", &[Type::Player]),
-    ("pass_left_to", &[Type::Player]),
-    ("pass_right_to", &[Type::Player]),
     ("run_to", &[Type::Position, Type::Area]),
     ("kick_to", &[Type::Position, Type::Area]),
 ];
@@ -654,7 +661,7 @@ fn builtin_covers_agreed_functions() {
 fn builtin_covers_agreed_actions() {
     let registry = StdlibRegistry::builtin();
 
-    assert_eq!(registry.actions.len(), 16);
+    assert_eq!(registry.actions.len(), 9);
     for name in BUILTIN_ZERO_ARG_ACTIONS {
         let symbol = registry
             .action(name)
@@ -677,6 +684,13 @@ fn builtin_covers_agreed_actions() {
                 arg: ActionArg::One(arg_types.to_vec()),
                 lua_fn: name.to_string(),
             }
+        );
+    }
+    for name in RETIRED_ACTIONS {
+        assert!(registry.action(name).is_none(), "`{name}` must be retired");
+        assert!(
+            !registry.contains_name(name),
+            "`{name}` must not be reserved"
         );
     }
 }
@@ -704,9 +718,9 @@ fn builtin_covers_agreed_order_by_keys() {
 fn builtin_reserves_every_catalog_name() {
     let registry = StdlibRegistry::builtin();
 
-    assert_eq!(registry.globals.len(), 14);
+    assert_eq!(registry.globals.len(), 17);
     assert_eq!(registry.functions.len(), 13);
-    assert_eq!(registry.actions.len(), 16);
+    assert_eq!(registry.actions.len(), 9);
     assert_eq!(registry.order_by_keys.len(), 4);
 
     for (name, _) in BUILTIN_GLOBALS {
@@ -731,12 +745,14 @@ fn builtin_serializes_all_sections() {
     let registry = StdlibRegistry::builtin();
 
     let value = serde_json::to_value(&registry).expect("serializable builtin registry");
-    assert_eq!(value["globals"].as_object().unwrap().len(), 14);
+    assert_eq!(value["globals"].as_object().unwrap().len(), 17);
     assert_eq!(value["functions"].as_object().unwrap().len(), 13);
-    assert_eq!(value["actions"].as_object().unwrap().len(), 16);
+    assert_eq!(value["actions"].as_object().unwrap().len(), 9);
     assert_eq!(value["order_by_keys"].as_object().unwrap().len(), 4);
 
     assert_eq!(value["globals"]["left_half"]["type"], "area");
+    assert_eq!(value["globals"]["basic_position"]["type"], "position");
+    assert_eq!(value["actions"]["shoot_to_goal"]["arg"], "none");
     assert_eq!(value["globals"]["is_kick_off"]["lua_fn"], "is_kick_off");
     assert_eq!(
         value["functions"]["distance"]["params"],

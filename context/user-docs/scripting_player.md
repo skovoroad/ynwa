@@ -105,6 +105,9 @@ Read directly by name — **do not** add `()`.
 |---|---|---|
 | `my_position` | `position` | Current player's position |
 | `ball_position` | `position` | Current ball position |
+| `basic_position` | `position` | My `basic` play position from `tactical.toml` |
+| `attack_position` | `position` | My `attack` play position from `tactical.toml` |
+| `defence_position` | `position` | My `defence` play position from `tactical.toml` |
 | `opponent_penalty_area` | `area` | Opponent's penalty area |
 | `own_penalty_area` | `area` | Own penalty area |
 | `left_half` | `area` | Left half of the pitch (`0 <= X < width / 2`) |
@@ -148,29 +151,22 @@ Invoked as `decision: <action> [arg] [because <string_expr>]`.
 |---|---|
 | `stop` | Stop in place |
 | `chase_ball` | Run to intercept the ball, leading a moving ball based on its velocity (and friction when free) clamped inside the pitch |
-| `kick_to_opponent_goal` | Shoot at the center of the opponent's goal at maximum shot power (scaled by the player's `shot_power`) |
-| `run_to_start_position` | Legacy lookup of the player's `start` tactical position. Team loading no longer registers `start`, so loaded teams stop with reason `"no_start_position"` |
-| `run_to_attack_position` | Run to the center of the player's `attack` tactical position (single cell) in `tactical.toml` |
-| `run_to_defence_position` | Run to the center of the player's `defence` tactical position (single cell) in `tactical.toml` |
-| `default_set_piece_kick` | Pass to the nearest teammate (excluding me); uses `pass_ahead_to` on `kick off` and `goal kick`, otherwise `pass_to` |
-| `default_goalkeeper_cover_position` | Stay on the goal line at `defence` Z, tracking the ball's X clamped to the goal posts |
-| `default_goalkeeper_with_ball` | Pass to the nearest teammate at least `15` m away (using `pass_ahead_to` on `kick off` and `goal kick`, otherwise `pass_to`); if none, `kick_to_opponent_goal` |
+| `shoot_to_goal` | Shoot at the opponent's goal at the player's maximum kick speed; the engine samples an aim point inside the goal mouth before applying `shot_accuracy` spread |
+| `default_set_piece_kick` | Pass to the nearest teammate (excluding me); leads one average player speed forward on `kick off` and `goal kick`, otherwise uses `pass_to` |
+| `default_goalkeeper_cover_position` | Stay on the goal line at the `defence` position's Z, tracking the ball's X clamped to the goal posts (falls back to `stop("no_defence_position")` if `defence` is missing) |
+| `default_goalkeeper_with_ball` | Pass to the nearest teammate at least `15` m away (leads forward on `kick off` and `goal kick`, otherwise uses `pass_to`); if none, `shoot_to_goal` |
 
 #### One-Argument Actions
 
 | Action | Argument Type | Behavior |
 |---|---|---|
 | `run_to` | `position \| area` | Run to a `position` (clamped to the pitch), a grid `region`, or the center of a named zone (`area`) |
-| `kick_to` | `position \| area` | Kick at pass reference speed (`17` m/s) toward a `position` (clamped to the pitch), or the center of a grid `region` / named zone (`area`) |
+| `kick_to` | `position \| area` | Kick at pass reference speed (`17` m/s) toward a `position` (clamped `1` m inside the pitch), or the center of a grid `region` / named zone (`area`) |
 | `pass_to` | `player` (teammate) | Pass at `17` m/s leading the teammate by their current velocity (friction-aware flight time, capped at `1.5` s, clamped `1` m inside the pitch) |
-| `pass_ahead_to` | `player` (teammate) | Pass at `17` m/s leading one average player speed **ahead** (toward opponent goal) of the teammate's position, ignoring their current velocity |
-| `pass_behind_to` | `player` (teammate) | Pass at `17` m/s leading one average player speed **behind** (toward own goal) of the teammate's position |
-| `pass_left_to` | `player` (teammate) | Pass at `17` m/s leading one average player speed to the teammate's **left** |
-| `pass_right_to` | `player` (teammate) | Pass at `17` m/s leading one average player speed to the teammate's **right** |
 
 **Notes on passing:**
-- All `pass_*_to` actions require a **teammate**; passing an `opponent` raises a runtime error.
-- Directional passes (`pass_ahead_to`, `pass_behind_to`, `pass_left_to`, `pass_right_to`) ignore the teammate's current velocity and lead in the chosen cardinal direction. This is especially useful on restarts (`kick off`, `goal kick`) when teammates are stationary at the moment of the kick but about to sprint forward.
+- `pass_to` requires a **teammate**; passing an `opponent` raises a runtime error.
+- Directional passes are composed from `kick_to` and a directional position offset, e.g. `decision: kick_to position_ahead(pos = teammate 2, dist = 5)`. `position_*` clamps to the pitch and `kick_to` clamps the final target `1` m inside the touchlines and goal lines.
 
 ### 4.4 `order by` Sort Keys
 

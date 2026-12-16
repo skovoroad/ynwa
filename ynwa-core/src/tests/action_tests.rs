@@ -1,6 +1,6 @@
 use super::*;
-use crate::field::zones::Point3D;
-use crate::field::Field;
+use crate::field::zones::{Point3D, Rectangle, ZoneGeometry};
+use crate::field::{Field, Zone};
 use crate::game::{
     BallDef, DecisionState, DecisionTarget, GameBuilder, GameConfig, PlayerDef, RefereeDef,
     TACTICAL_POSITION_BASIC,
@@ -12,9 +12,49 @@ use crate::systems::movement::calculate_velocity;
 use crate::team::Team;
 use crate::test_utils::{attach_journal, deterministic_rng, SequenceRngManager};
 use std::collections::HashMap;
+use uom::si::length::meter;
 
 fn create_test_game() -> Game {
     create_test_game_with_player_stats(100, 50, 50, 50, 50)
+}
+
+const TEST_GOAL_WIDTH: f32 = 7.32;
+const TEST_GOAL_DEPTH: f32 = 2.5;
+
+fn add_goal_zones(field: &mut Field) {
+    let width = field.width().get::<meter>();
+    let length = field.length().get::<meter>();
+    let x_min = (width - TEST_GOAL_WIDTH) / 2.0;
+    let x_max = x_min + TEST_GOAL_WIDTH;
+    field.add_zone(Zone::new(
+        "goal",
+        Some(Team::A),
+        ZoneGeometry::Rectangle(Rectangle::from_meters(x_min, -TEST_GOAL_DEPTH, x_max, 0.0)),
+    ));
+    field.add_zone(Zone::new(
+        "goal",
+        Some(Team::B),
+        ZoneGeometry::Rectangle(Rectangle::from_meters(
+            x_min,
+            length,
+            x_max,
+            length + TEST_GOAL_DEPTH,
+        )),
+    ));
+}
+
+fn goal_zone_center(field: &Field, team: Team) -> Point3D {
+    let zone = field
+        .get_zone("goal", Some(team))
+        .expect("goal zone must exist");
+    match &zone.geometry {
+        ZoneGeometry::Rectangle(rect) => Point3D::from_meters(
+            (rect.min.x.get::<meter>() + rect.max.x.get::<meter>()) / 2.0,
+            0.0,
+            (rect.min.z.get::<meter>() + rect.max.z.get::<meter>()) / 2.0,
+        ),
+        _ => panic!("goal zone must be a rectangle"),
+    }
 }
 
 fn create_test_game_config(
@@ -24,7 +64,8 @@ fn create_test_game_config(
     shot_power: u32,
     shot_accuracy: u32,
 ) -> GameConfig {
-    let field = Field::from_meters(100.0, 60.0, 26, 11);
+    let mut field = Field::from_meters(100.0, 60.0, 26, 11);
+    add_goal_zones(&mut field);
 
     let start_region = GridCell::new(1, 1).unwrap();
 
@@ -75,6 +116,17 @@ fn create_test_game_with_player_stats(
 fn create_test_game_with_rng(shot_power: u32, shot_accuracy: u32, sequence: Vec<f32>) -> Game {
     let config = create_test_game_config(100, 50, 50, shot_power, shot_accuracy);
     GameBuilder::new(config, Box::new(SequenceRngManager::new(sequence))).build()
+}
+
+fn create_test_game_for_team(
+    team: Team,
+    shot_power: u32,
+    shot_accuracy: u32,
+    rng: Box<dyn crate::rng::RngManager>,
+) -> Game {
+    let mut config = create_test_game_config(100, 50, 50, shot_power, shot_accuracy);
+    config.players[0].team = team;
+    GameBuilder::new(config, rng).build()
 }
 
 fn create_test_game_with_two_players() -> Game {
@@ -651,4 +703,110 @@ fn test_ignored_kick_is_not_recorded() {
     system.update(&mut game, 1.0);
 
     assert!(collection.borrow().is_empty());
+}
+
+fn assert_shot_direction(game: &Game, ball: Point3D, aim: Point3D, speed: f32) {
+    let dx = aim.x.get::<meter>() - ball.x.get::<meter>();
+    let dz = aim.z.get::<meter>() - ball.z.get::<meter>();
+    let length = (dx * dx + dz * dz).sqrt();
+    let expected =
+        Velocity3D::from_meters_per_second(dx / length * speed, 0.0, dz / length * speed);
+    let actual = game.state.ball_state.velocity;
+    assert!(
+        (actual.x.get::<meter_per_second>() - expected.x.get::<meter_per_second>()).abs() < 0.01,
+        "x velocity mismatch: expected {}, got {}",
+        expected.x.get::<meter_per_second>(),
+        actual.x.get::<meter_per_second>()
+    );
+    assert_eq!(actual.y.get::<meter_per_second>(), 0.0);
+    assert!(
+        (actual.z.get::<meter_per_second>() - expected.z.get::<meter_per_second>()).abs() < 0.01,
+        "z velocity mismatch: expected {}, got {}",
+        expected.z.get::<meter_per_second>(),
+        actual.z.get::<meter_per_second>()
+    );
+}
+
+#[test]
+fn test_shoot_at_zero_temperature_aims_at_opponent_goal_center() {
+    // (team, ball z): Team A attacks goal_b (z = length), Team B attacks goal_a (z = 0).
+    let cases = [(Team::A, 50.0), (Team::B, 10.0)];
+
+    for (team, ball_z) in cases {
+        let mut game = create_test_game_for_team(team, 100, 100, deterministic_rng());
+        let ball = Point3D::from_meters(50.0, 0.0, ball_z);
+        game.state.ball_state.possessed_by = Some(0);
+        game.state.ball_state.position = ball;
+        game.state.player_states[0].decision = DecisionState::Pending(Decision::Shoot);
+
+        ActionSystem::new().update(&mut game, 1.0);
+
+        let opponent = if team == Team::A { Team::B } else { Team::A };
+        let aim = goal_zone_center(&game.config().field, opponent);
+        assert_shot_direction(&game, ball, aim, kick_speed(100));
+        assert_eq!(game.state.ball_state.possessed_by, None);
+        assert_eq!(game.state.ball_state.possession_cooldown_until, 1.2);
+        assert_eq!(
+            game.state.player_states[0].decision,
+            DecisionState::Active(Decision::Shoot)
+        );
+    }
+}
+
+#[test]
+fn test_shoot_samples_goal_mouth_before_accuracy_deviation() {
+    let ball = Point3D::from_meters(50.0, 0.0, 50.0);
+    let goal = goal_zone_center(&game_field(), Team::B);
+    let half_span = (TEST_GOAL_WIDTH / 2.0) - GOAL_POST_MARGIN;
+
+    // Raw RNG draws: aim, speed spread, angular deviation. 0.5 keeps spread/deviation at zero.
+    let cases = [
+        (vec![1.0, 0.0, 0.5], 50.0 + half_span),
+        (vec![0.5, 0.0, 0.5], 50.0),
+        (vec![0.0, 0.0, 0.5], 50.0 - half_span),
+    ];
+
+    for (sequence, expected_aim_x) in cases {
+        let mut game = create_test_game_for_team(
+            Team::A,
+            100,
+            100,
+            Box::new(SequenceRngManager::new(sequence.clone())),
+        );
+        game.state.ball_state.possessed_by = Some(0);
+        game.state.ball_state.position = ball;
+        game.state.player_states[0].decision = DecisionState::Pending(Decision::Shoot);
+
+        ActionSystem::new().update(&mut game, 0.0);
+
+        let aim = Point3D::from_meters(expected_aim_x, 0.0, goal.z.get::<meter>());
+        assert_shot_direction(&game, ball, aim, kick_speed(100));
+    }
+}
+
+fn game_field() -> Field {
+    let mut field = Field::from_meters(100.0, 60.0, 26, 11);
+    add_goal_zones(&mut field);
+    field
+}
+
+#[test]
+fn test_shoot_without_possession_is_noop_and_not_recorded() {
+    let mut game = create_test_game_for_team(Team::A, 100, 100, deterministic_rng());
+    let collection = attach_journal(&mut game);
+    let ball_velocity = Velocity3D::from_meters_per_second(1.0, 0.0, 2.0);
+    game.state.ball_state.possessed_by = None;
+    game.state.ball_state.position = Point3D::from_meters(50.0, 30.0, 0.0);
+    game.state.ball_state.velocity = ball_velocity;
+    game.state.player_states[0].decision = DecisionState::Pending(Decision::Shoot);
+
+    ActionSystem::new().update(&mut game, 1.0);
+
+    assert_eq!(game.state.ball_state.velocity, ball_velocity);
+    assert_eq!(game.state.ball_state.possessed_by, None);
+    assert!(collection.borrow().is_empty());
+    assert_eq!(
+        game.state.player_states[0].decision,
+        DecisionState::Active(Decision::Shoot)
+    );
 }

@@ -313,6 +313,7 @@ fn decisions_round_trip() {
             target: Point3D::from_meters(34.0, 0.0, 52.3),
             speed: 17.0,
         },
+        Decision::Shoot,
     ];
 
     for decision in decisions {

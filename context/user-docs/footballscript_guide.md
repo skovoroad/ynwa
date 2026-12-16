@@ -158,7 +158,7 @@ Zero-argument state queries are **globals**, not functions:
 ```fs
 # Valid:
 if is_ball_behind and my_position in own_half then
-    decision: run_to_defence_position
+    decision: run_to defence_position
 end if
 
 # INVALID (compile error — do not add parentheses to globals):
@@ -173,11 +173,11 @@ end if
 
 ```fs
 if my_position in opponent_penalty_area then
-    decision: kick_to_opponent_goal because "in box"
+    decision: shoot_to_goal because "in box"
 else if distance(from = my_position, to = ball_position) < 10 then
     decision: chase_ball because "close press"
 else
-    decision: run_to_defence_position
+    decision: run_to defence_position
 end if
 ```
 
@@ -222,7 +222,7 @@ Examples:
 
 ```fs
 decision: chase_ball
-decision: kick_to_opponent_goal because "clear shot"
+decision: shoot_to_goal because "clear shot"
 decision: pass_to p because "free midfielder"
 decision: run_to position_ahead(pos = ball_position, dist = 6) because "overlap"
 decision: kick_to region L36:O39 because "cross to box"
@@ -266,7 +266,7 @@ end block
 block midfielder_with_ball
     use try_forward_pass
     if my_position in opponent_penalty_area then
-        decision: kick_to_opponent_goal
+        decision: shoot_to_goal
     end if
     decision: run_to opponent_penalty_area
 end block
@@ -299,6 +299,6 @@ The compiler reports non-blocking warnings for:
 4. Are all `preamble.fs` top-level items strictly `block ... end block` or pure literal `let` constants?
 5. Are all player `.fs` files bare statements (no `block` declarations)?
 6. Are all `region` bounds within `A1`–`Z40` with `from <= to`, and all player numbers in `1..11`?
-7. Does every `pass_*_to` target a **teammate** (never an `opponent`)?
+7. Does every `pass_to` target a **teammate** (never an `opponent`)?
 8. Does every handler reach a `decision:` on all paths?
 
