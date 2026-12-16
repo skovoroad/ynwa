@@ -164,21 +164,35 @@ fn duplicate_control_events_are_idempotent() {
 }
 
 #[test]
-fn shots_count_kick_to_goal_decisions() {
+fn shots_count_shoot_decisions() {
     let cases = [
-        (Team::A, "kick_to_goal(50.0,30.0)"),
-        (Team::B, "kick_to_goal(10.0,20.0)"),
+        (Team::A, "shoot_to_goal"),
+        (Team::A, "clear | shoot_to_goal"),
+        (Team::B, "shoot_to_goal"),
+        (Team::B, "clear | shoot_to_goal"),
     ];
 
     for (team, reason) in cases {
-        let stats = compute_match_stats(&[kick(1.0, team, reason)], 1.0);
-        assert_eq!(stats.team(team).shots, 1, "{team:?}");
-        assert_eq!(stats.team(team.opposite()).shots, 0, "{team:?}");
+        let shot = decision(1.0, team, Decision::Shoot, reason);
+        let stats = compute_match_stats(&[shot], 1.0);
+        assert_eq!(stats.team(team).shots, 1, "{team:?} {reason}");
+        assert_eq!(stats.team(team.opposite()).shots, 0, "{team:?} {reason}");
     }
 }
 
 #[test]
-fn shots_require_a_kick_to_goal_reason_and_a_kick_decision() {
+fn kick_to_goal_reason_does_not_count_as_a_shot() {
+    let kick_to_goal = kick(1.0, Team::A, "kick_to_goal(50.0,30.0)");
+    let pass = kick(1.0, Team::A, "pass_to_9");
+
+    for entry in [kick_to_goal, pass] {
+        let stats = compute_match_stats(std::slice::from_ref(&entry), 1.0);
+        assert_eq!(stats.team_a.shots, 0, "{entry:?}");
+    }
+}
+
+#[test]
+fn run_decision_with_kick_to_goal_reason_does_not_count_as_a_shot() {
     let run_to_goal = decision(
         1.0,
         Team::A,
@@ -187,12 +201,9 @@ fn shots_require_a_kick_to_goal_reason_and_a_kick_decision() {
         )),
         "kick_to_goal(50.0,30.0)",
     );
-    let cases = [kick(1.0, Team::A, "pass_to_9"), run_to_goal];
 
-    for entry in cases {
-        let stats = compute_match_stats(std::slice::from_ref(&entry), 1.0);
-        assert_eq!(stats.team_a.shots, 0, "{entry:?}");
-    }
+    let stats = compute_match_stats(&[run_to_goal], 1.0);
+    assert_eq!(stats.team_a.shots, 0);
 }
 
 #[test]

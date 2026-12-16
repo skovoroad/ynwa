@@ -8,9 +8,6 @@ use ynwa_core::team::Team;
 /// `JournalEvent::External` kind used for ball control interval events.
 pub const FOOTBALL_STAT_EVENT_KIND: &str = "ball_control_event";
 
-/// Prefix of `DecisionAssigned.reason` for a shot at the opponent's goal.
-const KICK_TO_GOAL_REASON: &str = "kick_to_goal";
-
 /// Prefix of `DecisionAssigned.reason` for a pass attempt.
 const PASS_REASON: &str = "pass_to_";
 
@@ -105,17 +102,21 @@ impl StatsAccumulator {
             }
             JournalEvent::DecisionAssigned {
                 team,
+                decision: Decision::Shoot,
+                ..
+            } => {
+                self.teams[team_index(*team)].shots += 1;
+            }
+            JournalEvent::DecisionAssigned {
+                team,
                 decision: Decision::Kick { .. },
                 reason: Some(reason),
                 ..
             } => {
-                let tally = &mut self.teams[team_index(*team)];
-                if reason.starts_with(KICK_TO_GOAL_REASON) {
-                    tally.shots += 1;
-                }
                 if reason.starts_with(PASS_REASON) {
-                    tally.passes += 1;
-                    self.pending_passes[team_index(*team)] += 1;
+                    let index = team_index(*team);
+                    self.teams[index].passes += 1;
+                    self.pending_passes[index] += 1;
                 }
             }
             JournalEvent::PossessionChange {

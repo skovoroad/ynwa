@@ -57,6 +57,10 @@ During `Play` and `Restart`, `FootballGameManager` SHALL record `JournalEvent::E
 - **WHEN** the journal records `BallControlAchieved { A }` at `t1`, `BallControlLost { A }` at `t2`, and a second `BallControlLost { A }` at `t3` with no intervening achievement
 - **THEN** team A possession time is `t2 - t1` and the second loss adds neither possession nor free-ball time
 
+#### Scenario: Shots count shoot decisions
+- **WHEN** a `DecisionAssigned` carries `decision = Shoot` for a player of team A
+- **THEN** team A's shot count increments by one, regardless of the attached reason and whether the shot is saved, blocked, or misses
+
 #### Scenario: Passes count pass_to decisions
 - **WHEN** a `DecisionAssigned` carries `decision = Kick` and a `reason` beginning with `"pass_to_"` for a player of team A
 - **THEN** team A's pass count increments by one
