@@ -24,9 +24,10 @@ The FootballScript standard library currently exposes 16 `decision:` actions, ma
 - `football-script`: Update the builtin `StdlibRegistry` catalog (`ynwa-scripts/stdlib.toml`) to add `basic_position`, `attack_position`, `defence_position`, and `shoot_to_goal`, and remove the 8 retired actions.
   - Modifies scenario: *Builtin registry loads and covers the agreed stdlib catalog*.
 - `scripting-and-protocols`: Update `stdlib.lua` public API, clamping rules, and `ynwa-script-tests` coverage for the new globals, `shoot_to_goal`, `kick_to` field margin, and removed actions.
-  - Modifies scenarios: *Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch*, *Unified `kick_to` for `position`, grid `region`, and named zone*, *Reference kick speed selection in `stdlib.lua`*, *Directional lead-targeted pass actions* (removed), and *Declarative stdlib registry stays in sync with Lua preambles*.
-- `core-simulation`: Add deterministic-RNG aim-point selection across the opponent goal mouth for goal shots before applying `shot_accuracy` angular spread.
+  - Modifies scenarios: *Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch*, *Unified `kick_to` for `position`, grid `region`, and named zone*, *Reference kick speed selection in `stdlib.lua`*, and *Directional lead-targeted pass actions* (removed).
+- `core-simulation`: Add deterministic-RNG aim-point selection across the opponent goal mouth for goal shots before applying `shot_accuracy` angular spread, and allow `Decision::Shoot` on restart.
   - Adds scenario: *Goal shot selects an aim point inside the goal mouth before applying `shot_accuracy` deviation*.
+  - Modifies scenario: *Restart stage executes only taker decision and falls back to nearest-teammate pass on non-Kick or error*.
 
 ## Impact
 
