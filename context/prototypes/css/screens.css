@@ -170,11 +170,17 @@
 }
 
 /* =====================================================================
-   MODAL: MY TEAMS (Two-column: Create OR Select)
+   MODAL: SELECT TEAM FOR EDITING (Existing teams list only)
    ===================================================================== */
 .dialog-card.modal-teams {
-  width: 780px;
+  width: 440px;
   max-width: 94vw;
+}
+
+.teams-single-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .dialog-card.modal-guide {

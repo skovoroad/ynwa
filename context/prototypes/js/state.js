@@ -5,15 +5,19 @@
   const { TEMPLATES } = App.Config;
   const { buildSampleTeams } = App.Model;
 
-  // Start with 0 own teams to demonstrate first-time onboarding (toggleable on Home)
+  const initialTeams = buildSampleTeams();
+
   const state = {
-    teams: [],
-    activeTeamId: null,
+    teams: initialTeams,
+    activeTeamId: initialTeams[0].id,
     activeTacticId: null,
     activeVersionId: null,
     selectedPlayerNum: 9,
     activeHandlerId: 'i_have_ball',
     pitchMode: 'base_attack',
+    editorTab: 'code', // 'code' | 'squad'
+    skillsViewMode: 'by_player', // 'by_player' | 'by_skill'
+    selectedSkillId: 'speed_rate',
     dirty: false,
     hoverCell: null,
     createTemplateId: TEMPLATES[0].id,
@@ -22,15 +26,14 @@
   };
 
   const matchSelection = {
-    mySide: 'home', // 'home' | 'away'
-    myTeamId: 'arsenal',
-    myTacticId: null,
-    oppTeamId: 'bournemouth',
-    oppSearch: '',
+    leftTeamId: initialTeams[0].id,
+    rightTeamId: initialTeams[1].id,
+    leftSearch: '',
+    rightSearch: '',
   };
 
-  // Built-in opponents catalog (always available on Match Setup even with 0 own teams)
-  const BUILTIN_OPPONENTS = buildSampleTeams();
+  // Built-in opponents catalog (kept for demo match compatibility)
+  const BUILTIN_OPPONENTS = initialTeams;
 
   function getActiveTeam() {
     return state.teams.find((t) => t.id === state.activeTeamId) || state.teams[0];
@@ -51,20 +54,18 @@
   }
 
   function getAvailableOpponents() {
-    const ownIds = new Set(state.teams.map((t) => t.id));
-    return [...state.teams, ...BUILTIN_OPPONENTS.filter((t) => !ownIds.has(t.id))];
+    return state.teams;
   }
 
   function getMatchPair() {
-    const opponents = getAvailableOpponents();
-    const myTeam = state.teams.find((t) => t.id === matchSelection.myTeamId) || state.teams[0];
-    const oppTeam = opponents.find((t) => t.id === matchSelection.oppTeamId) || opponents[1] || opponents[0];
-    const myTac = myTeam.tactics.find((t) => t.id === matchSelection.myTacticId) || myTeam.tactics[0];
-    const oppTac = oppTeam.tactics[0];
-    if (matchSelection.mySide === 'home') {
-      return { teamA: myTeam, tacA: myTac, teamB: oppTeam, tacB: oppTac };
-    }
-    return { teamA: oppTeam, tacA: oppTac, teamB: myTeam, tacB: myTac };
+    const teamA = state.teams.find((t) => t.id === matchSelection.leftTeamId) || state.teams[0];
+    const teamB = state.teams.find((t) => t.id === matchSelection.rightTeamId) || state.teams[1] || state.teams[0];
+    return {
+      teamA,
+      tacA: teamA.tactics[0],
+      teamB,
+      tacB: teamB.tactics[0],
+    };
   }
 
   App.State = {

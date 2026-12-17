@@ -112,54 +112,20 @@
   </section>
 
   <!-- =================================================================
-       MODAL: MY TEAMS (Two-column: Create OR Select)
+       MODAL: SELECT TEAM FOR EDITING (Existing teams list only)
        ================================================================= -->
   <div id="modal-teams" class="modal-backdrop">
     <div class="dialog-card modal-surface modal-teams">
       <div class="modal-top modal-teams-top">
-        <h3 class="modal-title">Мои команды</h3>
+        <h3 class="modal-title">Выбор команды</h3>
         <button id="btn-close-teams-modal" class="btn-ghost modal-close-btn" aria-label="Закрыть">✕</button>
       </div>
 
       <div class="dialog-body modal-teams-body">
-        <div class="teams-split">
-          <!-- Left column: Create new team -->
-          <div class="teams-col">
-            <span class="teams-col-label">Создать новую</span>
-
-            <div class="teams-col-content">
-              <div>
-                <input id="input-team-name" class="w-full" type="text" placeholder="Введите название команды" aria-label="Название команды" autocomplete="off">
-                <div id="create-team-error" class="field-error"></div>
-              </div>
-
-              <div class="teams-templates-block">
-                <label class="field-label">Шаблон тактики</label>
-                <div id="create-template-grid" class="template-grid"></div>
-              </div>
-            </div>
-
-            <button id="btn-confirm-create" class="btn-ide-primary teams-col-action">Создать →</button>
-          </div>
-
-          <!-- Center divider: OR -->
-          <div class="teams-or-col" aria-hidden="true">
-            <span class="teams-or-line"></span>
-            <span class="teams-or-badge">ИЛИ</span>
-            <span class="teams-or-line"></span>
-          </div>
-
-          <!-- Right column: Select existing team -->
-          <div class="teams-col" id="teams-select-col">
-            <span class="teams-col-label">Выбрать существующую</span>
-
-            <div class="teams-col-content">
-              <input id="input-select-search" class="w-full" type="text" placeholder="Поиск по названию..." autocomplete="off">
-              <div id="select-team-list" class="team-list teams-select-list"></div>
-            </div>
-
-            <button id="btn-confirm-select" class="btn-ide-primary teams-col-action" disabled>Выбрать →</button>
-          </div>
+        <div class="teams-single-col" id="teams-select-col">
+          <input id="input-select-search" class="w-full" type="text" placeholder="Поиск по названию..." autocomplete="off">
+          <div id="select-team-list" class="team-list teams-select-list"></div>
+          <button id="btn-confirm-select" class="btn-ide-primary teams-col-action" disabled>Выбрать →</button>
         </div>
       </div>
     </div>
@@ -179,17 +145,21 @@
           <span id="editor-team-name" class="editor-team-name">Arsenal</span>
         </div>
 
-        <div class="toolbar-tactic-group">
-          <select id="select-tactic" class="select-tactic" data-tooltip="Тактика команды"></select>
-          <button id="btn-new-tactic" class="btn-toolbar-add" data-tooltip="Новая тактика из шаблона" aria-label="Новая тактика">+</button>
-        </div>
+        <div class="toolbar-tactic-box" id="toolbar-tactic-controls" aria-label="Выбор тактики и версии">
+          <div class="toolbar-tactic-field">
+            <span class="toolbar-field-label">Тактика</span>
+            <select id="select-tactic" class="select-tactic" data-tooltip="Тактика команды"></select>
+            <button id="btn-new-tactic" class="btn-toolbar-add" data-tooltip="Новая тактика из шаблона" aria-label="Новая тактика">+</button>
+          </div>
 
-        <div class="toolbar-divider"></div>
+          <div class="toolbar-box-divider"></div>
 
-        <div class="toolbar-version-group">
-          <select id="select-version" class="select-version" data-tooltip="Версия тактики"></select>
-          <button id="btn-new-version" class="btn-toolbar-add btn-version-sub" data-tooltip="Новая версия (клон текущей)" aria-label="Новая версия">+</button>
-          <button id="btn-primary-version" class="btn-primary-star" data-tooltip="Основная версия для матчей" aria-label="Основная версия">★</button>
+          <div class="toolbar-tactic-field">
+            <span class="toolbar-field-label">Версия</span>
+            <select id="select-version" class="select-version" data-tooltip="Версия тактики"></select>
+            <button id="btn-new-version" class="btn-toolbar-add btn-version-sub" data-tooltip="Новая версия (клон текущей)" aria-label="Новая версия">+</button>
+            <button id="btn-primary-version" class="btn-primary-star" data-tooltip="Основная версия для матчей" aria-label="Основная версия">★</button>
+          </div>
         </div>
       </div>
 
@@ -202,117 +172,176 @@
       </div>
     </header>
 
+    <!-- Dedicated prominent tab bar below toolbar -->
+    <nav class="editor-tabbar" id="editor-mode-tabs" role="tablist" aria-label="Разделы редактора команды">
+      <button class="editor-tab-btn active" role="tab" aria-selected="true" data-editor-tab="code" data-tooltip="Преамбула команды и обработчики игроков (Ctrl+1)">
+        <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+          <path d="M6.5 5L3 9l3.5 4M11.5 5L15 9l-3.5 4M10 3.5l-2 11"/>
+        </svg>
+        <span>Задания игроков</span>
+        <span class="tab-shortcut">Ctrl+1</span>
+      </button>
+
+      <button class="editor-tab-btn" role="tab" aria-selected="false" data-editor-tab="squad" data-tooltip="Расстановка игроков на 2D-поле и настройка их скиллов (Ctrl+2)">
+        <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+          <rect x="2.5" y="2.5" width="13" height="13" rx="1"/>
+          <path d="M2.5 9h13"/>
+          <circle cx="9" cy="9" r="2.2"/>
+        </svg>
+        <span>Тактическая тренировка</span>
+        <span class="tab-shortcut">Ctrl+2</span>
+      </button>
+    </nav>
+
     <div class="editor-workspace">
-      <!-- Left strip: 6 pitch mode SVG icons (3 pairs: Play, Corners, Restart) -->
-      <aside class="icon-strip" id="pitch-mode-strip">
-        <button class="strip-btn active" data-pitch-mode="base_attack" data-tooltip="База и атака — основная позиция и смещение в атаку" aria-label="База и атака">
-          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
-            <circle cx="9" cy="13.5" r="2.2" fill="currentColor" stroke="none"/>
-            <path d="M9 10V3M5.5 6.2L9 2.7l3.5 3.5"/>
-          </svg>
-        </button>
-        <button class="strip-btn" data-pitch-mode="base_defense" data-tooltip="База и защита — основная позиция и смещение в защиту" aria-label="База и защита">
-          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
-            <circle cx="9" cy="4.5" r="2.2" fill="currentColor" stroke="none"/>
-            <path d="M9 8v7M5.5 11.8L9 15.3l3.5-3.5"/>
-          </svg>
-        </button>
+      <!-- TAB 2: TACTICAL TRAINING (Left: 2D tactical pitch | Right: Player/Team Skills) -->
+      <div id="editor-tab-squad" class="editor-tab-panel" role="tabpanel">
+        <!-- Left strip: 6 pitch modes grouped as pure-text list -->
+        <aside class="icon-strip mode-text-strip" id="pitch-mode-strip" aria-label="Режим расстановки">
+          <span class="strip-group-label">Игра</span>
+          <button class="strip-btn active" data-pitch-mode="base_attack" data-tooltip="База и атака — основная позиция и смещение в атаку">Атака</button>
+          <button class="strip-btn" data-pitch-mode="base_defense" data-tooltip="База и защита — основная позиция и смещение в защиту">Защита</button>
 
-        <div class="icon-strip-divider"></div>
+          <span class="strip-group-label">Угловые</span>
+          <button class="strip-btn" data-pitch-mode="corner_opp" data-tooltip="Угловой в атаке — у ворот соперника">Наш</button>
+          <button class="strip-btn" data-pitch-mode="corner_own" data-tooltip="Угловой в защите — у своих ворот">Чужой</button>
 
-        <button class="strip-btn" data-pitch-mode="corner_opp" data-tooltip="Угловой в атаке — у ворот соперника" aria-label="Угловой в атаке">
-          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-            <path d="M3.5 15.5V3M3.5 3l5.5 2-5.5 2"/>
-            <path d="M12.5 15V8.5M10.2 10.8L12.5 8.5l2.3 2.3"/>
-          </svg>
-        </button>
-        <button class="strip-btn" data-pitch-mode="corner_own" data-tooltip="Угловой в защите — у своих ворот" aria-label="Угловой в защите">
-          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-            <path d="M3.5 15.5V3M3.5 3l5 1.8-5 1.8"/>
-            <path d="M12.2 8.2L15.5 9.4V12C15.5 13.8 14.1 15 12.2 15.7C10.3 15 8.9 13.8 8.9 12V9.4L12.2 8.2Z"/>
-          </svg>
-        </button>
+          <span class="strip-group-label">Ввод мяча</span>
+          <button class="strip-btn" data-pitch-mode="restart_own" data-tooltip="Ввод мяча (свой) — база и смещение при своём вводе">Свой</button>
+          <button class="strip-btn" data-pitch-mode="restart_opp" data-tooltip="Ввод мяча (чужой) — база и смещение при чужом вводе">Чужой</button>
+        </aside>
 
-        <div class="icon-strip-divider"></div>
+        <!-- Left panel: vertical 2D tactical pitch (26x40 grid) -->
+        <div class="pitch-pane" id="squad-pitch-pane">
+          <div class="pitch-header">
+            <span id="pitch-mode-title" class="pitch-mode-title">Базовый сеттинг</span>
+            <div class="panel-header-right">
+              <span id="pitch-cell-readout">Клетка: — · Игрок #09</span>
+              <button class="help-btn" data-help="pitch" data-tooltip="Справка по тактическому полю">?</button>
+            </div>
+          </div>
 
-        <button class="strip-btn" data-pitch-mode="restart_own" data-tooltip="Ввод мяча (свой) — база и смещение при своём вводе" aria-label="Ввод мяча (свой)">
-          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-            <path d="M2.5 14h13"/>
-            <circle cx="6.5" cy="14" r="1.9" fill="var(--bg-canvas)"/>
-            <path d="M9.5 11.2V4.2M6.8 6.8L9.5 4.1l2.7 2.7"/>
-          </svg>
-        </button>
-        <button class="strip-btn" data-pitch-mode="restart_opp" data-tooltip="Ввод мяча (чужой) — база и смещение при чужом вводе" aria-label="Ввод мяча (чужой)">
-          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-            <path d="M2.5 4h13"/>
-            <circle cx="6.5" cy="4" r="1.9" fill="var(--bg-canvas)"/>
-            <path d="M9.5 6.8v7M6.8 11.2L9.5 13.9l2.7-2.7"/>
-          </svg>
-        </button>
-      </aside>
+          <div class="pitch-canvas-wrap">
+            <canvas id="tactical-canvas"></canvas>
+          </div>
 
-      <!-- Left panel: vertical 2D tactical pitch (26x40 grid) -->
-      <div class="pitch-pane">
-        <div class="pitch-header">
-          <span id="pitch-mode-title" class="pitch-mode-title">Базовый сеттинг</span>
-          <div class="panel-header-right">
-            <span id="pitch-cell-readout">Клетка: — · Игрок #09</span>
-            <button class="help-btn" data-help="pitch" data-tooltip="Справка по тактическому полю">?</button>
+          <div class="pitch-legend">
+            <div class="legend-items" id="pitch-legend-items">
+              <span><span class="legend-dot" style="background: #10b981;"></span>Стандартная</span>
+              <span><span class="legend-dot" style="background: #38bdf8;"></span>Атака ↑</span>
+            </div>
           </div>
         </div>
 
-        <div class="pitch-canvas-wrap">
-          <canvas id="tactical-canvas"></canvas>
-        </div>
+        <div id="squad-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
 
-        <div class="pitch-legend">
-          <div class="legend-items" id="pitch-legend-items">
-            <span><span class="legend-dot" style="background: #10b981;"></span>Стандартная</span>
-            <span><span class="legend-dot" style="background: #38bdf8;"></span>Атака ↑</span>
+        <!-- Right panel: Skills (synced with pitch player selection; By Player / By Skill modes) -->
+        <div class="skills-pane">
+          <div class="skills-pane-header">
+            <div class="skills-pane-head-left">
+              <span class="skills-pane-title">Скиллы</span>
+              <div class="skills-axis-toggle" id="skills-axis-toggle">
+                <button class="skills-axis-btn active" data-skills-axis="by_player">По игроку</button>
+                <button class="skills-axis-btn" data-skills-axis="by_skill">По скиллу</button>
+              </div>
+            </div>
+            <div class="panel-header-right">
+              <span id="skills-detail-summary" class="skills-summary-pill">Сумма: 0 куб.</span>
+              <button class="help-btn" data-help="skills" data-tooltip="Справка по скиллам игроков">?</button>
+            </div>
+          </div>
+
+          <div class="skills-pane-body">
+            <!-- Skill selector strip (visible in 'by_skill' mode) -->
+            <div id="skills-picker-bar" class="skills-picker-bar" hidden></div>
+
+            <div class="skills-context-bar">
+              <div class="skills-detail-title-group">
+                <h3 id="skills-detail-title" class="skills-detail-title">Игрок #09</h3>
+                <span id="skills-detail-desc" class="skills-detail-desc">Кликните игрока на поле слева для переключения</span>
+              </div>
+              <div class="skills-tier-legend" aria-hidden="true">
+                <span class="skills-tier-caption">Уровни:</span>
+                <div id="skills-tier-scale" class="skills-tier-scale"></div>
+              </div>
+            </div>
+
+            <div id="skills-detail-list" class="skills-detail-list"></div>
           </div>
         </div>
       </div>
 
-      <div id="editor-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
-
-      <!-- Right panel: 3 collapsible code sections -->
-      <div class="code-pane">
-        <div class="accordion-section sec-handler open" id="sec-handler">
-          <div class="accordion-header" data-toggle="sec-handler">
-            <div class="accordion-header-left">
-              <span class="accordion-chevron">▾</span>
-              <span id="handler-section-title">Мяч у меня</span>
-            </div>
-            <div class="panel-header-right">
-              <span id="handler-player-meta" class="accordion-meta">Игрок #09</span>
-              <button class="help-btn" data-help="handler" data-tooltip="Справка по обработчикам">?</button>
+      <!-- TAB 1: PLAYER INSTRUCTIONS (Left: Team Preamble full height | Right: Mini-pitch + Skills, Player Handlers, AI prompt | Bottom: Errors) -->
+      <div id="editor-tab-code" class="editor-tab-panel code-tab-panel active" role="tabpanel">
+        <div class="code-tab-columns" id="code-tab-columns">
+          <!-- Left column: Team Preamble (full height) -->
+          <div class="code-left-col" id="code-left-col">
+            <div class="code-panel-box sec-preamble" id="sec-preamble">
+              <div class="code-panel-header">
+                <div class="accordion-header-left">
+                  <span>Команда</span>
+                </div>
+                <div class="panel-header-right">
+                  <span id="preamble-lines" class="accordion-meta">0 строк</span>
+                  <button class="help-btn" data-help="preamble" data-tooltip="Справка по преамбуле команды">?</button>
+                </div>
+              </div>
+              <div class="code-panel-body">
+                <textarea id="code-preamble" class="code-textarea" spellcheck="false"></textarea>
+              </div>
             </div>
           </div>
-          <div class="accordion-body handler-body">
-            <aside class="icon-strip in-handler" id="handler-strip"></aside>
-            <textarea id="code-handler" class="code-textarea" spellcheck="false"></textarea>
+
+          <div id="code-col-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
+
+          <!-- Right column: Player overview (mini-pitch + read-only skills) -> Handlers -> AI prompt -->
+          <div class="code-right-col" id="code-right-col">
+            <div class="code-player-overview">
+              <div class="mini-pitch-block">
+                <div class="mini-pitch-header">
+                  <span class="mini-pitch-title">Выбор игрока</span>
+                  <span id="mini-pitch-selected" class="mini-pitch-selected">#09 (ПН)</span>
+                </div>
+                <div class="mini-pitch-wrap">
+                  <canvas id="code-mini-pitch"></canvas>
+                </div>
+              </div>
+
+              <div class="code-player-skills-block">
+                <div class="mini-pitch-header">
+                  <span id="code-skills-title" class="mini-pitch-title">Скиллы · Игрок 9</span>
+                  <span class="code-skills-readonly">только чтение</span>
+                </div>
+                <div id="code-player-skills-table" class="code-skills-table"></div>
+              </div>
+            </div>
+
+            <div class="code-panel-box sec-handler" id="sec-handler">
+              <div class="code-panel-header">
+                <div class="accordion-header-left">
+                  <span id="handler-section-title">Игрок 9: мяч у меня</span>
+                </div>
+                <div class="panel-header-right">
+                  <button class="help-btn" data-help="handler" data-tooltip="Справка по обработчикам">?</button>
+                </div>
+              </div>
+              <div class="code-panel-body handler-body">
+                <aside class="icon-strip in-handler" id="handler-strip"></aside>
+                <textarea id="code-handler" class="code-textarea" spellcheck="false"></textarea>
+              </div>
+            </div>
+
+            <div class="code-ai-box" id="code-ai-box">
+              <div class="code-ai-header">
+                <span class="code-ai-title">Диалог с ИИ</span>
+                <span class="code-ai-badge">скоро</span>
+              </div>
+              <textarea id="code-ai-input" class="code-ai-input" rows="5" placeholder="Запрос к ИИ-ассистенту по коду команды или выбранного игрока..."></textarea>
+            </div>
           </div>
         </div>
 
-        <div class="row-splitter" data-split-top="sec-handler" data-split-bottom="sec-preamble" title="Перетащите для изменения высоты"></div>
-
-        <div class="accordion-section sec-preamble open" id="sec-preamble">
-          <div class="accordion-header" data-toggle="sec-preamble">
-            <div class="accordion-header-left">
-              <span class="accordion-chevron">▾</span>
-              <span>Преамбула команды</span>
-            </div>
-            <div class="panel-header-right">
-              <span id="preamble-lines" class="accordion-meta">0 строк</span>
-              <button class="help-btn" data-help="preamble" data-tooltip="Справка по преамбуле">?</button>
-            </div>
-          </div>
-          <div class="accordion-body">
-            <textarea id="code-preamble" class="code-textarea" spellcheck="false"></textarea>
-          </div>
-        </div>
-
-        <div class="row-splitter" data-split-top="sec-preamble" data-split-bottom="sec-errors" title="Перетащите для изменения высоты"></div>
+        <div id="code-errors-splitter" class="row-splitter" title="Перетащите для изменения высоты панели ошибок"></div>
 
         <div class="accordion-section sec-errors errors-section" id="sec-errors">
           <div class="accordion-header" data-toggle="sec-errors">
@@ -372,7 +401,7 @@
   </div>
 
   <!-- =================================================================
-       MODAL: MATCH SETUP
+       MODAL: MATCH SETUP (Two team lists + swap left/right)
        ================================================================= -->
   <div id="modal-match-setup" class="modal-backdrop">
     <div class="dialog-card modal-surface modal-ucl">
@@ -382,54 +411,19 @@
       </div>
 
       <div class="dialog-body modal-ucl-body">
-        <div class="match-banner" aria-live="polite">
-          <div id="match-banner-left" class="match-banner-team left">
-            <span id="match-banner-swatch-left" class="match-banner-swatch"></span>
-            <span id="match-banner-name-left" class="match-banner-name">Не выбрано</span>
-          </div>
-          <span class="match-banner-vs">VS</span>
-          <div id="match-banner-right" class="match-banner-team right">
-            <span id="match-banner-name-right" class="match-banner-name">Не выбрано</span>
-            <span id="match-banner-swatch-right" class="match-banner-swatch"></span>
-          </div>
-        </div>
-
         <div id="match-pickers" class="match-pickers">
-          <div class="side-picker side-picker-my">
-            <span class="side-label">Моя команда</span>
-
-            <div id="match-my-empty" class="match-my-empty" hidden>
-              <p class="empty-card-title">У вас пока нет своей команды</p>
-              <p class="empty-card-sub">Создайте команду из готового шаблона, чтобы сыграть против соперника.</p>
-              <button id="btn-match-create-team" class="btn-ide-primary">+ Создать команду</button>
-            </div>
-
-            <div id="match-my-controls" class="match-my-controls">
-              <div class="team-select-row">
-                <span id="match-my-swatch" class="team-swatch-dot"></span>
-                <select id="match-my-team" class="match-select"></select>
-              </div>
-
-              <div class="picker-subblock">
-                <label class="field-label ucl-field-label" for="match-my-tactic">Тактика</label>
-                <select id="match-my-tactic" class="match-select"></select>
-              </div>
-
-              <div id="match-my-status-row" class="version-status-row" hidden>
-                <span id="match-my-status" class="version-pill err"></span>
-                <button id="btn-fix-my-tactic" class="btn-fix-link">Исправить в редакторе →</button>
-              </div>
-            </div>
+          <div class="side-picker">
+            <input id="input-match-left-search" class="ucl-search-input" type="text" placeholder="Поиск команды..." autocomplete="off">
+            <div id="match-left-list" class="opponent-list"></div>
           </div>
 
           <div class="vs-col">
-            <button id="btn-swap-sides" class="btn-swap-sides" data-tooltip="Поменять стороны (Дома ↔ В гостях)" aria-label="Поменять стороны">⇄</button>
+            <button id="btn-swap-sides" class="btn-swap-sides" data-tooltip="Поменять команды местами" aria-label="Поменять стороны">⇄</button>
           </div>
 
-          <div class="side-picker side-picker-opp">
-            <span class="side-label">Соперник</span>
-            <input id="input-opponent-search" class="ucl-search-input" type="text" placeholder="Поиск соперника..." autocomplete="off">
-            <div id="match-opponent-list" class="opponent-list"></div>
+          <div class="side-picker">
+            <input id="input-match-right-search" class="ucl-search-input" type="text" placeholder="Поиск команды..." autocomplete="off">
+            <div id="match-right-list" class="opponent-list"></div>
           </div>
         </div>
 
@@ -439,7 +433,6 @@
             <button id="btn-start-match" class="btn-ucl-primary btn-start-match">Начать матч →</button>
           </div>
           <span id="match-setup-warning" class="match-setup-warning"></span>
-          <button id="btn-setup-demo-match" class="home-link-btn ucl-demo-link" hidden>▶ Демо-матч</button>
         </div>
       </div>
     </div>

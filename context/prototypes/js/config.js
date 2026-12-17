@@ -8,10 +8,58 @@
 
   const TEAM_PALETTE = ['#10b981', '#f97316', '#ec4899', '#38bdf8', '#eab308'];
 
+  const SKILLS = [
+    {
+      id: 'speed_rate',
+      name: 'Скорость',
+      short: 'СКР',
+      desc: 'Максимальная скорость бега игрока по полю',
+    },
+    {
+      id: 'reaction_rate',
+      name: 'Реакция',
+      short: 'РЕА',
+      desc: 'Скорость принятия решений и разгона при смене эпизода',
+    },
+    {
+      id: 'tackle_rate',
+      name: 'Отбор',
+      short: 'ОТБ',
+      desc: 'Вероятность успешного отбора мяча в единоборстве',
+    },
+    {
+      id: 'shot_power',
+      name: 'Сила удара',
+      short: 'СИЛ',
+      desc: 'Начальная скорость мяча при ударе по воротам',
+    },
+    {
+      id: 'shot_accuracy',
+      name: 'Точность удара',
+      short: 'ТОЧ',
+      desc: 'Минимальный разброс траектории удара от целевой точки',
+    },
+  ];
+
+  // 10 discrete tiers (10..100, step 10): distinct colors reflect rising future cost per tier
+  const SKILL_LEVEL_COLORS = [
+    '#475569', // 10
+    '#64748b', // 20
+    '#0d9488', // 30
+    '#10b981', // 40
+    '#34d399', // 50
+    '#38bdf8', // 60
+    '#60a5fa', // 70
+    '#f59e0b', // 80
+    '#f97316', // 90
+    '#f43f5e', // 100
+  ];
+
   const HANDLERS = [
     {
       id: 'i_have_ball',
       ruName: 'Мяч у меня',
+      shortLabel: 'Мяч у меня',
       group: 'play',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
         <circle cx="9" cy="9" r="3.2"/>
@@ -21,6 +69,7 @@
     {
       id: 'ball_is_free',
       ruName: 'Мяч свободен',
+      shortLabel: 'Мяч свободен',
       group: 'play',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">
         <circle cx="9" cy="9" r="6" stroke-dasharray="2.5 2.5"/>
@@ -30,6 +79,7 @@
     {
       id: 'team_has_ball',
       ruName: 'Мяч у команды',
+      shortLabel: 'У команды',
       group: 'play',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
         <path d="M9 11.5V3.5M5.2 7L9 3.2L12.8 7"/>
@@ -39,6 +89,7 @@
     {
       id: 'opponent_has_ball',
       ruName: 'Мяч у соперника',
+      shortLabel: 'У соперника',
       group: 'play',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter">
         <path d="M9 2.5L14.5 4.5V9.2C14.5 12.5 12.1 14.7 9 16C5.9 14.7 3.5 12.5 3.5 9.2V4.5L9 2.5Z"/>
@@ -47,6 +98,7 @@
     {
       id: 'i_have_set_piece',
       ruName: 'Я исполняю стандарт',
+      shortLabel: 'Исполняю я',
       group: 'setpiece',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
         <path d="M4 15.5V3M4 3l5.5 2-5.5 2"/>
@@ -56,6 +108,7 @@
     {
       id: 'team_has_set_piece',
       ruName: 'Стандарт команды',
+      shortLabel: 'Наш стандарт',
       group: 'setpiece',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
         <path d="M4 15.5V3M4 3l5.5 2-5.5 2"/>
@@ -65,6 +118,7 @@
     {
       id: 'opponent_has_set_piece',
       ruName: 'Стандарт соперника',
+      shortLabel: 'Чужой стандарт',
       group: 'setpiece',
       svg: `<svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
         <path d="M3.5 15.5V3M3.5 3l5 1.8-5 1.8"/>
@@ -213,6 +267,16 @@ end block`;
         </ul>
       `,
     },
+    skills: {
+      title: 'Справка · Скиллы игроков',
+      html: `
+        <p>Каждый из 11 игроков имеет набор умений со значениями от <code>10</code> до <code>100</code> (шаг <code>10</code> — 10 квадратов).</p>
+        <ul>
+          <li><b>Цвет квадратов</b> отражает уровень умения: первые и последние 10% визуально отличаются, так как в полной версии стоимость высоких уровней выше.</li>
+          <li><b>Вид «Скиллы | Игроки»</b> позволяет либо сравнивать один скилл по всей команде, либо настраивать профиль одного игрока целиком.</li>
+        </ul>
+      `,
+    },
   };
 
   App.Config = {
@@ -220,6 +284,8 @@ end block`;
     GRID_ROWS,
     MATCH_DURATION,
     TEAM_PALETTE,
+    SKILLS,
+    SKILL_LEVEL_COLORS,
     HANDLERS,
     PITCH_MODES,
     TEMPLATES,

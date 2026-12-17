@@ -332,18 +332,17 @@
     if (!canvas) return;
     const wrap = canvas.parentElement;
     const workspace = document.querySelector('.editor-workspace');
-    if (!wrap || !workspace) return;
+    if (!wrap || !workspace || wrap.clientHeight === 0) return;
 
     const padL = 26;
     const padR = 12;
     const padT = 20;
     const padB = 20;
-    const availH = Math.max(320, wrap.clientHeight - 4);
+    const availH = Math.max(300, wrap.clientHeight - 4);
 
-    // Auto-fit pitch pane tightly to 26x40 aspect unless user dragged the splitter manually
     if (!manualPaneWidth && pitchPane) {
       const wsW = workspace.clientWidth;
-      const maxPaneW = Math.floor(wsW * 0.42);
+      const maxPaneW = Math.floor(wsW * 0.44);
       const cellByH = Math.floor((availH - padT - padB) / GRID_ROWS);
       const idealPaneW = clamp(cellByH * GRID_COLS + padL + padR + 32, 290, maxPaneW);
       pitchPane.style.width = `${idealPaneW}px`;
@@ -351,6 +350,8 @@
 
     const availW = Math.max(220, wrap.clientWidth - 4);
     const cell = Math.floor(Math.min((availW - padL - padR) / GRID_COLS, (availH - padT - padB) / GRID_ROWS));
+    if (cell <= 0) return;
+
     const w = cell * GRID_COLS + padL + padR;
     const h = cell * GRID_ROWS + padT + padB;
     const dpr = window.devicePixelRatio || 1;
@@ -364,8 +365,9 @@
     draw();
   }
 
-  function initColumnSplitter() {
-    const splitter = $('editor-splitter');
+  function initSquadSplitter() {
+    const splitter = $('squad-splitter');
+    if (!splitter) return;
     let splitting = false;
 
     splitter.addEventListener('pointerdown', (e) => {
@@ -379,8 +381,9 @@
       if (!splitting || !pitchPane) return;
       const workspace = document.querySelector('.editor-workspace');
       const wsRect = workspace.getBoundingClientRect();
-      const stripW = 44;
-      const newW = clamp(e.clientX - wsRect.left - stripW, 280, wsRect.width * 0.55);
+      const stripEl = $('pitch-mode-strip');
+      const stripW = stripEl ? stripEl.offsetWidth : 122;
+      const newW = clamp(e.clientX - wsRect.left - stripW, 280, wsRect.width * 0.56);
       pitchPane.style.width = `${Math.round(newW)}px`;
       resize();
     });
@@ -395,9 +398,8 @@
     callbacks = { ...callbacks, ...opts };
     canvas = $('tactical-canvas');
     ctx = canvas.getContext('2d');
-    pitchPane = document.querySelector('.pitch-pane');
-
-    initColumnSplitter();
+    pitchPane = $('squad-pitch-pane');
+    initSquadSplitter();
 
     canvas.addEventListener('pointerdown', (e) => {
       const rect = canvas.getBoundingClientRect();
@@ -443,5 +445,157 @@
   }
 
   App.TacticalPitch = { init, resize, draw };
+
+  /* Read-only Mini-Pitch player selector on the Code tab */
+  const MiniPitch = (() => {
+    let miniCanvas = null;
+    let miniCtx = null;
+    let miniMetrics = { pad: 8, w: 140, h: 204, cell: 4.5, dpr: 1 };
+    let onSelect = () => {};
+
+    function miniCellToPx(c, r) {
+      const { pad, cell } = miniMetrics;
+      return {
+        x: pad + (c - 0.5) * cell,
+        y: pad + (GRID_ROWS - r + 0.5) * cell,
+      };
+    }
+
+    function drawMini() {
+      if (!miniCtx || !miniMetrics.cell) return;
+      const { pad, cell, w, h } = miniMetrics;
+      const fieldW = cell * GRID_COLS;
+      const fieldH = cell * GRID_ROWS;
+      const monoFont = getMonoFont();
+
+      miniCtx.clearRect(0, 0, w, h);
+      miniCtx.fillStyle = '#0c1714';
+      miniCtx.fillRect(pad, pad, fieldW, fieldH);
+
+      // Pitch markings
+      miniCtx.strokeStyle = 'rgba(16, 185, 129, 0.38)';
+      miniCtx.lineWidth = 1;
+      miniCtx.strokeRect(pad + 0.5, pad + 0.5, fieldW - 1, fieldH - 1);
+
+      const midX = pad + fieldW / 2;
+      const midY = pad + fieldH / 2;
+      miniCtx.beginPath();
+      miniCtx.moveTo(pad, midY);
+      miniCtx.lineTo(pad + fieldW, midY);
+      miniCtx.stroke();
+
+      miniCtx.beginPath();
+      miniCtx.arc(midX, midY, cell * 3.5, 0, Math.PI * 2);
+      miniCtx.stroke();
+
+      const penW = cell * 14;
+      const penH = cell * 6;
+      miniCtx.strokeRect(midX - penW / 2, pad, penW, penH);
+      miniCtx.strokeRect(midX - penW / 2, pad + fieldH - penH, penW, penH);
+
+      const version = getActiveVersion();
+      if (!version) return;
+      const errorPlayers = new Set(version.errors.filter((e) => e.player).map((e) => e.player));
+      const ordered = [
+        ...version.players.filter((p) => p.num !== state.selectedPlayerNum),
+        ...version.players.filter((p) => p.num === state.selectedPlayerNum),
+      ];
+
+      const rBase = Math.max(6.5, cell * 1.45);
+      ordered.forEach((p) => {
+        const isSel = p.num === state.selectedPlayerNum;
+        const hasErr = errorPlayers.has(p.num);
+        const pt = miniCellToPx(p.base.c, p.base.r);
+        const rad = isSel ? rBase * 1.28 : rBase;
+
+        if (isSel) {
+          miniCtx.beginPath();
+          miniCtx.arc(pt.x, pt.y, rad + 3, 0, Math.PI * 2);
+          miniCtx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+          miniCtx.fill();
+        }
+
+        miniCtx.beginPath();
+        miniCtx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+        miniCtx.fillStyle = isSel ? '#10b981' : (p.num === 1 ? '#1e3a5f' : '#133128');
+        miniCtx.fill();
+        miniCtx.lineWidth = 1.25;
+        miniCtx.strokeStyle = hasErr ? '#f87171' : (isSel ? '#a7f3d0' : '#34d399');
+        miniCtx.stroke();
+
+        miniCtx.fillStyle = isSel ? '#07140f' : '#e2eaf2';
+        miniCtx.font = `700 ${isSel ? 10 : 8.5}px ${monoFont}`;
+        miniCtx.textAlign = 'center';
+        miniCtx.textBaseline = 'middle';
+        miniCtx.fillText(String(p.num), pt.x, pt.y + 0.5);
+
+        if (hasErr) {
+          miniCtx.beginPath();
+          miniCtx.arc(pt.x + rad * 0.72, pt.y - rad * 0.72, 2.8, 0, Math.PI * 2);
+          miniCtx.fillStyle = '#f87171';
+          miniCtx.fill();
+        }
+      });
+    }
+
+    function resizeMini() {
+      if (!miniCanvas) return;
+      const wrap = miniCanvas.parentElement;
+      if (!wrap || wrap.clientWidth === 0 || wrap.clientHeight === 0) return;
+
+      const pad = 8;
+      const availW = Math.max(100, wrap.clientWidth - 4);
+      const availH = Math.max(140, wrap.clientHeight - 4);
+      const cell = Math.min((availW - pad * 2) / GRID_COLS, (availH - pad * 2) / GRID_ROWS);
+      if (cell <= 0) return;
+
+      const w = Math.round(cell * GRID_COLS + pad * 2);
+      const h = Math.round(cell * GRID_ROWS + pad * 2);
+      const dpr = window.devicePixelRatio || 1;
+
+      miniMetrics = { pad, cell, w, h, dpr };
+      miniCanvas.style.width = `${w}px`;
+      miniCanvas.style.height = `${h}px`;
+      miniCanvas.width = Math.round(w * dpr);
+      miniCanvas.height = Math.round(h * dpr);
+      miniCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawMini();
+    }
+
+    function initMini({ onSelectPlayer } = {}) {
+      if (onSelectPlayer) onSelect = onSelectPlayer;
+      miniCanvas = $('code-mini-pitch');
+      if (!miniCanvas) return;
+      miniCtx = miniCanvas.getContext('2d');
+
+      miniCanvas.addEventListener('pointerdown', (e) => {
+        const version = getActiveVersion();
+        if (!version) return;
+        const rect = miniCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const rHit = Math.max(11, miniMetrics.cell * 2.1);
+
+        let best = null;
+        let bestDist = Infinity;
+        version.players.forEach((p) => {
+          const pt = miniCellToPx(p.base.c, p.base.r);
+          const d = Math.hypot(mx - pt.x, my - pt.y);
+          if (d <= rHit && d < bestDist) {
+            best = p;
+            bestDist = d;
+          }
+        });
+        if (best) {
+          state.selectedPlayerNum = best.num;
+          onSelect(best.num);
+        }
+      });
+    }
+
+    return { init: initMini, resize: resizeMini, draw: drawMini };
+  })();
+
+  App.MiniPitch = MiniPitch;
 })(window.YNWA = window.YNWA || {});
 

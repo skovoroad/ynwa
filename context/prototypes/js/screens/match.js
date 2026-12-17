@@ -323,7 +323,7 @@
         if (!window.confirm('Прервать текущий матч и перейти в редактор команды?')) return;
       }
       stop();
-      App.EditorScreen.openTeam(matchSelection.myTeamId, matchSelection.myTacticId);
+      App.EditorScreen.openTeam(matchSelection.leftTeamId);
     });
 
     const statsHdr = document.querySelector('#sec-match-stats .match-sidebar-header');

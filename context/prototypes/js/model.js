@@ -150,6 +150,35 @@
     };
   }
 
+  function buildDefaultRoster() {
+    const defaults = [
+      [1, 'Вратарь', 'ВР', { speed_rate: 40, reaction_rate: 80, tackle_rate: 60, shot_power: 50, shot_accuracy: 30 }],
+      [2, 'Правый защ.', 'ПЗ', { speed_rate: 70, reaction_rate: 60, tackle_rate: 70, shot_power: 50, shot_accuracy: 40 }],
+      [3, 'Центр. защ.', 'ЦЗ', { speed_rate: 50, reaction_rate: 60, tackle_rate: 80, shot_power: 60, shot_accuracy: 40 }],
+      [4, 'Центр. защ.', 'ЦЗ', { speed_rate: 50, reaction_rate: 60, tackle_rate: 80, shot_power: 60, shot_accuracy: 40 }],
+      [5, 'Левый защ.', 'ЛЗ', { speed_rate: 70, reaction_rate: 60, tackle_rate: 70, shot_power: 50, shot_accuracy: 40 }],
+      [6, 'Опорный', 'ОП', { speed_rate: 60, reaction_rate: 70, tackle_rate: 80, shot_power: 60, shot_accuracy: 50 }],
+      [7, 'Центр. п/з', 'ЦП', { speed_rate: 70, reaction_rate: 70, tackle_rate: 60, shot_power: 60, shot_accuracy: 60 }],
+      [8, 'Центр. п/з', 'ЦП', { speed_rate: 70, reaction_rate: 70, tackle_rate: 60, shot_power: 60, shot_accuracy: 60 }],
+      [9, 'Правый нап.', 'ПН', { speed_rate: 90, reaction_rate: 80, tackle_rate: 40, shot_power: 70, shot_accuracy: 70 }],
+      [10, 'Центр. нап.', 'ЦН', { speed_rate: 80, reaction_rate: 80, tackle_rate: 30, shot_power: 90, shot_accuracy: 80 }],
+      [11, 'Левый нап.', 'ЛН', { speed_rate: 90, reaction_rate: 70, tackle_rate: 40, shot_power: 70, shot_accuracy: 70 }],
+    ];
+    return defaults.map(([num, name, role, skills]) => ({
+      num,
+      name,
+      role,
+      skills: { ...skills },
+    }));
+  }
+
+  function ensureTeamRoster(team) {
+    if (!team.roster || team.roster.length !== 11) {
+      team.roster = buildDefaultRoster();
+    }
+    return team.roster;
+  }
+
   function buildSampleTeams() {
     return [
       {
@@ -157,6 +186,7 @@
         name: 'Arsenal',
         short: 'ARS',
         color: '#ef4444',
+        roster: buildDefaultRoster(),
         tactics: [
           createTacticFromTemplate('4-3-3 Прессинг', TEMPLATES[0]),
           createTacticFromTemplate('4-4-2 Оборона', TEMPLATES[1]),
@@ -167,6 +197,7 @@
         name: 'Bournemouth',
         short: 'BOU',
         color: '#38bdf8',
+        roster: buildDefaultRoster(),
         tactics: [createTacticFromTemplate('4-4-2 Классика', TEMPLATES[1])],
       },
       {
@@ -174,6 +205,7 @@
         name: 'Coventry',
         short: 'COV',
         color: '#a78bfa',
+        roster: buildDefaultRoster(),
         tactics: [createTacticFromTemplate('3-5-2 Контроль', TEMPLATES[2])],
       },
       {
@@ -181,6 +213,7 @@
         name: 'Derby',
         short: 'DER',
         color: '#fbbf24',
+        roster: buildDefaultRoster(),
         tactics: [createTacticFromTemplate('4-3-3 Прессинг', TEMPLATES[0])],
       },
     ];
@@ -244,6 +277,8 @@
     createVersionFromPreset,
     cloneVersion,
     createTacticFromTemplate,
+    buildDefaultRoster,
+    ensureTeamRoster,
     buildSampleTeams,
     compileVersion,
   };

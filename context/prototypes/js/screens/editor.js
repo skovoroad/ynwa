@@ -2,20 +2,33 @@
 (function (App) {
   'use strict';
 
-  const { HANDLERS, PITCH_MODES, TEMPLATES } = App.Config;
-  const { clamp, formatCell, cloneVersion, createTacticFromTemplate, compileVersion } = App.Model;
+  const { HANDLERS, PITCH_MODES, TEMPLATES, SKILLS, SKILL_LEVEL_COLORS } = App.Config;
+  const { clamp, formatCell, cloneVersion, createTacticFromTemplate, ensureTeamRoster, compileVersion } = App.Model;
   const { state, getActiveTeam, getActiveTactic, getPrimaryVersion, getActiveVersion } = App.State;
-  const { $, $$, renderTemplateCards } = App.UI;
+  const { $, $$, escapeHtml, renderTemplateCards } = App.UI;
+
+  function setEditorTab(tabId) {
+    if (!['squad', 'code'].includes(tabId)) return;
+    state.editorTab = tabId;
+    render();
+    if (tabId === 'squad') {
+      requestAnimationFrame(App.TacticalPitch.resize);
+    } else if (tabId === 'code') {
+      requestAnimationFrame(App.MiniPitch.resize);
+    }
+  }
 
   function openTeam(teamId, tacticId = null) {
     state.activeTeamId = teamId;
     const team = getActiveTeam();
+    ensureTeamRoster(team);
     const tactic = (tacticId && team.tactics.find((t) => t.id === tacticId)) || team.tactics[0];
     state.activeTacticId = tactic.id;
     state.activeVersionId = getPrimaryVersion(tactic).id;
     state.selectedPlayerNum = 9;
     state.activeHandlerId = 'i_have_ball';
     state.pitchMode = 'base_attack';
+    state.editorTab = 'code';
     state.dirty = false;
     App.Router.showScreen('editor');
   }
@@ -133,19 +146,22 @@
     const strip = $('handler-strip');
     strip.innerHTML = '';
 
-    HANDLERS.forEach((h, idx) => {
-      if (idx === 4) {
-        const divider = document.createElement('div');
-        divider.className = 'icon-strip-divider';
-        strip.appendChild(divider);
+    let lastGroup = null;
+    HANDLERS.forEach((h) => {
+      if (h.group !== lastGroup) {
+        const lbl = document.createElement('span');
+        lbl.className = 'strip-group-label';
+        lbl.textContent = h.group === 'play' ? 'Игра' : 'Стандарты';
+        strip.appendChild(lbl);
+        lastGroup = h.group;
       }
       const hasErr = version.errors.some((e) => e.scope === h.id && e.player === player.num);
       const btn = document.createElement('button');
+      btn.type = 'button';
       btn.className = 'strip-btn' + (h.id === state.activeHandlerId ? ' active' : '') + (hasErr ? ' has-error' : '');
       btn.dataset.tooltip = h.ruName;
       btn.dataset.tooltipCode = h.id;
-      btn.setAttribute('aria-label', `${h.ruName} (${h.id})`);
-      btn.innerHTML = `${h.svg}<span class="err-dot"></span>`;
+      btn.innerHTML = `<span class="strip-btn-text">${escapeHtml(h.shortLabel || h.ruName)}</span><span class="err-badge" aria-hidden="true">!</span>`;
       btn.addEventListener('click', () => {
         state.activeHandlerId = h.id;
         render();
@@ -168,18 +184,190 @@
       item.textContent = err.msg;
       item.dataset.tooltip = 'Перейти к месту ошибки';
       item.addEventListener('click', () => {
+        if (state.editorTab !== 'code') state.editorTab = 'code';
         if (err.scope === 'preamble') {
-          $('sec-preamble').classList.add('open');
+          render();
+          requestAnimationFrame(App.MiniPitch.resize);
           $('code-preamble').focus();
         } else {
           if (err.player) state.selectedPlayerNum = err.player;
           state.activeHandlerId = err.scope;
-          $('sec-handler').classList.add('open');
           render();
+          requestAnimationFrame(App.MiniPitch.resize);
           $('code-handler').focus();
         }
       });
       errList.appendChild(item);
+    });
+  }
+
+  function renderTierLegend() {
+    const scale = $('skills-tier-scale');
+    if (!scale || scale.childElementCount > 0) return;
+    [10, 30, 50, 70, 90, 100].forEach((val) => {
+      const color = SKILL_LEVEL_COLORS[Math.floor(val / 10) - 1];
+      const chip = document.createElement('span');
+      chip.className = 'skills-tier-chip';
+      chip.innerHTML = `<span class="skills-tier-swatch" style="background: ${color};"></span>${val}`;
+      scale.appendChild(chip);
+    });
+  }
+
+  function buildSkillCubes(currentValue, onChange) {
+    const wrap = document.createElement('div');
+    wrap.className = 'skill-cubes';
+    for (let step = 1; step <= 10; step++) {
+      const val = step * 10;
+      const color = SKILL_LEVEL_COLORS[step - 1];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'skill-cube' + (currentValue >= val ? ' filled' : '');
+      btn.style.setProperty('--cube-color', color);
+      btn.setAttribute('aria-label', `Установить значение ${val}`);
+      btn.dataset.tooltip = `Уровень ${val}`;
+      btn.addEventListener('click', () => onChange(val));
+      wrap.appendChild(btn);
+    }
+    return wrap;
+  }
+
+  function renderSkillsPane(team) {
+    const roster = ensureTeamRoster(team);
+    renderTierLegend();
+
+    $$('#skills-axis-toggle .skills-axis-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.skillsAxis === state.skillsViewMode);
+    });
+
+    const pickerBar = $('skills-picker-bar');
+    const detailList = $('skills-detail-list');
+    pickerBar.innerHTML = '';
+    detailList.innerHTML = '';
+
+    if (state.skillsViewMode === 'by_skill') {
+      pickerBar.hidden = false;
+      const activeSkill = SKILLS.find((s) => s.id === state.selectedSkillId) || SKILLS[0];
+      state.selectedSkillId = activeSkill.id;
+
+      SKILLS.forEach((skill) => {
+        const totalCubes = roster.reduce((acc, p) => acc + Math.round((p.skills[skill.id] || 10) / 10), 0);
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'skill-pill-btn' + (skill.id === activeSkill.id ? ' active' : '');
+        pill.innerHTML = `<span>${escapeHtml(skill.name)}</span><span class="skill-pill-meta">${totalCubes}</span>`;
+        pill.addEventListener('click', () => {
+          state.selectedSkillId = skill.id;
+          renderSkillsPane(team);
+        });
+        pickerBar.appendChild(pill);
+      });
+
+      const activeTotal = roster.reduce((acc, p) => acc + Math.round((p.skills[activeSkill.id] || 10) / 10), 0);
+      $('skills-detail-title').textContent = activeSkill.name;
+      $('skills-detail-desc').textContent = activeSkill.desc;
+      $('skills-detail-summary').textContent = `Команда: ${activeTotal} / 110 куб.`;
+
+      roster.forEach((player) => {
+        const pNumStr = String(player.num).padStart(2, '0');
+        const val = player.skills[activeSkill.id] || 10;
+        const isSel = player.num === state.selectedPlayerNum;
+        const row = document.createElement('div');
+        row.className = 'skill-row is-clickable' + (isSel ? ' is-selected' : '');
+
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.skill-cube')) return;
+          state.selectedPlayerNum = player.num;
+          render();
+        });
+
+        const label = document.createElement('div');
+        label.className = 'skill-row-label';
+        label.innerHTML = `
+          <span class="skill-row-num">#${pNumStr}</span>
+          <span class="skill-row-name">${escapeHtml(player.name)}</span>
+          <span class="skill-row-role">${escapeHtml(player.role)}</span>
+        `;
+
+        const cubes = buildSkillCubes(val, (newVal) => {
+          player.skills[activeSkill.id] = newVal;
+          state.selectedPlayerNum = player.num;
+          markDirty();
+          render();
+        });
+
+        const valEl = document.createElement('span');
+        valEl.className = 'skill-row-val';
+        valEl.textContent = String(val);
+
+        row.appendChild(label);
+        row.appendChild(cubes);
+        row.appendChild(valEl);
+        detailList.appendChild(row);
+      });
+    } else {
+      pickerBar.hidden = true;
+      const activePlayer = roster.find((p) => p.num === state.selectedPlayerNum) || roster[0];
+      state.selectedPlayerNum = activePlayer.num;
+
+      const pNumStr = String(activePlayer.num).padStart(2, '0');
+      const playerCubes = SKILLS.reduce((acc, s) => acc + Math.round((activePlayer.skills[s.id] || 10) / 10), 0);
+      $('skills-detail-title').textContent = `Игрок #${pNumStr} · ${activePlayer.name} (${activePlayer.role})`;
+      $('skills-detail-desc').textContent = 'Кликните игрока на 2D-поле слева, чтобы переключить профиль';
+      $('skills-detail-summary').textContent = `Игрок: ${playerCubes} / ${SKILLS.length * 10} куб.`;
+
+      SKILLS.forEach((skill) => {
+        const val = activePlayer.skills[skill.id] || 10;
+        const row = document.createElement('div');
+        row.className = 'skill-row';
+
+        const label = document.createElement('div');
+        label.className = 'skill-row-label';
+        label.dataset.tooltip = skill.desc;
+        label.innerHTML = `
+          <span class="skill-row-num">${skill.short}</span>
+          <span class="skill-row-name">${escapeHtml(skill.name)}</span>
+        `;
+
+        const cubes = buildSkillCubes(val, (newVal) => {
+          activePlayer.skills[skill.id] = newVal;
+          markDirty();
+          renderSkillsPane(team);
+        });
+
+        const valEl = document.createElement('span');
+        valEl.className = 'skill-row-val';
+        valEl.textContent = String(val);
+
+        row.appendChild(label);
+        row.appendChild(cubes);
+        row.appendChild(valEl);
+        detailList.appendChild(row);
+      });
+    }
+  }
+
+  function renderCodePlayerSkills(team, playerNum) {
+    const roster = ensureTeamRoster(team);
+    const rp = roster.find((p) => p.num === playerNum) || roster[0];
+    const titleEl = $('code-skills-title');
+    const tableEl = $('code-player-skills-table');
+    if (!tableEl) return;
+
+    if (titleEl) titleEl.textContent = `Скиллы · Игрок ${rp.num} (${rp.role})`;
+    tableEl.innerHTML = '';
+
+    SKILLS.forEach((skill) => {
+      const val = rp.skills[skill.id] || 10;
+      const tierIdx = clamp(Math.floor(val / 10) - 1, 0, SKILL_LEVEL_COLORS.length - 1);
+      const color = SKILL_LEVEL_COLORS[tierIdx];
+      const cell = document.createElement('div');
+      cell.className = 'code-skill-cell';
+      cell.dataset.tooltip = skill.desc;
+      cell.innerHTML = `
+        <span class="code-skill-name">${escapeHtml(skill.name)}</span>
+        <span class="code-skill-val" style="--skill-tier-color: ${color};">${val}</span>
+      `;
+      tableEl.appendChild(cell);
     });
   }
 
@@ -191,6 +379,17 @@
 
     renderToolbar(team, tactic, version);
 
+    // Editor 2-tab switcher
+    $$('#editor-mode-tabs .editor-tab-btn').forEach((btn) => {
+      const isActive = btn.dataset.editorTab === state.editorTab;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
+    });
+    ['squad', 'code'].forEach((tabId) => {
+      const panel = $(`editor-tab-${tabId}`);
+      if (panel) panel.classList.toggle('active', state.editorTab === tabId);
+    });
+
     // Pitch mode strip & header
     $$('#pitch-mode-strip .strip-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.pitchMode === state.pitchMode);
@@ -199,7 +398,10 @@
     updatePitchLegend();
     updatePitchReadout();
 
-    // Handler strip & code editors
+    // Code tab: mini-pitch readout, read-only skills, handler strip & code editors
+    const pNumStr = String(player.num).padStart(2, '0');
+    $('mini-pitch-selected').textContent = `#${pNumStr} (${player.role})`;
+    renderCodePlayerSkills(team, player.num);
     renderHandlerStrip(version, player);
 
     const preArea = $('code-preamble');
@@ -207,16 +409,20 @@
     $('preamble-lines').textContent = `${version.preamble.split('\n').length} строк`;
 
     const activeH = HANDLERS.find((h) => h.id === state.activeHandlerId) || HANDLERS[0];
-    const pNumStr = String(player.num).padStart(2, '0');
-    $('handler-section-title').textContent = activeH.ruName;
-    $('handler-player-meta').textContent = `Игрок #${pNumStr} (${player.role})`;
+    $('handler-section-title').textContent = `Игрок ${player.num}: ${activeH.ruName.toLowerCase()}`;
 
     const hArea = $('code-handler');
     const hVal = player.handlers[activeH.id] || '';
     if (hArea.value !== hVal) hArea.value = hVal;
 
     renderErrorsList(version);
-    App.TacticalPitch.draw();
+
+    if (state.editorTab === 'squad') {
+      App.TacticalPitch.draw();
+      renderSkillsPane(team);
+    } else if (state.editorTab === 'code') {
+      App.MiniPitch.draw();
+    }
   }
 
   function saveAndCompile() {
@@ -224,6 +430,12 @@
     const ok = compileVersion(version);
     state.dirty = false;
     $('sec-errors').classList.toggle('open', !ok);
+    if (!ok && state.editorTab !== 'code') {
+      state.editorTab = 'code';
+      render();
+      requestAnimationFrame(App.MiniPitch.resize);
+      return;
+    }
     render();
   }
 
@@ -243,52 +455,57 @@
     $('modal-new-tactic').classList.remove('open');
   }
 
-  function initRowSplitters() {
-    $$('.row-splitter').forEach((splitter) => {
-      let dragging = false;
-      let startY = 0;
-      let topEl = null;
-      let bottomEl = null;
-      let startTopH = 0;
-      let startBottomH = 0;
+  function initCodeSplitters() {
+    // Column splitter between left (mini-pitch + preamble) and right (handlers)
+    const colSplitter = $('code-col-splitter');
+    const leftCol = $('code-left-col');
+    const colsWrap = $('code-tab-columns');
+    let colDragging = false;
 
-      splitter.addEventListener('pointerdown', (e) => {
-        topEl = $(splitter.dataset.splitTop);
-        bottomEl = $(splitter.dataset.splitBottom);
-        if (!topEl || !bottomEl || !topEl.classList.contains('open') || !bottomEl.classList.contains('open')) return;
+    colSplitter.addEventListener('pointerdown', (e) => {
+      colDragging = true;
+      colSplitter.classList.add('dragging');
+      colSplitter.setPointerCapture(e.pointerId);
+    });
 
-        // Freeze current heights of all open sections before dragging
-        const openSecs = $$('.accordion-section.open');
-        openSecs.forEach((sec) => {
-          sec.style.flex = `0 0 ${Math.round(sec.getBoundingClientRect().height)}px`;
-        });
-        const lastOpen = openSecs[openSecs.length - 1];
-        if (lastOpen && lastOpen !== topEl && lastOpen !== bottomEl) {
-          lastOpen.style.flex = '1 1 0';
-        }
+    colSplitter.addEventListener('pointermove', (e) => {
+      if (!colDragging) return;
+      const rect = colsWrap.getBoundingClientRect();
+      const newW = clamp(e.clientX - rect.left, 280, rect.width * 0.65);
+      leftCol.style.width = `${Math.round(newW)}px`;
+      App.MiniPitch.resize();
+    });
 
-        dragging = true;
-        startY = e.clientY;
-        startTopH = topEl.getBoundingClientRect().height;
-        startBottomH = bottomEl.getBoundingClientRect().height;
-        splitter.classList.add('dragging');
-        splitter.setPointerCapture(e.pointerId);
-      });
+    colSplitter.addEventListener('pointerup', () => {
+      colDragging = false;
+      colSplitter.classList.remove('dragging');
+    });
 
-      splitter.addEventListener('pointermove', (e) => {
-        if (!dragging || !topEl || !bottomEl) return;
-        const minTop = topEl.id === 'sec-handler' ? 228 : 90;
-        const minBot = bottomEl.id === 'sec-handler' ? 228 : 90;
-        const total = startTopH + startBottomH;
-        const newTopH = clamp(startTopH + (e.clientY - startY), minTop, Math.max(minTop, total - minBot));
-        topEl.style.flex = `0 0 ${Math.round(newTopH)}px`;
-        bottomEl.style.flex = `0 0 ${Math.round(total - newTopH)}px`;
-      });
+    // Horizontal splitter above collapsible Errors panel
+    const errSplitter = $('code-errors-splitter');
+    const errSec = $('sec-errors');
+    let errDragging = false;
+    let startY = 0;
+    let startErrH = 0;
 
-      splitter.addEventListener('pointerup', () => {
-        dragging = false;
-        splitter.classList.remove('dragging');
-      });
+    errSplitter.addEventListener('pointerdown', (e) => {
+      if (!errSec.classList.contains('open')) return;
+      errDragging = true;
+      startY = e.clientY;
+      startErrH = errSec.getBoundingClientRect().height;
+      errSplitter.classList.add('dragging');
+      errSplitter.setPointerCapture(e.pointerId);
+    });
+
+    errSplitter.addEventListener('pointermove', (e) => {
+      if (!errDragging) return;
+      const newH = clamp(startErrH - (e.clientY - startY), 90, 320);
+      errSec.style.flex = `0 0 ${Math.round(newH)}px`;
+    });
+
+    errSplitter.addEventListener('pointerup', () => {
+      errDragging = false;
+      errSplitter.classList.remove('dragging');
     });
   }
 
@@ -297,6 +514,23 @@
       onSelectPlayer: () => render(),
       onPositionChange: () => markDirty(),
       onHoverChange: () => updatePitchReadout(),
+    });
+
+    App.MiniPitch.init({
+      onSelectPlayer: () => render(),
+    });
+
+    // 3-tab mode switcher
+    $$('#editor-mode-tabs .editor-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setEditorTab(btn.dataset.editorTab));
+    });
+
+    // Skills axis switcher (By Player | By Skill)
+    $$('#skills-axis-toggle .skills-axis-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.skillsViewMode = btn.dataset.skillsAxis;
+        renderSkillsPane(getActiveTeam());
+      });
     });
 
     // Toolbar actions
@@ -349,8 +583,7 @@
 
     $('btn-editor-match').addEventListener('click', () => {
       if (state.dirty) saveAndCompile();
-      App.State.matchSelection.myTeamId = state.activeTeamId;
-      App.State.matchSelection.myTacticId = state.activeTacticId;
+      App.State.matchSelection.leftTeamId = state.activeTeamId;
       state.isDemoMatch = false;
       App.MatchSetupScreen.openModal({ keepScreen: true });
     });
@@ -371,7 +604,7 @@
       });
     });
 
-    initRowSplitters();
+    initCodeSplitters();
 
     // Code textareas
     $('code-preamble').addEventListener('input', (e) => {
@@ -407,6 +640,7 @@
   App.EditorScreen = {
     init,
     openTeam,
+    setEditorTab,
     render,
     saveAndCompile,
     closeNewTacticModal,
