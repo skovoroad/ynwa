@@ -1,0 +1,16 @@
+number = 6
+
+[play_positions]
+basic   = "E23"
+attack  = "F32"
+defence = "F15"
+
+[set_piece_positions]
+"kick off own"                 = "E20"
+"kick off opp"                 = "F15"
+"goal kick own"                = "E22"
+"goal kick opp"                = "E25"
+"corner own left"              = "on_ball"
+"corner own right"             = "J37"
+"corner opp left"              = "I7"
+"corner opp right"             = "J8"
