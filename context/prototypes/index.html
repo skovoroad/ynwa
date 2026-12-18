@@ -21,67 +21,272 @@
     </div>
 
     <div class="home-layout">
-      <!-- Left: decorative tactical pitch illustration -->
+      <!-- Left: finer-grain pixel-art decorative tactical pitch illustration -->
       <div class="home-hero-pitch" aria-hidden="true">
-        <svg class="hero-pitch-svg" viewBox="0 0 320 440" fill="none">
-          <defs>
-            <radialGradient id="heroGlow" cx="50%" cy="42%" r="58%">
-              <stop offset="0%" stop-color="#10b981" stop-opacity="0.16"/>
-              <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.06"/>
-              <stop offset="100%" stop-color="#0a0e13" stop-opacity="0"/>
-            </radialGradient>
-            <marker id="arrowCyan" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 1 2 L 8 5 L 1 8 z" fill="#38bdf8"/>
-            </marker>
-            <marker id="arrowEmerald" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 1 2 L 8 5 L 1 8 z" fill="#34d399"/>
-            </marker>
-            <marker id="arrowAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 1 2 L 8 5 L 1 8 z" fill="#f59e0b" fill-opacity="0.75"/>
-            </marker>
-          </defs>
+        <svg class="hero-pitch-svg" viewBox="0 0 320 440" fill="none" shape-rendering="crispEdges">
+          <!-- Pitch base & subtle turf bands -->
+          <rect x="16" y="16" width="288" height="408" fill="#0c1714"/>
+          <rect x="16" y="16" width="288" height="51" fill="#0e1c18"/>
+          <rect x="16" y="118" width="288" height="51" fill="#0e1c18"/>
+          <rect x="16" y="220" width="288" height="51" fill="#0e1c18"/>
+          <rect x="16" y="322" width="288" height="51" fill="#0e1c18"/>
 
-          <rect x="16" y="16" width="288" height="408" rx="4" fill="#0c1714"/>
-          <rect x="16" y="16" width="288" height="408" rx="4" fill="url(#heroGlow)"/>
-
-          <g stroke="rgba(16, 185, 129, 0.07)" stroke-width="1">
-            <line x1="88" y1="16" x2="88" y2="424"/>
-            <line x1="160" y1="16" x2="160" y2="424"/>
-            <line x1="232" y1="16" x2="232" y2="424"/>
-            <line x1="16" y1="118" x2="304" y2="118"/>
-            <line x1="16" y1="322" x2="304" y2="322"/>
+          <!-- Tactical grid (1px) -->
+          <g fill="rgba(16, 185, 129, 0.08)">
+            <rect x="88" y="16" width="1" height="408"/>
+            <rect x="160" y="16" width="1" height="408"/>
+            <rect x="232" y="16" width="1" height="408"/>
+            <rect x="16" y="118" width="288" height="1"/>
+            <rect x="16" y="322" width="288" height="1"/>
           </g>
 
-          <g stroke="rgba(16, 185, 129, 0.34)" stroke-width="1.5">
-            <rect x="16" y="16" width="288" height="408" rx="2"/>
-            <line x1="16" y1="220" x2="304" y2="220"/>
-            <circle cx="160" cy="220" r="42"/>
-            <circle cx="160" cy="220" r="2.5" fill="rgba(16, 185, 129, 0.45)"/>
-            <rect x="86" y="16" width="148" height="64"/>
-            <rect x="122" y="16" width="76" height="24"/>
-            <rect x="86" y="360" width="148" height="64"/>
-            <rect x="122" y="400" width="76" height="24"/>
+          <!-- Pitch border, halfway line, penalty boxes & goals (2px fine pixel grain) -->
+          <g fill="rgba(16, 185, 129, 0.4)">
+            <rect x="16" y="16" width="288" height="2"/>
+            <rect x="16" y="422" width="288" height="2"/>
+            <rect x="16" y="16" width="2" height="408"/>
+            <rect x="302" y="16" width="2" height="408"/>
+            <rect x="16" y="219" width="288" height="2"/>
+
+            <!-- Top penalty & 6-yard box -->
+            <rect x="86" y="78" width="148" height="2"/>
+            <rect x="86" y="16" width="2" height="64"/>
+            <rect x="232" y="16" width="2" height="64"/>
+            <rect x="122" y="38" width="76" height="2"/>
+            <rect x="122" y="16" width="2" height="24"/>
+            <rect x="196" y="16" width="2" height="24"/>
+            <!-- Top pixel goal -->
+            <rect x="138" y="10" width="44" height="2" fill="rgba(52, 211, 153, 0.72)"/>
+            <rect x="138" y="10" width="2" height="8" fill="rgba(52, 211, 153, 0.72)"/>
+            <rect x="180" y="10" width="2" height="8" fill="rgba(52, 211, 153, 0.72)"/>
+
+            <!-- Bottom penalty & 6-yard box -->
+            <rect x="86" y="360" width="148" height="2"/>
+            <rect x="86" y="360" width="2" height="64"/>
+            <rect x="232" y="360" width="2" height="64"/>
+            <rect x="122" y="400" width="76" height="2"/>
+            <rect x="122" y="400" width="2" height="24"/>
+            <rect x="196" y="400" width="2" height="24"/>
+            <!-- Bottom pixel goal -->
+            <rect x="138" y="428" width="44" height="2" fill="rgba(52, 211, 153, 0.72)"/>
+            <rect x="138" y="422" width="2" height="8" fill="rgba(52, 211, 153, 0.72)"/>
+            <rect x="180" y="422" width="2" height="8" fill="rgba(52, 211, 153, 0.72)"/>
+
+            <!-- Fine-grain pixel center circle (r ~ 42, 2px step) -->
+            <rect x="148" y="178" width="24" height="2"/>
+            <rect x="140" y="180" width="8" height="2"/>
+            <rect x="172" y="180" width="8" height="2"/>
+            <rect x="134" y="182" width="6" height="2"/>
+            <rect x="180" y="182" width="6" height="2"/>
+            <rect x="130" y="184" width="4" height="2"/>
+            <rect x="186" y="184" width="4" height="2"/>
+            <rect x="126" y="186" width="4" height="2"/>
+            <rect x="190" y="186" width="4" height="2"/>
+            <rect x="124" y="188" width="2" height="4"/>
+            <rect x="194" y="188" width="2" height="4"/>
+            <rect x="122" y="192" width="2" height="4"/>
+            <rect x="196" y="192" width="2" height="4"/>
+            <rect x="120" y="196" width="2" height="6"/>
+            <rect x="198" y="196" width="2" height="6"/>
+            <rect x="118" y="202" width="2" height="36"/>
+            <rect x="200" y="202" width="2" height="36"/>
+            <rect x="120" y="238" width="2" height="6"/>
+            <rect x="198" y="238" width="2" height="6"/>
+            <rect x="122" y="244" width="2" height="4"/>
+            <rect x="196" y="244" width="2" height="4"/>
+            <rect x="124" y="248" width="2" height="4"/>
+            <rect x="194" y="248" width="2" height="4"/>
+            <rect x="126" y="252" width="4" height="2"/>
+            <rect x="190" y="252" width="4" height="2"/>
+            <rect x="130" y="254" width="4" height="2"/>
+            <rect x="186" y="254" width="4" height="2"/>
+            <rect x="134" y="256" width="6" height="2"/>
+            <rect x="180" y="256" width="6" height="2"/>
+            <rect x="140" y="258" width="8" height="2"/>
+            <rect x="172" y="258" width="8" height="2"/>
+            <rect x="148" y="260" width="24" height="2"/>
+            <!-- Center pixel spot -->
+            <rect x="158" y="218" width="4" height="4" fill="rgba(52, 211, 153, 0.65)"/>
           </g>
 
-          <path d="M 156 244 Q 108 205 74 152" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowCyan)" opacity="0.85"/>
-          <path d="M 78 134 Q 124 96 152 84" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
-          <path d="M 244 176 L 210 104" stroke="#34d399" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#arrowEmerald)" opacity="0.85"/>
-          <path d="M 164 238 L 164 172" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrowEmerald)" opacity="0.7"/>
-          <path d="M 116 318 L 116 356" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrowAmber)" opacity="0.65"/>
-          <path d="M 204 318 L 204 356" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrowAmber)" opacity="0.65"/>
+          <!-- Fine-grain 2px stepped tactical arrows -->
+          <!-- Cyan pass #1: (152,240) -> (76,152) -->
+          <g fill="#38bdf8" opacity="0.88">
+            <rect x="146" y="234" width="4" height="2"/>
+            <rect x="140" y="228" width="4" height="2"/>
+            <rect x="134" y="222" width="4" height="2"/>
+            <rect x="128" y="216" width="4" height="2"/>
+            <rect x="122" y="210" width="4" height="2"/>
+            <rect x="116" y="204" width="4" height="2"/>
+            <rect x="110" y="196" width="2" height="4"/>
+            <rect x="104" y="190" width="2" height="4"/>
+            <rect x="98" y="182" width="2" height="4"/>
+            <rect x="92" y="174" width="2" height="4"/>
+            <rect x="86" y="166" width="2" height="4"/>
+            <rect x="80" y="158" width="2" height="4"/>
+            <!-- 2px arrowhead -->
+            <rect x="76" y="152" width="8" height="2"/>
+            <rect x="76" y="154" width="2" height="6"/>
+            <rect x="78" y="154" width="2" height="2"/>
+          </g>
 
-          <circle cx="164" cy="78" r="10" fill="rgba(56, 189, 248, 0.16)" stroke="rgba(56, 189, 248, 0.65)" stroke-width="1.5"/>
-          <circle cx="204" cy="92" r="9" fill="rgba(16, 185, 129, 0.14)" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.5"/>
-          <circle cx="116" cy="366" r="8" fill="rgba(245, 158, 11, 0.12)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.4" stroke-dasharray="2.5 2"/>
-          <circle cx="204" cy="366" r="8" fill="rgba(245, 158, 11, 0.12)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.4" stroke-dasharray="2.5 2"/>
+          <!-- Cyan pass #2: (82,128) -> (150,84) -->
+          <g fill="#38bdf8">
+            <rect x="84" y="126" width="6" height="2"/>
+            <rect x="90" y="122" width="6" height="2"/>
+            <rect x="96" y="118" width="6" height="2"/>
+            <rect x="102" y="114" width="6" height="2"/>
+            <rect x="108" y="110" width="6" height="2"/>
+            <rect x="114" y="106" width="6" height="2"/>
+            <rect x="120" y="102" width="6" height="2"/>
+            <rect x="126" y="98" width="6" height="2"/>
+            <rect x="132" y="94" width="6" height="2"/>
+            <rect x="138" y="90" width="6" height="2"/>
+            <rect x="144" y="86" width="8" height="2"/>
+            <!-- 2px arrowhead -->
+            <rect x="144" y="82" width="6" height="2"/>
+            <rect x="146" y="84" width="4" height="2"/>
+            <rect x="148" y="88" width="2" height="2"/>
+          </g>
 
-          <circle cx="160" cy="252" r="20" fill="rgba(16, 185, 129, 0.16)"/>
-          <circle cx="160" cy="252" r="12" fill="#10b981" stroke="#a7f3d0" stroke-width="2"/>
-          <circle cx="68" cy="140" r="10.5" fill="#133128" stroke="#38bdf8" stroke-width="2"/>
-          <circle cx="248" cy="184" r="10.5" fill="#133128" stroke="#34d399" stroke-width="1.8"/>
-          <circle cx="116" cy="310" r="10" fill="#133128" stroke="#34d399" stroke-width="1.6"/>
-          <circle cx="204" cy="310" r="10" fill="#133128" stroke="#34d399" stroke-width="1.6"/>
-          <circle cx="160" cy="398" r="9.5" fill="#0f2744" stroke="#38bdf8" stroke-width="1.6"/>
+          <!-- Emerald run: (244,170) -> (212,106) -->
+          <g fill="#34d399" opacity="0.85">
+            <rect x="242" y="164" width="2" height="6"/>
+            <rect x="238" y="156" width="2" height="6"/>
+            <rect x="234" y="148" width="2" height="6"/>
+            <rect x="230" y="140" width="2" height="6"/>
+            <rect x="226" y="132" width="2" height="6"/>
+            <rect x="222" y="124" width="2" height="6"/>
+            <rect x="218" y="116" width="2" height="6"/>
+            <rect x="214" y="108" width="2" height="6"/>
+            <rect x="212" y="106" width="6" height="2"/>
+            <rect x="212" y="108" width="2" height="4"/>
+          </g>
+
+          <!-- Vertical emerald run: (160,228) -> (160,172) -->
+          <g fill="#34d399" opacity="0.72">
+            <rect x="159" y="218" width="2" height="6"/>
+            <rect x="159" y="206" width="2" height="6"/>
+            <rect x="159" y="194" width="2" height="6"/>
+            <rect x="159" y="182" width="2" height="6"/>
+            <rect x="156" y="176" width="8" height="2"/>
+            <rect x="158" y="174" width="4" height="2"/>
+            <rect x="159" y="172" width="2" height="2"/>
+          </g>
+
+          <!-- Amber defense drops -->
+          <g fill="#f59e0b" opacity="0.72">
+            <rect x="115" y="324" width="2" height="5"/>
+            <rect x="115" y="333" width="2" height="5"/>
+            <rect x="115" y="342" width="2" height="5"/>
+            <rect x="112" y="348" width="8" height="2"/>
+            <rect x="114" y="350" width="4" height="2"/>
+            <rect x="115" y="352" width="2" height="2"/>
+
+            <rect x="203" y="324" width="2" height="5"/>
+            <rect x="203" y="333" width="2" height="5"/>
+            <rect x="203" y="342" width="2" height="5"/>
+            <rect x="200" y="348" width="8" height="2"/>
+            <rect x="202" y="350" width="4" height="2"/>
+            <rect x="203" y="352" width="2" height="2"/>
+          </g>
+
+          <!-- Fine-grain pixel ghost targets (2px bevels) -->
+          <g transform="translate(155, 69)">
+            <rect x="2" y="0" width="14" height="18" fill="rgba(56, 189, 248, 0.16)"/>
+            <rect x="0" y="2" width="18" height="14" fill="rgba(56, 189, 248, 0.16)"/>
+            <rect x="2" y="0" width="14" height="2" fill="#38bdf8"/>
+            <rect x="2" y="16" width="14" height="2" fill="#38bdf8"/>
+            <rect x="0" y="2" width="2" height="14" fill="#38bdf8"/>
+            <rect x="16" y="2" width="2" height="14" fill="#38bdf8"/>
+          </g>
+          <g transform="translate(196, 84)">
+            <rect x="2" y="0" width="12" height="16" fill="rgba(16, 185, 129, 0.14)"/>
+            <rect x="0" y="2" width="16" height="12" fill="rgba(16, 185, 129, 0.14)"/>
+            <rect x="2" y="0" width="12" height="2" fill="#34d399"/>
+            <rect x="2" y="14" width="12" height="2" fill="#34d399"/>
+            <rect x="0" y="2" width="2" height="12" fill="#34d399"/>
+            <rect x="14" y="2" width="2" height="12" fill="#34d399"/>
+          </g>
+          <g transform="translate(109, 359)" fill="rgba(245, 158, 11, 0.55)">
+            <rect x="2" y="2" width="10" height="10" fill="rgba(245, 158, 11, 0.12)"/>
+            <rect x="2" y="0" width="4" height="2"/>
+            <rect x="8" y="0" width="4" height="2"/>
+            <rect x="2" y="12" width="4" height="2"/>
+            <rect x="8" y="12" width="4" height="2"/>
+            <rect x="0" y="2" width="2" height="4"/>
+            <rect x="0" y="8" width="2" height="4"/>
+            <rect x="12" y="2" width="2" height="4"/>
+            <rect x="12" y="8" width="2" height="4"/>
+          </g>
+          <g transform="translate(197, 359)" fill="rgba(245, 158, 11, 0.55)">
+            <rect x="2" y="2" width="10" height="10" fill="rgba(245, 158, 11, 0.12)"/>
+            <rect x="2" y="0" width="4" height="2"/>
+            <rect x="8" y="0" width="4" height="2"/>
+            <rect x="2" y="12" width="4" height="2"/>
+            <rect x="8" y="12" width="4" height="2"/>
+            <rect x="0" y="2" width="2" height="4"/>
+            <rect x="0" y="8" width="2" height="4"/>
+            <rect x="12" y="2" width="2" height="4"/>
+            <rect x="12" y="8" width="2" height="4"/>
+          </g>
+
+          <!-- Fine-grain pixel player tokens (2px bevels) -->
+          <!-- Active player (160, 252) with halo -->
+          <g transform="translate(142, 234)">
+            <rect x="4" y="0" width="28" height="36" fill="rgba(16, 185, 129, 0.16)"/>
+            <rect x="0" y="4" width="36" height="28" fill="rgba(16, 185, 129, 0.16)"/>
+            <rect x="8" y="6" width="20" height="24" fill="#10b981"/>
+            <rect x="6" y="8" width="24" height="20" fill="#10b981"/>
+            <rect x="8" y="6" width="20" height="2" fill="#a7f3d0"/>
+            <rect x="8" y="28" width="20" height="2" fill="#a7f3d0"/>
+            <rect x="6" y="8" width="2" height="20" fill="#a7f3d0"/>
+            <rect x="28" y="8" width="2" height="20" fill="#a7f3d0"/>
+          </g>
+          <!-- Left wing (68, 140) -->
+          <g transform="translate(58, 130)">
+            <rect x="2" y="0" width="16" height="20" fill="#133128"/>
+            <rect x="0" y="2" width="20" height="16" fill="#133128"/>
+            <rect x="2" y="0" width="16" height="2" fill="#38bdf8"/>
+            <rect x="2" y="18" width="16" height="2" fill="#38bdf8"/>
+            <rect x="0" y="2" width="2" height="16" fill="#38bdf8"/>
+            <rect x="18" y="2" width="2" height="16" fill="#38bdf8"/>
+          </g>
+          <!-- Right wing (248, 184) -->
+          <g transform="translate(238, 174)">
+            <rect x="2" y="0" width="16" height="20" fill="#133128"/>
+            <rect x="0" y="2" width="20" height="16" fill="#133128"/>
+            <rect x="2" y="0" width="16" height="2" fill="#34d399"/>
+            <rect x="2" y="18" width="16" height="2" fill="#34d399"/>
+            <rect x="0" y="2" width="2" height="16" fill="#34d399"/>
+            <rect x="18" y="2" width="2" height="16" fill="#34d399"/>
+          </g>
+          <!-- Center backs (116, 310) & (204, 310) -->
+          <g transform="translate(107, 301)">
+            <rect x="2" y="0" width="14" height="18" fill="#133128"/>
+            <rect x="0" y="2" width="18" height="14" fill="#133128"/>
+            <rect x="2" y="0" width="14" height="2" fill="#34d399"/>
+            <rect x="2" y="16" width="14" height="2" fill="#34d399"/>
+            <rect x="0" y="2" width="2" height="14" fill="#34d399"/>
+            <rect x="16" y="2" width="2" height="14" fill="#34d399"/>
+          </g>
+          <g transform="translate(195, 301)">
+            <rect x="2" y="0" width="14" height="18" fill="#133128"/>
+            <rect x="0" y="2" width="18" height="14" fill="#133128"/>
+            <rect x="2" y="0" width="14" height="2" fill="#34d399"/>
+            <rect x="2" y="16" width="14" height="2" fill="#34d399"/>
+            <rect x="0" y="2" width="2" height="14" fill="#34d399"/>
+            <rect x="16" y="2" width="2" height="14" fill="#34d399"/>
+          </g>
+          <!-- Goalkeeper (160, 398) -->
+          <g transform="translate(151, 389)">
+            <rect x="2" y="0" width="14" height="18" fill="#0f2744"/>
+            <rect x="0" y="2" width="18" height="14" fill="#0f2744"/>
+            <rect x="2" y="0" width="14" height="2" fill="#38bdf8"/>
+            <rect x="2" y="16" width="14" height="2" fill="#38bdf8"/>
+            <rect x="0" y="2" width="2" height="14" fill="#38bdf8"/>
+            <rect x="16" y="2" width="2" height="14" fill="#38bdf8"/>
+          </g>
         </svg>
       </div>
 
@@ -462,89 +667,112 @@
               <div class="guide-headline">Создай команду → настрой команду → запускай матч!</div>
             </div>
             <div class="guide-illustration">
-              <svg viewBox="0 0 480 250" fill="none" aria-hidden="true">
-                <defs>
-                  <marker id="gArrowCyan" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-                    <path d="M 1 2 L 8 5 L 1 8 z" fill="#38bdf8"/>
-                  </marker>
-                </defs>
-
+              <svg viewBox="0 0 480 250" fill="none" shape-rendering="crispEdges" aria-hidden="true">
                 <!-- Card 1: Create team -->
                 <g transform="translate(14, 48)">
-                  <rect x="0" y="0" width="124" height="128" rx="4" fill="#0d131b" stroke="rgba(16,185,129,0.4)" stroke-width="1"/>
-                  <rect x="10" y="12" width="104" height="18" rx="2" fill="#16202c" stroke="rgba(214,226,236,0.16)"/>
-                  <rect x="16" y="19" width="54" height="4" rx="1" fill="#8a9fb5" opacity="0.65"/>
-                  <rect x="10" y="38" width="104" height="20" rx="2" fill="rgba(16,185,129,0.16)" stroke="#10b981"/>
-                  <rect x="16" y="42" width="10" height="12" rx="1" fill="#0c1714" stroke="#34d399" stroke-width="0.8"/>
-                  <rect x="32" y="46" width="58" height="4" rx="1" fill="#e2eaf2" opacity="0.85"/>
-                  <rect x="10" y="64" width="104" height="20" rx="2" fill="#11171f"/>
-                  <rect x="16" y="68" width="10" height="12" rx="1" fill="#0c1714" stroke="rgba(16,185,129,0.4)" stroke-width="0.8"/>
-                  <rect x="32" y="72" width="50" height="4" rx="1" fill="#8a9fb5" opacity="0.55"/>
-                  <rect x="10" y="96" width="104" height="20" rx="2" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.55)"/>
-                  <rect x="42" y="104" width="40" height="4" rx="1" fill="#34d399"/>
+                  <rect x="0" y="0" width="124" height="128" fill="#0d131b" stroke="rgba(16,185,129,0.45)" stroke-width="2"/>
+                  <rect x="10" y="12" width="104" height="18" fill="#16202c" stroke="rgba(214,226,236,0.2)"/>
+                  <rect x="16" y="19" width="54" height="4" fill="#8a9fb5" opacity="0.65"/>
+                  <rect x="10" y="38" width="104" height="20" fill="rgba(16,185,129,0.16)" stroke="#10b981"/>
+                  <rect x="16" y="42" width="10" height="12" fill="#0c1714" stroke="#34d399"/>
+                  <rect x="32" y="46" width="58" height="4" fill="#e2eaf2" opacity="0.85"/>
+                  <rect x="10" y="64" width="104" height="20" fill="#11171f"/>
+                  <rect x="16" y="68" width="10" height="12" fill="#0c1714" stroke="rgba(16,185,129,0.4)"/>
+                  <rect x="32" y="72" width="50" height="4" fill="#8a9fb5" opacity="0.55"/>
+                  <rect x="10" y="96" width="104" height="20" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.55)"/>
+                  <rect x="42" y="104" width="40" height="4" fill="#34d399"/>
                   <text x="62" y="148" text-anchor="middle" fill="#8a9fb5" font-family="var(--font-mono)" font-size="11">1. Создай команду</text>
                 </g>
 
-                <path d="M 145 112 L 167 112" stroke="#38bdf8" stroke-width="2" marker-end="url(#gArrowCyan)"/>
+                <!-- Pixel arrow 1 -> 2 -->
+                <g fill="#38bdf8">
+                  <rect x="145" y="110" width="18" height="4"/>
+                  <rect x="159" y="106" width="4" height="12"/>
+                  <rect x="163" y="108" width="4" height="8"/>
+                  <rect x="167" y="110" width="3" height="4"/>
+                </g>
 
                 <!-- Card 2: Configure team (IDE) -->
                 <g transform="translate(176, 48)">
-                  <rect x="0" y="0" width="128" height="128" rx="4" fill="#0a0e13" stroke="rgba(16,185,129,0.45)" stroke-width="1"/>
-                  <rect x="1" y="1" width="126" height="14" rx="3" fill="#11171f"/>
-                  <rect x="8" y="6" width="28" height="4" rx="1" fill="#2d4052"/>
-                  <rect x="94" y="5" width="26" height="6" rx="1.5" fill="rgba(16,185,129,0.3)"/>
-                  <!-- Mini icon strip + pitch -->
-                  <rect x="4" y="19" width="8" height="103" rx="1" fill="#11171f"/>
-                  <rect x="16" y="19" width="42" height="103" rx="2" fill="#0c1714" stroke="rgba(16,185,129,0.4)"/>
-                  <line x1="16" y1="70" x2="58" y2="70" stroke="rgba(16,185,129,0.28)"/>
-                  <circle cx="37" cy="84" r="3.5" fill="#10b981"/>
-                  <path d="M37 79 V62" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="2 2"/>
-                  <circle cx="37" cy="58" r="2.8" fill="rgba(56,189,248,0.3)" stroke="#38bdf8"/>
-                  <circle cx="25" cy="96" r="2.8" fill="#133128" stroke="#34d399"/>
-                  <circle cx="49" cy="96" r="2.8" fill="#133128" stroke="#34d399"/>
+                  <rect x="0" y="0" width="128" height="128" fill="#0a0e13" stroke="rgba(16,185,129,0.45)" stroke-width="2"/>
+                  <rect x="2" y="2" width="124" height="14" fill="#11171f"/>
+                  <rect x="8" y="6" width="28" height="4" fill="#2d4052"/>
+                  <rect x="94" y="5" width="26" height="6" fill="rgba(16,185,129,0.35)"/>
+                  <!-- Mini strip + pixel pitch -->
+                  <rect x="4" y="20" width="8" height="102" fill="#11171f"/>
+                  <rect x="16" y="20" width="42" height="102" fill="#0c1714" stroke="rgba(16,185,129,0.45)"/>
+                  <rect x="16" y="70" width="42" height="2" fill="rgba(16,185,129,0.32)"/>
+                  <!-- Pixel players & arrow -->
+                  <rect x="34" y="80" width="8" height="8" fill="#10b981"/>
+                  <rect x="36" y="68" width="4" height="4" fill="#38bdf8"/>
+                  <rect x="36" y="62" width="4" height="4" fill="#38bdf8"/>
+                  <rect x="35" y="54" width="6" height="6" fill="rgba(56,189,248,0.35)" stroke="#38bdf8"/>
+                  <rect x="22" y="92" width="6" height="6" fill="#133128" stroke="#34d399"/>
+                  <rect x="46" y="92" width="6" height="6" fill="#133128" stroke="#34d399"/>
                   <!-- Mini code panels -->
-                  <rect x="64" y="19" width="58" height="48" rx="2" fill="#0e151e" stroke="rgba(214,226,236,0.1)"/>
-                  <rect x="64" y="19" width="2.5" height="48" fill="#38bdf8"/>
-                  <rect x="72" y="28" width="32" height="3" rx="1" fill="#38bdf8" opacity="0.75"/>
-                  <rect x="72" y="36" width="42" height="3" rx="1" fill="#8a9fb5" opacity="0.5"/>
-                  <rect x="72" y="44" width="36" height="3" rx="1" fill="#34d399" opacity="0.7"/>
-                  <rect x="64" y="73" width="58" height="49" rx="2" fill="#090d12" stroke="rgba(214,226,236,0.1)"/>
-                  <rect x="64" y="73" width="2.5" height="49" fill="#10b981"/>
-                  <rect x="72" y="82" width="28" height="3" rx="1" fill="#34d399" opacity="0.75"/>
-                  <rect x="76" y="90" width="38" height="3" rx="1" fill="#8a9fb5" opacity="0.5"/>
-                  <rect x="76" y="98" width="32" height="3" rx="1" fill="#8a9fb5" opacity="0.5"/>
+                  <rect x="64" y="20" width="58" height="48" fill="#0e151e" stroke="rgba(214,226,236,0.14)"/>
+                  <rect x="64" y="20" width="3" height="48" fill="#38bdf8"/>
+                  <rect x="72" y="28" width="32" height="4" fill="#38bdf8" opacity="0.8"/>
+                  <rect x="72" y="36" width="42" height="4" fill="#8a9fb5" opacity="0.5"/>
+                  <rect x="72" y="44" width="36" height="4" fill="#34d399" opacity="0.75"/>
+                  <rect x="64" y="74" width="58" height="48" fill="#090d12" stroke="rgba(214,226,236,0.14)"/>
+                  <rect x="64" y="74" width="3" height="48" fill="#10b981"/>
+                  <rect x="72" y="82" width="28" height="4" fill="#34d399" opacity="0.8"/>
+                  <rect x="76" y="90" width="38" height="4" fill="#8a9fb5" opacity="0.5"/>
+                  <rect x="76" y="98" width="32" height="4" fill="#8a9fb5" opacity="0.5"/>
                   <text x="64" y="148" text-anchor="middle" fill="#8a9fb5" font-family="var(--font-mono)" font-size="11">2. Настрой команду</text>
                 </g>
 
-                <path d="M 311 112 L 333 112" stroke="#38bdf8" stroke-width="2" marker-end="url(#gArrowCyan)"/>
+                <!-- Pixel arrow 2 -> 3 -->
+                <g fill="#38bdf8">
+                  <rect x="311" y="110" width="18" height="4"/>
+                  <rect x="325" y="106" width="4" height="12"/>
+                  <rect x="329" y="108" width="4" height="8"/>
+                  <rect x="333" y="110" width="3" height="4"/>
+                </g>
 
                 <!-- Card 3: Run match -->
                 <g transform="translate(342, 48)">
-                  <rect x="0" y="0" width="124" height="128" rx="4" fill="#061022" stroke="rgba(56,189,248,0.45)" stroke-width="1"/>
-                  <rect x="1" y="1" width="122" height="14" rx="3" fill="#0c1b38"/>
-                  <rect x="8" y="4" width="46" height="8" rx="1.5" fill="#13284f"/>
+                  <rect x="0" y="0" width="124" height="128" fill="#061022" stroke="rgba(56,189,248,0.5)" stroke-width="2"/>
+                  <rect x="2" y="2" width="120" height="14" fill="#0c1b38"/>
+                  <rect x="8" y="4" width="46" height="8" fill="#13284f"/>
                   <rect x="24" y="4" width="14" height="8" fill="#0284c7"/>
-                  <rect x="6" y="21" width="80" height="82" rx="2" fill="#316e2e"/>
+                  <rect x="6" y="21" width="80" height="82" fill="#316e2e"/>
                   <rect x="22" y="21" width="16" height="82" fill="#397c35"/>
                   <rect x="54" y="21" width="16" height="82" fill="#397c35"/>
-                  <rect x="6" y="21" width="80" height="82" stroke="rgba(255,255,255,0.75)" stroke-width="1"/>
-                  <line x1="46" y1="21" x2="46" y2="103" stroke="rgba(255,255,255,0.65)"/>
-                  <circle cx="46" cy="62" r="9" stroke="rgba(255,255,255,0.65)"/>
-                  <circle cx="28" cy="48" r="2.8" fill="#ef4444"/>
-                  <circle cx="38" cy="74" r="2.8" fill="#ef4444"/>
-                  <circle cx="58" cy="52" r="2.8" fill="#38bdf8"/>
-                  <circle cx="68" cy="76" r="2.8" fill="#38bdf8"/>
-                  <circle cx="47" cy="60" r="2" fill="#ffffff"/>
+                  <rect x="6" y="21" width="80" height="82" stroke="rgba(255,255,255,0.8)" stroke-width="2"/>
+                  <rect x="45" y="21" width="2" height="82" fill="rgba(255,255,255,0.7)"/>
+                  <!-- Pixel center circle -->
+                  <g fill="rgba(255,255,255,0.7)">
+                    <rect x="42" y="52" width="8" height="2"/>
+                    <rect x="42" y="70" width="8" height="2"/>
+                    <rect x="36" y="58" width="2" height="8"/>
+                    <rect x="54" y="58" width="2" height="8"/>
+                    <rect x="38" y="54" width="4" height="2"/>
+                    <rect x="50" y="54" width="4" height="2"/>
+                    <rect x="38" y="68" width="4" height="2"/>
+                    <rect x="50" y="68" width="4" height="2"/>
+                    <rect x="38" y="56" width="2" height="2"/>
+                    <rect x="52" y="56" width="2" height="2"/>
+                    <rect x="38" y="66" width="2" height="2"/>
+                    <rect x="52" y="66" width="2" height="2"/>
+                  </g>
+                  <!-- Pixel players & pixel ball -->
+                  <rect x="25" y="45" width="6" height="6" fill="#ef4444" stroke="#061022"/>
+                  <rect x="35" y="71" width="6" height="6" fill="#ef4444" stroke="#061022"/>
+                  <rect x="55" y="49" width="6" height="6" fill="#38bdf8" stroke="#061022"/>
+                  <rect x="65" y="73" width="6" height="6" fill="#38bdf8" stroke="#061022"/>
+                  <rect x="45" y="59" width="4" height="4" fill="#ffffff" stroke="#061022"/>
                   <!-- Mini stats sidebar -->
-                  <rect x="91" y="21" width="27" height="82" rx="2" fill="#0b1833"/>
-                  <rect x="95" y="34" width="19" height="3" rx="1" fill="#38bdf8"/>
-                  <rect x="95" y="48" width="14" height="3" rx="1" fill="#38bdf8" opacity="0.7"/>
-                  <rect x="95" y="62" width="17" height="3" rx="1" fill="#cbd5e1" opacity="0.65"/>
-                  <rect x="95" y="76" width="12" height="3" rx="1" fill="#38bdf8" opacity="0.7"/>
+                  <rect x="91" y="21" width="27" height="82" fill="#0b1833"/>
+                  <rect x="95" y="34" width="19" height="4" fill="#38bdf8"/>
+                  <rect x="95" y="48" width="14" height="4" fill="#38bdf8" opacity="0.7"/>
+                  <rect x="95" y="62" width="17" height="4" fill="#cbd5e1" opacity="0.65"/>
+                  <rect x="95" y="76" width="12" height="4" fill="#38bdf8" opacity="0.7"/>
                   <!-- Mini bottom timeline -->
-                  <rect x="1" y="110" width="122" height="17" rx="2" fill="#0a152a"/>
-                  <rect x="8" y="117" width="108" height="3" rx="1.5" fill="rgba(148,197,255,0.2)"/>
-                  <rect x="8" y="117" width="64" height="3" rx="1.5" fill="#38bdf8"/>
+                  <rect x="2" y="110" width="120" height="16" fill="#0a152a"/>
+                  <rect x="8" y="116" width="108" height="4" fill="rgba(148,197,255,0.2)"/>
+                  <rect x="8" y="116" width="64" height="4" fill="#38bdf8"/>
                   <text x="62" y="148" text-anchor="middle" fill="#8a9fb5" font-family="var(--font-mono)" font-size="11">3. Запускай матч!</text>
                 </g>
               </svg>
@@ -558,105 +786,136 @@
               <div class="guide-headline">Настрой расстановку команды</div>
             </div>
             <div class="guide-illustration">
-              <svg viewBox="0 0 480 250" fill="none" aria-hidden="true">
-                <defs>
-                  <marker id="gArrowRed2" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-                    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#ef4444"/>
-                  </marker>
-                  <marker id="gArrowMint2" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-                    <path d="M 1 2 L 8 5 L 1 8 z" fill="#34d399"/>
-                  </marker>
-                </defs>
-
+              <svg viewBox="0 0 480 250" fill="none" shape-rendering="crispEdges" aria-hidden="true">
                 <!-- Stylized IDE window -->
                 <g transform="translate(124, 16)">
-                  <rect x="0" y="0" width="332" height="218" rx="4" fill="#0a0e13" stroke="rgba(214,226,236,0.22)" stroke-width="1"/>
+                  <rect x="0" y="0" width="332" height="218" fill="#0a0e13" stroke="rgba(214,226,236,0.24)" stroke-width="2"/>
                   <!-- Top bar -->
-                  <rect x="1" y="1" width="330" height="22" rx="3" fill="#11171f"/>
-                  <line x1="1" y1="23" x2="331" y2="23" stroke="rgba(214,226,236,0.1)"/>
-                  <rect x="10" y="8" width="24" height="6" rx="1.5" fill="#253445"/>
-                  <rect x="42" y="7" width="3" height="8" rx="1" fill="#ef4444"/>
-                  <rect x="50" y="8" width="44" height="6" rx="1.5" fill="#2d4052"/>
-                  <rect x="242" y="6" width="38" height="10" rx="2" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.5)"/>
-                  <rect x="286" y="6" width="36" height="10" rx="2" fill="rgba(29,78,216,0.55)" stroke="rgba(56,189,248,0.55)"/>
+                  <rect x="2" y="2" width="328" height="22" fill="#11171f"/>
+                  <rect x="2" y="23" width="328" height="1" fill="rgba(214,226,236,0.12)"/>
+                  <rect x="10" y="8" width="24" height="6" fill="#253445"/>
+                  <rect x="42" y="7" width="4" height="8" fill="#ef4444"/>
+                  <rect x="50" y="8" width="44" height="6" fill="#2d4052"/>
+                  <rect x="242" y="6" width="38" height="10" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.55)"/>
+                  <rect x="286" y="6" width="36" height="10" fill="rgba(29,78,216,0.55)" stroke="rgba(56,189,248,0.55)"/>
 
-                  <!-- Left icon strip (6 icons: 3 pairs) -->
-                  <rect x="1" y="24" width="24" height="193" fill="#0d131a"/>
-                  <line x1="25" y1="24" x2="25" y2="217" stroke="rgba(214,226,236,0.1)"/>
-                  <!-- Pair 1: Attack / Defense -->
-                  <rect x="5" y="34" width="16" height="16" rx="2" fill="rgba(16,185,129,0.22)" stroke="#34d399" stroke-width="1"/>
-                  <path d="M13 46 V38 M10 41 L13 38 L16 41" stroke="#34d399" stroke-width="1.3"/>
-                  <rect x="5" y="56" width="16" height="16" rx="2" fill="#16202b" stroke="rgba(214,226,236,0.2)"/>
-                  <path d="M13 60 V68 M10 65 L13 68 L16 65" stroke="#8a9fb5" stroke-width="1.3"/>
-                  <line x1="7" y1="80" x2="19" y2="80" stroke="rgba(214,226,236,0.14)"/>
-                  <!-- Pair 2: Corners -->
-                  <rect x="5" y="88" width="16" height="16" rx="2" fill="#16202b" stroke="rgba(214,226,236,0.2)"/>
-                  <path d="M9 100 V92 L16 94.5 L9 97" stroke="#8a9fb5" stroke-width="1.2"/>
-                  <rect x="5" y="110" width="16" height="16" rx="2" fill="#16202b" stroke="rgba(214,226,236,0.2)"/>
-                  <path d="M9 122 V114 L16 116.5 L9 119" stroke="#8a9fb5" stroke-width="1.2"/>
-                  <line x1="7" y1="134" x2="19" y2="134" stroke="rgba(214,226,236,0.14)"/>
-                  <!-- Pair 3: Restarts -->
-                  <rect x="5" y="142" width="16" height="16" rx="2" fill="#16202b" stroke="rgba(214,226,236,0.14)"/>
-                  <rect x="5" y="164" width="16" height="16" rx="2" fill="#16202b" stroke="rgba(214,226,236,0.14)"/>
+                  <!-- Left mode strip -->
+                  <rect x="2" y="24" width="24" height="192" fill="#0d131a"/>
+                  <rect x="25" y="24" width="1" height="192" fill="rgba(214,226,236,0.12)"/>
+                  <rect x="6" y="34" width="16" height="16" fill="rgba(16,185,129,0.24)" stroke="#34d399"/>
+                  <rect x="13" y="38" width="2" height="8" fill="#34d399"/>
+                  <rect x="11" y="40" width="6" height="2" fill="#34d399"/>
+                  <rect x="6" y="56" width="16" height="16" fill="#16202b" stroke="rgba(214,226,236,0.2)"/>
+                  <rect x="13" y="60" width="2" height="8" fill="#8a9fb5"/>
+                  <rect x="11" y="64" width="6" height="2" fill="#8a9fb5"/>
+                  <rect x="8" y="80" width="12" height="1" fill="rgba(214,226,236,0.16)"/>
+                  <rect x="6" y="88" width="16" height="16" fill="#16202b" stroke="rgba(214,226,236,0.2)"/>
+                  <rect x="10" y="92" width="2" height="8" fill="#8a9fb5"/>
+                  <rect x="12" y="92" width="5" height="4" fill="#8a9fb5"/>
+                  <rect x="6" y="110" width="16" height="16" fill="#16202b" stroke="rgba(214,226,236,0.2)"/>
+                  <rect x="10" y="114" width="2" height="8" fill="#8a9fb5"/>
+                  <rect x="12" y="114" width="5" height="4" fill="#8a9fb5"/>
+                  <rect x="8" y="134" width="12" height="1" fill="rgba(214,226,236,0.16)"/>
+                  <rect x="6" y="142" width="16" height="16" fill="#16202b" stroke="rgba(214,226,236,0.14)"/>
+                  <rect x="6" y="164" width="16" height="16" fill="#16202b" stroke="rgba(214,226,236,0.14)"/>
 
-                  <!-- Tactical 2D pitch (highlighted focus) -->
-                  <rect x="33" y="32" width="118" height="176" rx="3" fill="#0c1714" stroke="#34d399" stroke-width="1.5"/>
-                  <line x1="33" y1="120" x2="151" y2="120" stroke="rgba(16,185,129,0.35)"/>
-                  <circle cx="92" cy="120" r="18" stroke="rgba(16,185,129,0.35)"/>
-                  <rect x="62" y="32" width="60" height="26" stroke="rgba(16,185,129,0.35)"/>
-                  <rect x="62" y="182" width="60" height="26" stroke="rgba(16,185,129,0.35)"/>
-                  <!-- Players & attack shift arrows -->
-                  <path d="M92 92 V68" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 2"/>
-                  <circle cx="92" cy="64" r="5" fill="rgba(56,189,248,0.22)" stroke="#38bdf8"/>
-                  <circle cx="92" cy="94" r="7" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5"/>
-                  <path d="M58 138 L58 112" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 2"/>
-                  <circle cx="58" cy="108" r="4.5" fill="rgba(56,189,248,0.2)" stroke="#38bdf8"/>
-                  <circle cx="58" cy="140" r="5.5" fill="#133128" stroke="#34d399" stroke-width="1.4"/>
-                  <path d="M126 138 L126 112" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 2"/>
-                  <circle cx="126" cy="108" r="4.5" fill="rgba(56,189,248,0.2)" stroke="#38bdf8"/>
-                  <circle cx="126" cy="140" r="5.5" fill="#133128" stroke="#34d399" stroke-width="1.4"/>
-                  <circle cx="72" cy="172" r="5" fill="#133128" stroke="#34d399" stroke-width="1.3"/>
-                  <circle cx="112" cy="172" r="5" fill="#133128" stroke="#34d399" stroke-width="1.3"/>
-                  <circle cx="92" cy="196" r="5" fill="#0f2744" stroke="#38bdf8" stroke-width="1.3"/>
+                  <!-- Tactical 2D pixel pitch (highlighted focus) -->
+                  <rect x="33" y="32" width="118" height="176" fill="#0c1714" stroke="#34d399" stroke-width="2"/>
+                  <rect x="33" y="119" width="118" height="2" fill="rgba(16,185,129,0.4)"/>
+                  <!-- Pixel center circle -->
+                  <g fill="rgba(16,185,129,0.42)">
+                    <rect x="84" y="102" width="16" height="2"/>
+                    <rect x="84" y="136" width="16" height="2"/>
+                    <rect x="74" y="112" width="2" height="16"/>
+                    <rect x="108" y="112" width="2" height="16"/>
+                    <rect x="78" y="106" width="6" height="2"/>
+                    <rect x="100" y="106" width="6" height="2"/>
+                    <rect x="78" y="132" width="6" height="2"/>
+                    <rect x="100" y="132" width="6" height="2"/>
+                    <rect x="76" y="108" width="2" height="4"/>
+                    <rect x="106" y="108" width="2" height="4"/>
+                    <rect x="76" y="128" width="2" height="4"/>
+                    <rect x="106" y="128" width="2" height="4"/>
+                  </g>
+                  <rect x="62" y="32" width="60" height="26" stroke="rgba(16,185,129,0.4)" stroke-width="2"/>
+                  <rect x="62" y="182" width="60" height="26" stroke="rgba(16,185,129,0.4)" stroke-width="2"/>
 
-                  <!-- Dimmed right code pane -->
-                  <line x1="159" y1="24" x2="159" y2="217" stroke="rgba(214,226,236,0.1)"/>
+                  <!-- Pixel players & dashed pixel arrows -->
+                  <g fill="#38bdf8">
+                    <rect x="91" y="72" width="2" height="4"/>
+                    <rect x="91" y="78" width="2" height="4"/>
+                    <rect x="91" y="84" width="2" height="4"/>
+                    <rect x="57" y="116" width="2" height="4"/>
+                    <rect x="57" y="122" width="2" height="4"/>
+                    <rect x="57" y="128" width="2" height="4"/>
+                    <rect x="125" y="116" width="2" height="4"/>
+                    <rect x="125" y="122" width="2" height="4"/>
+                    <rect x="125" y="128" width="2" height="4"/>
+                  </g>
+                  <!-- Ghost squares -->
+                  <rect x="87" y="59" width="10" height="10" fill="rgba(56,189,248,0.24)" stroke="#38bdf8" stroke-width="2"/>
+                  <rect x="54" y="104" width="8" height="8" fill="rgba(56,189,248,0.22)" stroke="#38bdf8"/>
+                  <rect x="122" y="104" width="8" height="8" fill="rgba(56,189,248,0.22)" stroke="#38bdf8"/>
+                  <!-- Player squares -->
+                  <rect x="85" y="88" width="14" height="14" fill="#10b981" stroke="#a7f3d0" stroke-width="2"/>
+                  <rect x="52" y="134" width="12" height="12" fill="#133128" stroke="#34d399" stroke-width="2"/>
+                  <rect x="120" y="134" width="12" height="12" fill="#133128" stroke="#34d399" stroke-width="2"/>
+                  <rect x="67" y="167" width="10" height="10" fill="#133128" stroke="#34d399" stroke-width="2"/>
+                  <rect x="107" y="167" width="10" height="10" fill="#133128" stroke="#34d399" stroke-width="2"/>
+                  <rect x="87" y="191" width="10" height="10" fill="#0f2744" stroke="#38bdf8" stroke-width="2"/>
+
+                  <!-- Dimmed right pane -->
+                  <rect x="159" y="24" width="1" height="192" fill="rgba(214,226,236,0.12)"/>
                   <g opacity="0.35">
-                    <rect x="160" y="24" width="171" height="16" fill="#11171f"/>
+                    <rect x="160" y="24" width="170" height="16" fill="#11171f"/>
                     <rect x="160" y="24" width="3" height="16" fill="#38bdf8"/>
-                    <rect x="169" y="30" width="66" height="4" rx="1" fill="#8a9fb5"/>
+                    <rect x="169" y="30" width="66" height="4" fill="#8a9fb5"/>
                     <rect x="160" y="40" width="17" height="76" fill="#101923"/>
-                    <rect x="184" y="50" width="76" height="4" rx="1" fill="#38bdf8"/>
-                    <rect x="184" y="62" width="112" height="4" rx="1" fill="#8a9fb5"/>
-                    <rect x="184" y="74" width="90" height="4" rx="1" fill="#34d399"/>
-                    <rect x="160" y="118" width="171" height="16" fill="#11171f"/>
+                    <rect x="184" y="50" width="76" height="4" fill="#38bdf8"/>
+                    <rect x="184" y="62" width="112" height="4" fill="#8a9fb5"/>
+                    <rect x="184" y="74" width="90" height="4" fill="#34d399"/>
+                    <rect x="160" y="118" width="170" height="16" fill="#11171f"/>
                     <rect x="160" y="118" width="3" height="16" fill="#10b981"/>
-                    <rect x="169" y="124" width="74" height="4" rx="1" fill="#8a9fb5"/>
-                    <rect x="170" y="144" width="84" height="4" rx="1" fill="#34d399"/>
-                    <rect x="176" y="156" width="118" height="4" rx="1" fill="#8a9fb5"/>
-                    <rect x="176" y="168" width="96" height="4" rx="1" fill="#8a9fb5"/>
+                    <rect x="169" y="124" width="74" height="4" fill="#8a9fb5"/>
+                    <rect x="170" y="144" width="84" height="4" fill="#34d399"/>
+                    <rect x="176" y="156" width="118" height="4" fill="#8a9fb5"/>
+                    <rect x="176" y="168" width="96" height="4" fill="#8a9fb5"/>
                   </g>
                 </g>
 
-                <!-- Callouts to left icon strip: атака, оборона, угловые -->
+                <!-- Pixel callouts: атака, оборона, угловые -->
                 <g font-family="var(--font-mono)" font-size="11" font-weight="600">
-                  <rect x="18" y="47" width="62" height="22" rx="3" fill="#111b24" stroke="rgba(52,211,153,0.45)"/>
+                  <rect x="18" y="47" width="62" height="22" fill="#111b24" stroke="rgba(52,211,153,0.55)" stroke-width="2"/>
                   <text x="49" y="61" text-anchor="middle" fill="#a7f3d0">атака</text>
-                  <path d="M 80 58 L 125 58" stroke="#34d399" stroke-width="1.5" marker-end="url(#gArrowMint2)"/>
+                  <rect x="80" y="57" width="44" height="2" fill="#34d399"/>
+                  <rect x="120" y="54" width="4" height="8" fill="#34d399"/>
 
-                  <rect x="18" y="75" width="62" height="22" rx="3" fill="#111b24" stroke="rgba(52,211,153,0.45)"/>
+                  <rect x="18" y="75" width="62" height="22" fill="#111b24" stroke="rgba(52,211,153,0.55)" stroke-width="2"/>
                   <text x="49" y="89" text-anchor="middle" fill="#a7f3d0">оборона</text>
-                  <path d="M 80 86 L 104 86 L 114 80 L 125 80" stroke="#34d399" stroke-width="1.5" marker-end="url(#gArrowMint2)"/>
+                  <rect x="80" y="85" width="26" height="2" fill="#34d399"/>
+                  <rect x="104" y="79" width="2" height="8" fill="#34d399"/>
+                  <rect x="104" y="79" width="20" height="2" fill="#34d399"/>
+                  <rect x="120" y="76" width="4" height="8" fill="#34d399"/>
 
-                  <rect x="18" y="112" width="62" height="22" rx="3" fill="#111b24" stroke="rgba(52,211,153,0.45)"/>
+                  <rect x="18" y="112" width="62" height="22" fill="#111b24" stroke="rgba(52,211,153,0.55)" stroke-width="2"/>
                   <text x="49" y="126" text-anchor="middle" fill="#a7f3d0">угловые</text>
-                  <path d="M 80 123 L 106 123 L 125 113" stroke="#34d399" stroke-width="1.5" marker-end="url(#gArrowMint2)"/>
-                  <path d="M 106 123 L 125 133" stroke="#34d399" stroke-width="1.5" marker-end="url(#gArrowMint2)"/>
+                  <rect x="80" y="122" width="26" height="2" fill="#34d399"/>
+                  <rect x="104" y="112" width="2" height="22" fill="#34d399"/>
+                  <rect x="104" y="112" width="20" height="2" fill="#34d399"/>
+                  <rect x="120" y="109" width="4" height="8" fill="#34d399"/>
+                  <rect x="104" y="132" width="20" height="2" fill="#34d399"/>
+                  <rect x="120" y="129" width="4" height="8" fill="#34d399"/>
                 </g>
 
-                <!-- Prominent red arrow pointing to tactical pitch -->
-                <path d="M 358 158 Q 312 162 282 142" stroke="#ef4444" stroke-width="3" stroke-linecap="round" marker-end="url(#gArrowRed2)"/>
-                <rect x="356" y="144" width="90" height="24" rx="3" fill="#2a1216" stroke="#ef4444" stroke-width="1.2"/>
+                <!-- Prominent pixel red arrow pointing to tactical pitch -->
+                <g fill="#ef4444">
+                  <rect x="286" y="154" width="70" height="4"/>
+                  <rect x="282" y="150" width="8" height="4"/>
+                  <rect x="278" y="146" width="8" height="4"/>
+                  <rect x="274" y="142" width="12" height="4"/>
+                  <rect x="274" y="146" width="4" height="8"/>
+                </g>
+                <rect x="356" y="144" width="90" height="24" fill="#2a1216" stroke="#ef4444" stroke-width="2"/>
                 <text x="401" y="159" text-anchor="middle" fill="#fecaca" font-family="var(--font-mono)" font-size="11" font-weight="700">расстановка</text>
               </svg>
             </div>
@@ -669,93 +928,101 @@
               <div class="guide-headline">Дай задания игрокам</div>
             </div>
             <div class="guide-illustration">
-              <svg viewBox="0 0 480 250" fill="none" aria-hidden="true">
-                <defs>
-                  <marker id="gArrowRed3" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-                    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#ef4444"/>
-                  </marker>
-                  <marker id="gArrowCyan3" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-                    <path d="M 1 2 L 8 5 L 1 8 z" fill="#38bdf8"/>
-                  </marker>
-                </defs>
-
+              <svg viewBox="0 0 480 250" fill="none" shape-rendering="crispEdges" aria-hidden="true">
                 <!-- Stylized IDE window -->
                 <g transform="translate(26, 16)">
-                  <rect x="0" y="0" width="332" height="218" rx="4" fill="#0a0e13" stroke="rgba(214,226,236,0.22)" stroke-width="1"/>
+                  <rect x="0" y="0" width="332" height="218" fill="#0a0e13" stroke="rgba(214,226,236,0.24)" stroke-width="2"/>
                   <!-- Top bar -->
-                  <rect x="1" y="1" width="330" height="22" rx="3" fill="#11171f"/>
-                  <line x1="1" y1="23" x2="331" y2="23" stroke="rgba(214,226,236,0.1)"/>
-                  <rect x="10" y="8" width="24" height="6" rx="1.5" fill="#253445"/>
-                  <rect x="42" y="7" width="3" height="8" rx="1" fill="#ef4444"/>
-                  <rect x="50" y="8" width="44" height="6" rx="1.5" fill="#2d4052"/>
-                  <rect x="242" y="6" width="38" height="10" rx="2" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.5)"/>
-                  <rect x="286" y="6" width="36" height="10" rx="2" fill="rgba(29,78,216,0.55)" stroke="rgba(56,189,248,0.55)"/>
+                  <rect x="2" y="2" width="328" height="22" fill="#11171f"/>
+                  <rect x="2" y="23" width="328" height="1" fill="rgba(214,226,236,0.12)"/>
+                  <rect x="10" y="8" width="24" height="6" fill="#253445"/>
+                  <rect x="42" y="7" width="4" height="8" fill="#ef4444"/>
+                  <rect x="50" y="8" width="44" height="6" fill="#2d4052"/>
+                  <rect x="242" y="6" width="38" height="10" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.55)"/>
+                  <rect x="286" y="6" width="36" height="10" fill="rgba(29,78,216,0.55)" stroke="rgba(56,189,248,0.55)"/>
 
-                  <!-- Dimmed left pitch pane -->
-                  <g opacity="0.35">
-                    <rect x="1" y="24" width="24" height="193" fill="#0d131a"/>
-                    <rect x="33" y="32" width="112" height="176" rx="3" fill="#0c1714" stroke="rgba(16,185,129,0.4)"/>
-                    <line x1="33" y1="120" x2="145" y2="120" stroke="rgba(16,185,129,0.3)"/>
-                    <circle cx="89" cy="120" r="16" stroke="rgba(16,185,129,0.3)"/>
-                    <circle cx="62" cy="144" r="5" fill="#133128" stroke="#34d399"/>
-                    <circle cx="116" cy="144" r="5" fill="#133128" stroke="#34d399"/>
-                    <circle cx="89" cy="184" r="5" fill="#0f2744" stroke="#38bdf8"/>
+                  <!-- Dimmed left pixel pitch pane -->
+                  <g opacity="0.38">
+                    <rect x="2" y="24" width="24" height="192" fill="#0d131a"/>
+                    <rect x="33" y="32" width="112" height="176" fill="#0c1714" stroke="rgba(16,185,129,0.45)" stroke-width="2"/>
+                    <rect x="33" y="119" width="112" height="2" fill="rgba(16,185,129,0.35)"/>
+                    <!-- Pixel center circle -->
+                    <g fill="rgba(16,185,129,0.38)">
+                      <rect x="81" y="104" width="16" height="2"/>
+                      <rect x="81" y="134" width="16" height="2"/>
+                      <rect x="73" y="112" width="2" height="16"/>
+                      <rect x="103" y="112" width="2" height="16"/>
+                      <rect x="75" y="106" width="6" height="2"/>
+                      <rect x="97" y="106" width="6" height="2"/>
+                      <rect x="75" y="132" width="6" height="2"/>
+                      <rect x="97" y="132" width="6" height="2"/>
+                    </g>
+                    <rect x="57" y="139" width="10" height="10" fill="#133128" stroke="#34d399" stroke-width="2"/>
+                    <rect x="111" y="139" width="10" height="10" fill="#133128" stroke="#34d399" stroke-width="2"/>
+                    <rect x="84" y="179" width="10" height="10" fill="#0f2744" stroke="#38bdf8" stroke-width="2"/>
                   </g>
-                  <!-- Active player highlight -->
-                  <circle cx="89" cy="90" r="7.5" fill="#10b981" stroke="#a7f3d0" stroke-width="1.6"/>
+                  <!-- Active pixel player highlight -->
+                  <rect x="82" y="83" width="14" height="14" fill="#10b981" stroke="#a7f3d0" stroke-width="2"/>
 
                   <!-- Highlighted right code pane -->
-                  <line x1="153" y1="24" x2="153" y2="217" stroke="rgba(214,226,236,0.16)"/>
-                  <!-- Handler accordion header -->
-                  <rect x="154" y="24" width="177" height="18" fill="#131e2b"/>
+                  <rect x="153" y="24" width="1" height="192" fill="rgba(214,226,236,0.16)"/>
+                  <rect x="154" y="24" width="176" height="18" fill="#131e2b"/>
                   <rect x="154" y="24" width="3" height="18" fill="#38bdf8"/>
-                  <rect x="164" y="31" width="66" height="4" rx="1" fill="#e2eaf2"/>
-                  <!-- Handler side icon strip (highlighted) -->
-                  <rect x="154" y="42" width="24" height="106" fill="#101923" stroke="rgba(56,189,248,0.3)" stroke-width="0.8"/>
-                  <!-- With ball icon -->
-                  <rect x="158" y="48" width="16" height="15" rx="2" fill="rgba(16,185,129,0.25)" stroke="#34d399"/>
-                  <circle cx="166" cy="55.5" r="2.6" stroke="#34d399" stroke-width="1.2"/>
-                  <!-- Without ball icons -->
-                  <rect x="158" y="68" width="16" height="15" rx="2" fill="#182534" stroke="rgba(56,189,248,0.4)"/>
-                  <circle cx="166" cy="75.5" r="3" stroke="#7dd3fc" stroke-width="1" stroke-dasharray="2 1.5"/>
-                  <rect x="158" y="88" width="16" height="15" rx="2" fill="#182534" stroke="rgba(56,189,248,0.4)"/>
-                  <path d="M166 99 V92 M163 95 L166 92 L169 95" stroke="#7dd3fc" stroke-width="1.2"/>
-                  <rect x="158" y="108" width="16" height="15" rx="2" fill="#182534" stroke="rgba(56,189,248,0.3)"/>
-                  <rect x="158" y="128" width="16" height="15" rx="2" fill="#151f2b" stroke="rgba(214,226,236,0.12)"/>
+                  <rect x="164" y="31" width="66" height="4" fill="#e2eaf2"/>
+                  <!-- Handler side strip -->
+                  <rect x="154" y="42" width="24" height="106" fill="#101923" stroke="rgba(56,189,248,0.35)"/>
+                  <rect x="158" y="48" width="16" height="15" fill="rgba(16,185,129,0.28)" stroke="#34d399"/>
+                  <rect x="164" y="53" width="4" height="4" fill="#34d399"/>
+                  <rect x="158" y="68" width="16" height="15" fill="#182534" stroke="rgba(56,189,248,0.4)"/>
+                  <rect x="163" y="74" width="6" height="3" fill="#7dd3fc"/>
+                  <rect x="158" y="88" width="16" height="15" fill="#182534" stroke="rgba(56,189,248,0.4)"/>
+                  <rect x="165" y="92" width="2" height="7" fill="#7dd3fc"/>
+                  <rect x="158" y="108" width="16" height="15" fill="#182534" stroke="rgba(56,189,248,0.3)"/>
+                  <rect x="158" y="128" width="16" height="15" fill="#151f2b" stroke="rgba(214,226,236,0.12)"/>
 
-                  <!-- Code editor box (highlighted) -->
-                  <rect x="180" y="42" width="150" height="106" fill="#0e1621" stroke="rgba(56,189,248,0.45)" stroke-width="1.2"/>
-                  <rect x="190" y="54" width="62" height="4.5" rx="1" fill="#38bdf8" opacity="0.85"/>
-                  <rect x="198" y="66" width="96" height="4.5" rx="1" fill="#cbd5e1" opacity="0.65"/>
-                  <rect x="198" y="78" width="84" height="4.5" rx="1" fill="#34d399" opacity="0.85"/>
-                  <rect x="190" y="90" width="44" height="4.5" rx="1" fill="#38bdf8" opacity="0.7"/>
-                  <rect x="190" y="104" width="108" height="4.5" rx="1" fill="#34d399" opacity="0.8"/>
-                  <rect x="190" y="116" width="72" height="4.5" rx="1" fill="#8a9fb5" opacity="0.5"/>
+                  <!-- Code editor box -->
+                  <rect x="180" y="42" width="150" height="106" fill="#0e1621" stroke="rgba(56,189,248,0.5)" stroke-width="2"/>
+                  <rect x="190" y="54" width="62" height="4" fill="#38bdf8" opacity="0.85"/>
+                  <rect x="198" y="66" width="96" height="4" fill="#cbd5e1" opacity="0.65"/>
+                  <rect x="198" y="78" width="84" height="4" fill="#34d399" opacity="0.85"/>
+                  <rect x="190" y="90" width="44" height="4" fill="#38bdf8" opacity="0.7"/>
+                  <rect x="190" y="104" width="108" height="4" fill="#34d399" opacity="0.8"/>
+                  <rect x="190" y="116" width="72" height="4" fill="#8a9fb5" opacity="0.5"/>
 
                   <!-- Preamble section below -->
-                  <rect x="154" y="152" width="177" height="16" fill="#11171f"/>
+                  <rect x="154" y="152" width="176" height="16" fill="#11171f"/>
                   <rect x="154" y="152" width="3" height="16" fill="#10b981"/>
-                  <rect x="164" y="158" width="76" height="4" rx="1" fill="#8a9fb5" opacity="0.7"/>
-                  <rect x="164" y="178" width="92" height="4" rx="1" fill="#34d399" opacity="0.45"/>
-                  <rect x="172" y="190" width="118" height="4" rx="1" fill="#8a9fb5" opacity="0.35"/>
-                  <rect x="172" y="202" width="86" height="4" rx="1" fill="#8a9fb5" opacity="0.35"/>
+                  <rect x="164" y="158" width="76" height="4" fill="#8a9fb5" opacity="0.7"/>
+                  <rect x="164" y="178" width="92" height="4" fill="#34d399" opacity="0.45"/>
+                  <rect x="172" y="190" width="118" height="4" fill="#8a9fb5" opacity="0.35"/>
+                  <rect x="172" y="202" width="86" height="4" fill="#8a9fb5" opacity="0.35"/>
                 </g>
 
-                <!-- Callouts to handler side toolbar: с мячом, без мяча -->
+                <!-- Pixel callouts: с мячом, без мяча -->
                 <g font-family="var(--font-mono)" font-size="11" font-weight="600">
-                  <rect x="44" y="58" width="72" height="22" rx="3" fill="#0d1b2a" stroke="rgba(56,189,248,0.55)"/>
+                  <rect x="44" y="58" width="72" height="22" fill="#0d1b2a" stroke="rgba(56,189,248,0.55)" stroke-width="2"/>
                   <text x="80" y="72" text-anchor="middle" fill="#bae6fd">с мячом</text>
-                  <path d="M 116 69 L 180 69" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#gArrowCyan3)"/>
+                  <rect x="116" y="68" width="64" height="2" fill="#38bdf8"/>
+                  <rect x="176" y="65" width="4" height="8" fill="#38bdf8"/>
 
-                  <rect x="44" y="100" width="72" height="22" rx="3" fill="#0d1b2a" stroke="rgba(56,189,248,0.55)"/>
+                  <rect x="44" y="100" width="72" height="22" fill="#0d1b2a" stroke="rgba(56,189,248,0.55)" stroke-width="2"/>
                   <text x="80" y="114" text-anchor="middle" fill="#bae6fd">без мяча</text>
-                  <path d="M 116 111 L 154 111 L 180 94" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#gArrowCyan3)"/>
-                  <path d="M 154 111 L 180 111" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#gArrowCyan3)"/>
+                  <rect x="116" y="110" width="40" height="2" fill="#38bdf8"/>
+                  <rect x="154" y="92" width="2" height="20" fill="#38bdf8"/>
+                  <rect x="154" y="92" width="26" height="2" fill="#38bdf8"/>
+                  <rect x="176" y="89" width="4" height="8" fill="#38bdf8"/>
+                  <rect x="154" y="110" width="26" height="2" fill="#38bdf8"/>
+                  <rect x="176" y="107" width="4" height="8" fill="#38bdf8"/>
                 </g>
 
-                <!-- Prominent red arrow pointing to code editor -->
-                <path d="M 382 106 L 344 106" stroke="#ef4444" stroke-width="3" stroke-linecap="round" marker-end="url(#gArrowRed3)"/>
-                <rect x="382" y="94" width="82" height="24" rx="3" fill="#2a1216" stroke="#ef4444" stroke-width="1.2"/>
+                <!-- Prominent pixel red arrow pointing to code editor -->
+                <g fill="#ef4444">
+                  <rect x="348" y="104" width="34" height="4"/>
+                  <rect x="344" y="100" width="6" height="12"/>
+                  <rect x="340" y="102" width="4" height="8"/>
+                  <rect x="336" y="104" width="4" height="4"/>
+                </g>
+                <rect x="382" y="94" width="82" height="24" fill="#2a1216" stroke="#ef4444" stroke-width="2"/>
                 <text x="423" y="109" text-anchor="middle" fill="#fecaca" font-family="var(--font-mono)" font-size="11" font-weight="700">код игрока</text>
               </svg>
             </div>
@@ -768,7 +1035,7 @@
               <div class="guide-headline">Запускай матч!</div>
             </div>
             <div class="guide-illustration">
-              <svg viewBox="0 0 480 250" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 480 250" fill="none" shape-rendering="crispEdges" aria-hidden="true">
                 <defs>
                   <linearGradient id="gUclGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stop-color="#1d4ed8"/>
@@ -778,52 +1045,79 @@
 
                 <!-- Stylized Match Broadcast window -->
                 <g transform="translate(52, 16)">
-                  <rect x="0" y="0" width="376" height="218" rx="4" fill="#061022" stroke="rgba(56,189,248,0.45)" stroke-width="1"/>
+                  <rect x="0" y="0" width="376" height="218" fill="#061022" stroke="rgba(56,189,248,0.5)" stroke-width="2"/>
 
-                  <!-- Full-width top bar (46px rhythm) -->
-                  <rect x="1" y="1" width="374" height="24" rx="3" fill="#0b1833"/>
-                  <line x1="1" y1="25" x2="375" y2="25" stroke="rgba(56,189,248,0.22)"/>
-                  <rect x="8" y="8" width="24" height="9" rx="1.5" fill="#13284f"/>
+                  <!-- Full-width top bar -->
+                  <rect x="2" y="2" width="372" height="23" fill="#0b1833"/>
+                  <rect x="2" y="25" width="372" height="1" fill="rgba(56,189,248,0.22)"/>
+                  <rect x="8" y="8" width="24" height="9" fill="#13284f"/>
                   <!-- TV Scoreboard on left -->
-                  <rect x="40" y="5" width="112" height="15" rx="2" fill="#102244" stroke="rgba(56,189,248,0.35)"/>
+                  <rect x="40" y="5" width="112" height="15" fill="#102244" stroke="rgba(56,189,248,0.35)"/>
                   <rect x="40" y="5" width="3" height="15" fill="url(#gUclGrad)"/>
-                  <rect x="48" y="8" width="3" height="9" rx="1" fill="#ef4444"/>
-                  <rect x="55" y="10" width="18" height="5" rx="1" fill="#e2eaf2"/>
+                  <rect x="48" y="8" width="3" height="9" fill="#ef4444"/>
+                  <rect x="55" y="10" width="18" height="5" fill="#e2eaf2"/>
                   <rect x="78" y="5" width="26" height="15" fill="url(#gUclGrad)"/>
                   <text x="91" y="16" text-anchor="middle" fill="#ffffff" font-family="var(--font-mono)" font-size="9" font-weight="700">2:1</text>
-                  <rect x="109" y="10" width="18" height="5" rx="1" fill="#e2eaf2"/>
-                  <rect x="131" y="8" width="3" height="9" rx="1" fill="#38bdf8"/>
-                  <rect x="138" y="9" width="10" height="6" rx="1" fill="#bae6fd" opacity="0.6"/>
-                  <!-- Right controls: Tactic|Realistic + Editor -->
-                  <rect x="254" y="6" width="58" height="13" rx="2" fill="#061022" stroke="rgba(56,189,248,0.3)"/>
-                  <rect x="256" y="8" width="26" height="9" rx="1" fill="url(#gUclGrad)"/>
-                  <rect x="320" y="6" width="46" height="13" rx="2" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.55)"/>
+                  <rect x="109" y="10" width="18" height="5" fill="#e2eaf2"/>
+                  <rect x="131" y="8" width="3" height="9" fill="#38bdf8"/>
+                  <rect x="138" y="9" width="10" height="6" fill="#bae6fd" opacity="0.6"/>
+                  <!-- Right controls -->
+                  <rect x="254" y="6" width="58" height="13" fill="#061022" stroke="rgba(56,189,248,0.3)"/>
+                  <rect x="256" y="8" width="26" height="9" fill="url(#gUclGrad)"/>
+                  <rect x="320" y="6" width="46" height="13" fill="rgba(16,185,129,0.22)" stroke="rgba(16,185,129,0.55)"/>
 
-                  <!-- Main pitch area -->
-                  <rect x="14" y="37" width="246" height="146" rx="2" fill="#2f6b2c" stroke="rgba(56,189,248,0.25)"/>
+                  <!-- Main pixel pitch area -->
+                  <rect x="14" y="37" width="246" height="146" fill="#2f6b2c" stroke="rgba(56,189,248,0.28)" stroke-width="2"/>
                   <rect x="38" y="37" width="25" height="146" fill="#377934"/>
                   <rect x="88" y="37" width="25" height="146" fill="#377934"/>
                   <rect x="138" y="37" width="25" height="146" fill="#377934"/>
                   <rect x="188" y="37" width="25" height="146" fill="#377934"/>
                   <rect x="238" y="37" width="22" height="146" fill="#377934"/>
-                  <!-- Pitch lines -->
-                  <rect x="22" y="45" width="230" height="130" stroke="rgba(255,255,255,0.85)" stroke-width="1.3"/>
-                  <line x1="137" y1="45" x2="137" y2="175" stroke="rgba(255,255,255,0.75)" stroke-width="1.2"/>
-                  <circle cx="137" cy="110" r="19" stroke="rgba(255,255,255,0.75)" stroke-width="1.2"/>
-                  <rect x="22" y="76" width="34" height="68" stroke="rgba(255,255,255,0.75)" stroke-width="1.2"/>
-                  <rect x="218" y="76" width="34" height="68" stroke="rgba(255,255,255,0.75)" stroke-width="1.2"/>
-                  <!-- Players + ball + motion trails -->
-                  <path d="M120 96 L146 84" stroke="rgba(255,255,255,0.45)" stroke-width="1.2" stroke-dasharray="3 2"/>
-                  <circle cx="42" cy="110" r="4.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="82" cy="78" r="4.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="90" cy="138" r="4.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="122" cy="96" r="4.5" fill="#ef4444" stroke="#ffffff" stroke-width="1.2"/>
-                  <circle cx="164" cy="74" r="4.2" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="152" cy="126" r="4.2" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="186" cy="92" r="4.2" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="192" cy="144" r="4.2" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="232" cy="110" r="4.2" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/>
-                  <circle cx="148" cy="84" r="3" fill="#ffffff"/>
+                  <!-- Pitch lines & pixel goals -->
+                  <rect x="22" y="45" width="230" height="130" stroke="rgba(255,255,255,0.88)" stroke-width="2"/>
+                  <rect x="136" y="45" width="2" height="130" fill="rgba(255,255,255,0.8)"/>
+                  <!-- Pixel center circle -->
+                  <g fill="rgba(255,255,255,0.82)">
+                    <rect x="129" y="91" width="16" height="2"/>
+                    <rect x="129" y="127" width="16" height="2"/>
+                    <rect x="118" y="102" width="2" height="16"/>
+                    <rect x="154" y="102" width="2" height="16"/>
+                    <rect x="123" y="93" width="6" height="2"/>
+                    <rect x="145" y="93" width="6" height="2"/>
+                    <rect x="123" y="125" width="6" height="2"/>
+                    <rect x="145" y="125" width="6" height="2"/>
+                    <rect x="120" y="95" width="3" height="7"/>
+                    <rect x="151" y="95" width="3" height="7"/>
+                    <rect x="120" y="118" width="3" height="7"/>
+                    <rect x="151" y="118" width="3" height="7"/>
+                    <rect x="135" y="108" width="4" height="4"/>
+                  </g>
+                  <rect x="22" y="76" width="34" height="68" stroke="rgba(255,255,255,0.8)" stroke-width="2"/>
+                  <rect x="218" y="76" width="34" height="68" stroke="rgba(255,255,255,0.8)" stroke-width="2"/>
+                  <!-- Pixel goals -->
+                  <rect x="15" y="96" width="7" height="28" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="2"/>
+                  <rect x="252" y="96" width="7" height="28" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="2"/>
+
+                  <!-- Pixel pass trail + pixel players + pixel ball -->
+                  <g fill="rgba(255,255,255,0.55)">
+                    <rect x="126" y="93" width="4" height="2"/>
+                    <rect x="134" y="89" width="4" height="2"/>
+                    <rect x="142" y="85" width="4" height="2"/>
+                  </g>
+                  <!-- Red team pixel players -->
+                  <rect x="38" y="106" width="8" height="8" fill="#ef4444" stroke="#061022" stroke-width="2"/>
+                  <rect x="78" y="74" width="8" height="8" fill="#ef4444" stroke="#061022" stroke-width="2"/>
+                  <rect x="86" y="134" width="8" height="8" fill="#ef4444" stroke="#061022" stroke-width="2"/>
+                  <rect x="118" y="92" width="8" height="8" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+                  <rect x="160" y="70" width="8" height="8" fill="#ef4444" stroke="#061022" stroke-width="2"/>
+                  <!-- Blue team pixel players -->
+                  <rect x="148" y="122" width="8" height="8" fill="#38bdf8" stroke="#061022" stroke-width="2"/>
+                  <rect x="182" y="88" width="8" height="8" fill="#38bdf8" stroke="#061022" stroke-width="2"/>
+                  <rect x="188" y="140" width="8" height="8" fill="#38bdf8" stroke="#061022" stroke-width="2"/>
+                  <rect x="228" y="106" width="8" height="8" fill="#38bdf8" stroke="#061022" stroke-width="2"/>
+                  <!-- Pixel ball -->
+                  <rect x="145" y="81" width="6" height="6" fill="#ffffff" stroke="#061022" stroke-width="2"/>
+                  <rect x="147" y="83" width="2" height="2" fill="#0f172a"/>
 
                   <!-- Right stats sidebar (IDE accordion grammar + UCL gradient) -->
                   <rect x="274" y="26" width="101" height="167" fill="#0a162e"/>

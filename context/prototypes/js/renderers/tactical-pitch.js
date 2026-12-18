@@ -35,6 +35,28 @@
     return { c, r };
   }
 
+  // Crisp vector square marker with subtle tech corner radius
+  function drawSquareBadge(targetCtx, cx, cy, r, radius, fill, stroke, lineWidth = 1.5, dash = null) {
+    const x = cx - r;
+    const y = cy - r;
+    const size = r * 2;
+    const cr = Math.min(radius, r * 0.45);
+
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.roundRect(x, y, size, size, cr);
+    targetCtx.fillStyle = fill;
+    targetCtx.fill();
+    if (stroke) {
+      targetCtx.lineWidth = lineWidth;
+      if (dash) targetCtx.setLineDash(dash);
+      targetCtx.strokeStyle = stroke;
+      targetCtx.stroke();
+      targetCtx.setLineDash([]);
+    }
+    targetCtx.restore();
+  }
+
   function drawArrow(x1, y1, x2, y2, color, width) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -63,15 +85,7 @@
 
   function drawMarker(x, y, r, label, fill, stroke, textColor, fontSize, dash = null) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    if (dash) ctx.setLineDash(dash);
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-    ctx.setLineDash([]);
+    drawSquareBadge(ctx, x, y, r, 3, fill, stroke, 1.5, dash);
 
     ctx.fillStyle = textColor;
     ctx.font = `700 ${fontSize}px ${getMonoFont()}`;
@@ -82,10 +96,15 @@
   }
 
   function drawErrorDot(x, y, rad) {
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(x + rad * 0.72, y - rad * 0.72, 3.5, 0, Math.PI * 2);
+    ctx.roundRect(x + rad - 4, y - rad - 3, 7, 7, 2);
     ctx.fillStyle = '#f87171';
     ctx.fill();
+    ctx.strokeStyle = '#0a0e13';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawGridAndMarkings() {
@@ -159,7 +178,8 @@
       ctx.fillText(String(r), padL - 5, y + 0.5);
     }
 
-    // Regulation pitch markings
+    // Regulation pitch markings (clean vector lines)
+    ctx.imageSmoothingEnabled = true;
     ctx.strokeStyle = 'rgba(16, 185, 129, 0.42)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(padL, padT, fieldW, fieldH);
@@ -237,10 +257,7 @@
       const rad = isSel ? rBase * 1.32 : rBase;
 
       if (isSel) {
-        ctx.beginPath();
-        ctx.arc(bp.x, bp.y, rad + 4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-        ctx.fill();
+        drawSquareBadge(ctx, bp.x, bp.y, rad + 4, 4, 'rgba(16, 185, 129, 0.22)', null);
       }
       drawMarker(
         bp.x, bp.y, rad, String(p.num),
@@ -262,10 +279,7 @@
       const rad = isSel ? rBase * 1.3 : rBase;
 
       if (isSel) {
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, rad + 4, 0, Math.PI * 2);
-        ctx.fillStyle = isAtk ? 'rgba(16, 185, 129, 0.22)' : 'rgba(56, 189, 248, 0.22)';
-        ctx.fill();
+        drawSquareBadge(ctx, pt.x, pt.y, rad + 4, 4, isAtk ? 'rgba(16, 185, 129, 0.22)' : 'rgba(56, 189, 248, 0.22)', null);
       }
       drawMarker(
         pt.x, pt.y, rad, String(p.num),
@@ -468,11 +482,12 @@
       const fieldH = cell * GRID_ROWS;
       const monoFont = getMonoFont();
 
+      miniCtx.imageSmoothingEnabled = true;
       miniCtx.clearRect(0, 0, w, h);
       miniCtx.fillStyle = '#0c1714';
       miniCtx.fillRect(pad, pad, fieldW, fieldH);
 
-      // Pitch markings
+      // Clean vector pitch markings
       miniCtx.strokeStyle = 'rgba(16, 185, 129, 0.38)';
       miniCtx.lineWidth = 1;
       miniCtx.strokeRect(pad + 0.5, pad + 0.5, fieldW - 1, fieldH - 1);
@@ -501,27 +516,27 @@
         ...version.players.filter((p) => p.num === state.selectedPlayerNum),
       ];
 
-      const rBase = Math.max(6.5, cell * 1.45);
+      const rBase = Math.max(6, cell * 1.4);
       ordered.forEach((p) => {
         const isSel = p.num === state.selectedPlayerNum;
         const hasErr = errorPlayers.has(p.num);
         const pt = miniCellToPx(p.base.c, p.base.r);
-        const rad = isSel ? rBase * 1.28 : rBase;
+        const rad = isSel ? rBase * 1.26 : rBase;
 
         if (isSel) {
-          miniCtx.beginPath();
-          miniCtx.arc(pt.x, pt.y, rad + 3, 0, Math.PI * 2);
-          miniCtx.fillStyle = 'rgba(16, 185, 129, 0.28)';
-          miniCtx.fill();
+          drawSquareBadge(miniCtx, pt.x, pt.y, rad + 2.5, 3, 'rgba(16, 185, 129, 0.28)', null);
         }
 
-        miniCtx.beginPath();
-        miniCtx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
-        miniCtx.fillStyle = isSel ? '#10b981' : (p.num === 1 ? '#1e3a5f' : '#133128');
-        miniCtx.fill();
-        miniCtx.lineWidth = 1.25;
-        miniCtx.strokeStyle = hasErr ? '#f87171' : (isSel ? '#a7f3d0' : '#34d399');
-        miniCtx.stroke();
+        drawSquareBadge(
+          miniCtx,
+          pt.x,
+          pt.y,
+          rad,
+          2,
+          isSel ? '#10b981' : (p.num === 1 ? '#1e3a5f' : '#133128'),
+          hasErr ? '#f87171' : (isSel ? '#a7f3d0' : '#34d399'),
+          1.25
+        );
 
         miniCtx.fillStyle = isSel ? '#07140f' : '#e2eaf2';
         miniCtx.font = `700 ${isSel ? 10 : 8.5}px ${monoFont}`;
@@ -530,10 +545,8 @@
         miniCtx.fillText(String(p.num), pt.x, pt.y + 0.5);
 
         if (hasErr) {
-          miniCtx.beginPath();
-          miniCtx.arc(pt.x + rad * 0.72, pt.y - rad * 0.72, 2.8, 0, Math.PI * 2);
           miniCtx.fillStyle = '#f87171';
-          miniCtx.fill();
+          miniCtx.fillRect(pt.x + rad - 2.5, pt.y - rad - 2, 4.5, 4.5);
         }
       });
     }

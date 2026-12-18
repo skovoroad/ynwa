@@ -4,7 +4,7 @@
 
   const { GRID_COLS, GRID_ROWS } = App.Config;
   const { getMonoFont } = App.UI;
-  const { computeEntities, drawPixelRunner, drawPixelBall } = App.MatchSprites;
+  const { computeEntities, drawPixelRunner, drawPixelBall, drawPixelLine } = App.MatchSprites;
 
   const PITCH_L = 104.6;
   const PITCH_W = 68.0;
@@ -258,53 +258,74 @@
 
     const midTop = project(0.5, 0);
     const midBot = project(0.5, 1);
-    ctx.beginPath();
-    ctx.moveTo(midTop.x, midTop.y);
-    ctx.lineTo(midBot.x, midBot.y);
-    ctx.stroke();
+    drawPixelLine(ctx, midTop.x, midTop.y, midBot.x, midBot.y, 2, 'rgba(255, 255, 255, 0.9)');
 
-    // Perspective center circle
-    ctx.beginPath();
-    const steps = 40;
-    for (let i = 0; i <= steps; i++) {
-      const ang = (i / steps) * Math.PI * 2;
+    // Connected pixelated perspective center circle (no gaps)
+    const circleColor = 'rgba(255, 255, 255, 0.9)';
+    const circleSteps = 36;
+    let prevPt = null;
+    for (let i = 0; i <= circleSteps; i++) {
+      const ang = (i / circleSteps) * Math.PI * 2;
       const pt = project(0.5 + 0.088 * Math.cos(ang), 0.5 + 0.135 * Math.sin(ang));
-      if (i === 0) ctx.moveTo(pt.x, pt.y);
-      else ctx.lineTo(pt.x, pt.y);
+      if (prevPt) {
+        drawPixelLine(ctx, prevPt.x, prevPt.y, pt.x, pt.y, 2, circleColor);
+      }
+      prevPt = pt;
     }
-    ctx.closePath();
-    ctx.stroke();
 
+    // Blocky pixel center spot
     const cSpot = project(0.5, 0.5);
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cSpot.x, cSpot.y, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(Math.round(cSpot.x) - 2, Math.round(cSpot.y) - 2, 4, 4);
 
-    // Penalty & 6-yard boxes
-    drawQuad(ctx, project(0, 0.22), project(0.16, 0.22), project(0.16, 0.78), project(0, 0.78), null, 'rgba(255,255,255,0.88)', 1.6);
-    drawQuad(ctx, project(0.84, 0.22), project(1, 0.22), project(1, 0.78), project(0.84, 0.78), null, 'rgba(255,255,255,0.88)', 1.6);
-    drawQuad(ctx, project(0, 0.36), project(0.055, 0.36), project(0.055, 0.64), project(0, 0.64), null, 'rgba(255,255,255,0.82)', 1.4);
-    drawQuad(ctx, project(0.945, 0.36), project(1, 0.36), project(1, 0.64), project(0.945, 0.64), null, 'rgba(255,255,255,0.82)', 1.4);
+    // Penalty & 6-yard boxes (pixel-stepped lines)
+    function drawPixelQuadOutline(p1, p2, p3, p4, step, color) {
+      drawPixelLine(ctx, p1.x, p1.y, p2.x, p2.y, step, color);
+      drawPixelLine(ctx, p2.x, p2.y, p3.x, p3.y, step, color);
+      drawPixelLine(ctx, p3.x, p3.y, p4.x, p4.y, step, color);
+      drawPixelLine(ctx, p4.x, p4.y, p1.x, p1.y, step, color);
+    }
+
+    drawPixelQuadOutline(project(0, 0.22), project(0.16, 0.22), project(0.16, 0.78), project(0, 0.78), 2, 'rgba(255,255,255,0.88)');
+    drawPixelQuadOutline(project(0.84, 0.22), project(1, 0.22), project(1, 0.78), project(0.84, 0.78), 2, 'rgba(255,255,255,0.88)');
+    drawPixelQuadOutline(project(0, 0.36), project(0.055, 0.36), project(0.055, 0.64), project(0, 0.64), 2, 'rgba(255,255,255,0.78)');
+    drawPixelQuadOutline(project(0.945, 0.36), project(1, 0.36), project(1, 0.64), project(0.945, 0.64), 2, 'rgba(255,255,255,0.78)');
+
+    // Penalty arcs (D-arcs outside both penalty boxes) & penalty spots
+    function drawPenaltyArc(spotU, startAng, endAng) {
+      const arcSteps = 14;
+      let prev = null;
+      for (let i = 0; i <= arcSteps; i++) {
+        const ang = startAng + (i / arcSteps) * (endAng - startAng);
+        const pt = project(spotU + 0.0875 * Math.cos(ang), 0.5 + 0.1345 * Math.sin(ang));
+        if (prev) {
+          drawPixelLine(ctx, prev.x, prev.y, pt.x, pt.y, 2, 'rgba(255, 255, 255, 0.88)');
+        }
+        prev = pt;
+      }
+      const spot = project(spotU, 0.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(spot.x) - 1, Math.round(spot.y) - 1, 3, 3);
+    }
+
+    const arcHalf = Math.acos((0.16 - 0.105) / 0.0875);
+    drawPenaltyArc(0.105, -arcHalf, arcHalf);
+    drawPenaltyArc(0.895, Math.PI - arcHalf, Math.PI + arcHalf);
   }
 
   function drawCornerFlag(ctx, { project }, u, v, flagDir) {
     const base = project(u, v, 0);
     const top = project(u, v, 2.2);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.lineWidth = Math.max(1.2, 1.5 * base.scale);
-    ctx.beginPath();
-    ctx.moveTo(base.x, base.y);
-    ctx.lineTo(top.x, top.y);
-    ctx.stroke();
+    drawPixelLine(ctx, base.x, base.y, top.x, top.y, 2, 'rgba(255, 255, 255, 0.92)');
 
+    // Blocky pixel pennant
+    const s = Math.max(2, Math.round(2 * base.scale));
+    const fx = Math.round(top.x);
+    const fy = Math.round(top.y);
     ctx.fillStyle = '#f59e0b';
-    ctx.beginPath();
-    ctx.moveTo(top.x, top.y);
-    ctx.lineTo(top.x + flagDir * 7 * base.scale, top.y + 2.5 * base.scale);
-    ctx.lineTo(top.x, top.y + 5 * base.scale);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillRect(fx, fy, flagDir * s * 3, s);
+    ctx.fillRect(fx, fy + s, flagDir * s * 2, s);
+    ctx.fillRect(fx, fy + s * 2, flagDir * s, s);
   }
 
   function drawGoal(ctx, { project }, side) {
@@ -324,34 +345,41 @@
     const bNearBot = project(uBack, vNear, 0);
     const bNearTop = project(uBack, vNear, goalH * 0.86);
 
-    const netFill = 'rgba(255, 255, 255, 0.14)';
-    const netStroke = 'rgba(255, 255, 255, 0.28)';
-    drawQuad(ctx, bFarBot, bFarTop, bNearTop, bNearBot, netFill, netStroke, 1);
-    drawQuad(ctx, gFarTop, bFarTop, bNearTop, gNearTop, 'rgba(255,255,255,0.10)', netStroke, 1);
-    drawQuad(ctx, gFarBot, gFarTop, bFarTop, bFarBot, netFill, netStroke, 1);
-    drawQuad(ctx, gNearBot, gNearTop, bNearTop, bNearBot, 'rgba(255,255,255,0.18)', netStroke, 1);
+    // Subtle net backing quads
+    drawQuad(ctx, bFarBot, bFarTop, bNearTop, bNearBot, 'rgba(255, 255, 255, 0.14)');
+    drawQuad(ctx, gFarTop, bFarTop, bNearTop, gNearTop, 'rgba(255, 255, 255, 0.10)');
+    drawQuad(ctx, gFarBot, gFarTop, bFarTop, bFarBot, 'rgba(255, 255, 255, 0.14)');
+    drawQuad(ctx, gNearBot, gNearTop, bNearTop, bNearBot, 'rgba(255, 255, 255, 0.18)');
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.lineWidth = 0.8;
-    for (let i = 1; i <= 3; i++) {
-      const f = i / 4;
+    // Pixelated net grid lines
+    const netColor = 'rgba(255, 255, 255, 0.34)';
+    for (let i = 0; i <= 5; i++) {
+      const f = i / 5;
       const pA = project(uBack, vFar + (vNear - vFar) * f, 0);
       const pB = project(uBack, vFar + (vNear - vFar) * f, goalH * 0.86);
-      ctx.beginPath();
-      ctx.moveTo(pA.x, pA.y);
-      ctx.lineTo(pB.x, pB.y);
-      ctx.stroke();
+      drawPixelLine(ctx, pA.x, pA.y, pB.x, pB.y, 2, netColor);
     }
+    for (let h = 1; h <= 2; h++) {
+      const hz = (h / 3) * goalH * 0.86;
+      const pA = project(uBack, vFar, hz);
+      const pB = project(uBack, vNear, hz);
+      drawPixelLine(ctx, pA.x, pA.y, pB.x, pB.y, 2, netColor);
+    }
+    // Side & top net edges
+    drawPixelLine(ctx, gFarTop.x, gFarTop.y, bFarTop.x, bFarTop.y, 2, 'rgba(255,255,255,0.45)');
+    drawPixelLine(ctx, gNearTop.x, gNearTop.y, bNearTop.x, bNearTop.y, 2, 'rgba(255,255,255,0.45)');
+    drawPixelLine(ctx, bFarTop.x, bFarTop.y, bNearTop.x, bNearTop.y, 2, 'rgba(255,255,255,0.45)');
+    drawPixelLine(ctx, gFarBot.x, gFarBot.y, bFarBot.x, bFarBot.y, 2, 'rgba(255,255,255,0.35)');
+    drawPixelLine(ctx, gNearBot.x, gNearBot.y, bNearBot.x, bNearBot.y, 2, 'rgba(255,255,255,0.35)');
 
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(gFarBot.x, gFarBot.y);
-    ctx.lineTo(gFarTop.x, gFarTop.y);
-    ctx.lineTo(gNearTop.x, gNearTop.y);
-    ctx.lineTo(gNearBot.x, gNearBot.y);
-    ctx.stroke();
+    // Chunky pixel-art goalposts & crossbar (dark outline + crisp white core)
+    drawPixelLine(ctx, gFarBot.x, gFarBot.y, gFarTop.x, gFarTop.y, 4, '#061022');
+    drawPixelLine(ctx, gFarTop.x, gFarTop.y, gNearTop.x, gNearTop.y, 4, '#061022');
+    drawPixelLine(ctx, gNearTop.x, gNearTop.y, gNearBot.x, gNearBot.y, 4, '#061022');
+
+    drawPixelLine(ctx, gFarBot.x, gFarBot.y, gFarTop.x, gFarTop.y, 2, '#ffffff');
+    drawPixelLine(ctx, gFarTop.x, gFarTop.y, gNearTop.x, gNearTop.y, 2, '#ffffff');
+    drawPixelLine(ctx, gNearTop.x, gNearTop.y, gNearBot.x, gNearBot.y, 2, '#ffffff');
   }
 
   function draw(ctx, size, matchState) {
@@ -359,7 +387,7 @@
     const t = matchState.playTime;
     const monoFont = getMonoFont();
 
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, w, h);
 
     ctx.fillStyle = '#061022';

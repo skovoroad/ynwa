@@ -5,7 +5,7 @@
   const { GRID_COLS, GRID_ROWS } = App.Config;
   const { colToLetter } = App.Model;
   const { getMonoFont } = App.UI;
-  const { computeEntities, drawPixelRunner, drawPixelBall } = App.MatchSprites;
+  const { computeEntities, drawPixelRunner, drawPixelBall, drawPixelLine, drawPixelEllipseOutline } = App.MatchSprites;
 
   function draw(ctx, size, matchState) {
     const { w, h } = size;
@@ -72,33 +72,104 @@
       ctx.fillText(letter, padL + fw + padR * 0.5, y + 0.5);
     }
 
-    // Regulation pitch lines & goals
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(padL, padT, fw, fh);
+    // Pixel-art regulation pitch lines & goals
+    const lineStep = 2;
+    const lineColor = 'rgba(255, 255, 255, 0.9)';
+    const xL = Math.round(padL);
+    const yT = Math.round(padT);
+    const rW = Math.round(fw);
+    const rH = Math.round(fh);
+    const midX = Math.round(padL + fw / 2);
+    const midY = Math.round(padT + fh / 2);
 
-    const midX = padL + fw / 2;
-    const midY = padT + fh / 2;
-    ctx.beginPath();
-    ctx.moveTo(midX, padT);
-    ctx.lineTo(midX, padT + fh);
-    ctx.stroke();
+    function pxRectOutline(x, y, rw, rh, thickness, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, rw, thickness);
+      ctx.fillRect(x, y + rh - thickness, rw, thickness);
+      ctx.fillRect(x, y, thickness, rh);
+      ctx.fillRect(x + rw - thickness, y, thickness, rh);
+    }
 
-    ctx.beginPath();
-    ctx.arc(midX, midY, fh * 0.14, 0, Math.PI * 2);
-    ctx.stroke();
+    pxRectOutline(xL, yT, rW, rH, lineStep, lineColor);
+    ctx.fillStyle = lineColor;
+    ctx.fillRect(midX - 1, yT, lineStep, rH);
 
-    const boxW = fw * 0.16;
-    const boxH = fh * 0.56;
-    ctx.strokeRect(padL, midY - boxH / 2, boxW, boxH);
-    ctx.strokeRect(padL + fw - boxW, midY - boxH / 2, boxW, boxH);
+    // Pixelated center circle & center spot
+    const centerR = Math.round(fh * 0.14);
+    drawPixelEllipseOutline(ctx, midX, midY, centerR, centerR, lineStep, lineColor);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(midX - 2, midY - 2, 4, 4);
 
-    const goalH = fh * 0.18;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.fillRect(padL - 8, midY - goalH / 2, 8, goalH);
-    ctx.fillRect(padL + fw, midY - goalH / 2, 8, goalH);
-    ctx.strokeRect(padL - 8, midY - goalH / 2, 8, goalH);
-    ctx.strokeRect(padL + fw, midY - goalH / 2, 8, goalH);
+    // Penalty boxes & penalty spots
+    const boxW = Math.round(fw * 0.16);
+    const boxH = Math.round(fh * 0.56);
+    const boxY = Math.round(midY - boxH / 2);
+    pxRectOutline(xL, boxY, boxW, boxH, lineStep, lineColor);
+    pxRectOutline(xL + rW - boxW, boxY, boxW, boxH, lineStep, lineColor);
+
+    const sixW = Math.round(fw * 0.055);
+    const sixH = Math.round(fh * 0.28);
+    const sixY = Math.round(midY - sixH / 2);
+    pxRectOutline(xL, sixY, sixW, sixH, lineStep, 'rgba(255, 255, 255, 0.78)');
+    pxRectOutline(xL + rW - sixW, sixY, sixW, sixH, lineStep, 'rgba(255, 255, 255, 0.78)');
+
+    // Penalty spots & pixel-art penalty arcs (D-arcs outside both penalty boxes)
+    const spotOffset = Math.round(fw * 0.105);
+    const leftSpotX = xL + spotOffset;
+    const rightSpotX = xL + rW - spotOffset;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(leftSpotX - 1, midY - 1, 3, 3);
+    ctx.fillRect(rightSpotX - 1, midY - 1, 3, 3);
+
+    const arcDist = boxW - spotOffset;
+    if (centerR > arcDist) {
+      const arcHalf = Math.acos(arcDist / centerR);
+      const drawArc2D = (cx, startAng, endAng) => {
+        const steps = 16;
+        let prev = null;
+        for (let i = 0; i <= steps; i++) {
+          const ang = startAng + (i / steps) * (endAng - startAng);
+          const pt = { x: cx + Math.cos(ang) * centerR, y: midY + Math.sin(ang) * centerR };
+          if (prev) drawPixelLine(ctx, prev.x, prev.y, pt.x, pt.y, lineStep, lineColor);
+          prev = pt;
+        }
+      };
+      drawArc2D(leftSpotX, -arcHalf, arcHalf);
+      drawArc2D(rightSpotX, Math.PI - arcHalf, Math.PI + arcHalf);
+    }
+
+    // Pixel-art goals with checkered pixel net & chunky posts
+    const goalW = 10;
+    const goalH = Math.round(fh * 0.18);
+    const goalY = Math.round(midY - goalH / 2);
+
+    function drawPixelGoal2D(gx, isLeft) {
+      // Dark outer backing
+      ctx.fillStyle = 'rgba(6, 16, 34, 0.45)';
+      ctx.fillRect(gx, goalY, goalW, goalH);
+
+      // Pixel mesh net
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      for (let ny = goalY + 2; ny < goalY + goalH - 2; ny += 4) {
+        ctx.fillRect(gx + 2, ny, goalW - 4, 1);
+      }
+      for (let nx = gx + 2; nx < gx + goalW - 1; nx += 4) {
+        ctx.fillRect(nx, goalY + 2, 1, goalH - 4);
+      }
+
+      // Goal frame & chunky pixel posts
+      pxRectOutline(gx, goalY, goalW, goalH, 2, '#ffffff');
+      const postX = isLeft ? gx + goalW - 3 : gx - 1;
+      ctx.fillStyle = '#061022';
+      ctx.fillRect(postX - 1, goalY - 2, 6, 6);
+      ctx.fillRect(postX - 1, goalY + goalH - 4, 6, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(postX, goalY - 1, 4, 4);
+      ctx.fillRect(postX, goalY + goalH - 3, 4, 4);
+    }
+
+    drawPixelGoal2D(xL - goalW, true);
+    drawPixelGoal2D(xL + rW, false);
 
     // Players & ball
     const { ball, players } = computeEntities(matchState, t);
