@@ -8,7 +8,8 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MatchSetupModal from './MatchSetupModal.svelte';
 import { listTeams } from '../api/teams';
-import type { TeamSummary } from '../api/types';
+import type { ApiErrorCode, TeamSummary } from '../api/types';
+import { messages } from '../i18n';
 
 vi.mock('../api/teams', () => ({
   listTeams: vi.fn(),
@@ -40,6 +41,10 @@ function awayPicker() {
   return within(screen.getByTestId('away-picker'));
 }
 
+function startButton(): HTMLButtonElement {
+  return screen.getByTestId('match-setup-start-btn') as HTMLButtonElement;
+}
+
 function selectedNames(container: ReturnType<typeof homePicker>) {
   return container
     .getAllByRole('button')
@@ -55,11 +60,15 @@ async function renderLoaded(initialTeams: TeamSummary[] = teams) {
   });
   if (initialTeams.length > 0) {
     await waitFor(() => {
-      expect(screen.getAllByText(initialTeams[0].display_name).length).toBeGreaterThan(0);
+      expect(
+        screen.getAllByText(initialTeams[0].display_name).length,
+      ).toBeGreaterThan(0);
     });
   } else {
     await waitFor(() => {
-      expect(screen.getAllByText('Нет доступных команд').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('home-list').textContent?.trim()).toBe(
+        messages.matchSetup.noTeams,
+      );
     });
   }
   return result;
@@ -70,7 +79,7 @@ describe('MatchSetupModal', () => {
     listTeamsMock.mockReset();
   });
 
-  it('shows logical loading state without spinner or empty-state message', async () => {
+  it('shows logical loading state with empty lists and disabled start', async () => {
     const pending = deferred<TeamSummary[]>();
     listTeamsMock.mockReturnValue(pending.promise);
 
@@ -80,30 +89,40 @@ describe('MatchSetupModal', () => {
       expect(listTeamsMock).toHaveBeenCalledTimes(1);
     });
 
-    const start = screen.getByRole('button', { name: 'Начать матч' });
-    expect((start as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByText('Нет доступных команд')).toBeNull();
-    expect(
-      document.querySelector('.spinner, [role="progressbar"], [aria-busy="true"]'),
-    ).toBeNull();
+    expect(startButton().disabled).toBe(true);
+    expect(screen.getByTestId('home-list').children.length).toBe(0);
+    expect(screen.getByTestId('home-list').textContent?.trim()).toBe('');
+    expect(screen.getByTestId('away-list').children.length).toBe(0);
+    expect(screen.getByTestId('away-list').textContent?.trim()).toBe('');
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  it('renders side labels and display-name-only rows, auto-selects first two teams', async () => {
+  it('renders side labels, no heading, display-name-only rows, and auto-selects first two teams', async () => {
     await renderLoaded();
 
-    expect(screen.getByText('Хозяева')).toBeTruthy();
-    expect(screen.getByText('Гости')).toBeTruthy();
+    const dialog = screen.getByTestId('match-setup-dialog');
+    expect(within(dialog).queryAllByRole('heading')).toHaveLength(0);
+    expect(screen.getByTestId('home-label').textContent?.trim()).toBe(
+      messages.matchSetup.homeLabel,
+    );
+    expect(screen.getByTestId('away-label').textContent?.trim()).toBe(
+      messages.matchSetup.awayLabel,
+    );
 
-    const dialog = screen.getByRole('dialog', { name: 'Настройка матча' });
-    expect(dialog.querySelector('.opponent-swatch, .team-swatch-dot')).toBeNull();
-    expect(dialog.querySelector('.status-badge, .invalid')).toBeNull();
+    for (const listTestId of ['home-list', 'away-list']) {
+      const buttons = within(screen.getByTestId(listTestId)).getAllByRole(
+        'button',
+      );
+      expect(buttons).toHaveLength(teams.length);
+      buttons.forEach((button, index) => {
+        expect(button.textContent?.trim()).toBe(teams[index].display_name);
+        expect(button.children).toHaveLength(1);
+      });
+    }
 
     expect(selectedNames(homePicker())).toEqual(['Arsenal']);
     expect(selectedNames(awayPicker())).toEqual(['Chelsea']);
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(startButton().disabled).toBe(false);
   });
 
   it('auto-selects the same team on both sides for a single team', async () => {
@@ -111,67 +130,57 @@ describe('MatchSetupModal', () => {
 
     expect(selectedNames(homePicker())).toEqual(['Arsenal']);
     expect(selectedNames(awayPicker())).toEqual(['Arsenal']);
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(startButton().disabled).toBe(false);
   });
 
   it('filters each side independently without clearing the selection', async () => {
     await renderLoaded();
 
-    await fireEvent.input(
-      screen.getByLabelText('Поиск команды среди хозяев'),
-      { target: { value: 'Chel' } },
-    );
+    await fireEvent.input(screen.getByTestId('home-search'), {
+      target: { value: 'Chel' },
+    });
 
     expect(homePicker().queryByText('Arsenal')).toBeNull();
     expect(homePicker().getByText('Chelsea')).toBeTruthy();
     expect(awayPicker().getByText('Arsenal')).toBeTruthy();
     expect(awayPicker().getByText('Chelsea')).toBeTruthy();
     expect(awayPicker().getByText('Liverpool')).toBeTruthy();
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(startButton().disabled).toBe(false);
 
-    await fireEvent.input(
-      screen.getByLabelText('Поиск команды среди хозяев'),
-      { target: { value: '' } },
-    );
+    await fireEvent.input(screen.getByTestId('home-search'), {
+      target: { value: '' },
+    });
     expect(selectedNames(homePicker())).toEqual(['Arsenal']);
 
-    await fireEvent.input(
-      screen.getByLabelText('Поиск команды среди хозяев'),
-      { target: { value: 'No such team' } },
-    );
-    expect(homePicker().getByText('Команды не найдены')).toBeTruthy();
+    await fireEvent.input(screen.getByTestId('home-search'), {
+      target: { value: 'No such team' },
+    });
+    expect(homePicker().getByText(messages.matchSetup.noSearchResults)).toBeTruthy();
     expect(awayPicker().getByText('Arsenal')).toBeTruthy();
   });
 
   it('allows manual selection including mirror matches and swaps sides', async () => {
     await renderLoaded();
 
-    await fireEvent.click(homePicker().getByRole('button', { name: 'Liverpool' }));
-    await fireEvent.click(awayPicker().getByRole('button', { name: 'Liverpool' }));
+    await fireEvent.click(
+      homePicker().getByRole('button', { name: 'Liverpool' }),
+    );
+    await fireEvent.click(
+      awayPicker().getByRole('button', { name: 'Liverpool' }),
+    );
 
     expect(selectedNames(homePicker())).toEqual(['Liverpool']);
     expect(selectedNames(awayPicker())).toEqual(['Liverpool']);
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(startButton().disabled).toBe(false);
 
-    await fireEvent.click(
-      screen.getByRole('button', { name: 'Поменять стороны' }),
-    );
+    await fireEvent.click(screen.getByTestId('match-setup-swap-btn'));
     expect(selectedNames(homePicker())).toEqual(['Liverpool']);
     expect(selectedNames(awayPicker())).toEqual(['Liverpool']);
 
-    await fireEvent.click(homePicker().getByRole('button', { name: 'Arsenal' }));
     await fireEvent.click(
-      screen.getByRole('button', { name: 'Поменять стороны' }),
+      homePicker().getByRole('button', { name: 'Arsenal' }),
     );
+    await fireEvent.click(screen.getByTestId('match-setup-swap-btn'));
     expect(selectedNames(homePicker())).toEqual(['Liverpool']);
     expect(selectedNames(awayPicker())).toEqual(['Arsenal']);
   });
@@ -179,30 +188,35 @@ describe('MatchSetupModal', () => {
   it('shows empty state and disables start when no teams are returned', async () => {
     await renderLoaded([]);
 
-    expect(screen.getAllByText('Нет доступных команд').length).toBeGreaterThan(0);
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect(screen.getByTestId('home-list').textContent?.trim()).toBe(
+      messages.matchSetup.noTeams,
+    );
+    expect(screen.getByTestId('away-list').textContent?.trim()).toBe(
+      messages.matchSetup.noTeams,
+    );
+    expect(startButton().disabled).toBe(true);
   });
 
-  it('shows a localized message for known storage errors and disables start', async () => {
-    listTeamsMock.mockRejectedValue({
-      code: 'STORAGE_ERROR',
-      message: 'disk full',
-    });
+  it('shows localized messages for all known API error codes and disables start', async () => {
+    const cases: Array<[ApiErrorCode, string]> = [
+      ['STORAGE_ERROR', messages.matchSetup.errors.STORAGE_ERROR],
+      ['NOT_IMPLEMENTED', messages.matchSetup.errors.NOT_IMPLEMENTED],
+    ];
 
-    render(MatchSetupModal, { open: true });
+    for (const [code, expectedMessage] of cases) {
+      listTeamsMock.mockReset();
+      listTeamsMock.mockRejectedValue({ code, message: 'backend detail' });
 
-    await waitFor(() => {
-      expect(
-        screen.getByText('Не удалось загрузить команды: ошибка хранилища.'),
-      ).toBeTruthy();
-    });
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+      const { unmount } = render(MatchSetupModal, { open: true });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('match-setup-error').textContent?.trim()).toBe(
+          expectedMessage,
+        );
+      });
+      expect(startButton().disabled).toBe(true);
+      unmount();
+    }
   });
 
   it('falls back safely for unknown and unstructured errors', async () => {
@@ -218,19 +232,16 @@ describe('MatchSetupModal', () => {
       const { unmount } = render(MatchSetupModal, { open: true });
 
       await waitFor(() => {
-        expect(
-          screen.getByText('Не удалось загрузить команды. Попробуйте снова.'),
-        ).toBeTruthy();
+        expect(screen.getByTestId('match-setup-error').textContent?.trim()).toBe(
+          messages.matchSetup.errors.unknown,
+        );
       });
-      expect(
-        (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(true);
+      expect(startButton().disabled).toBe(true);
       unmount();
     }
   });
 
-  it('places "Начать матч" left of "Отмена" and keeps start as a no-op', async () => {
+  it('places start left of cancel and keeps start as a no-op', async () => {
     const onclose = vi.fn();
     listTeamsMock.mockResolvedValue(teams);
     render(MatchSetupModal, { open: true, onclose });
@@ -238,22 +249,22 @@ describe('MatchSetupModal', () => {
       expect(homePicker().getByText('Arsenal')).toBeTruthy();
     });
 
-    const start = screen.getByRole('button', { name: 'Начать матч' });
-    const cancel = screen.getByRole('button', { name: 'Отмена' });
+    const start = startButton();
+    const cancel = screen.getByTestId('match-setup-cancel-btn');
     expect(
       start.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     await fireEvent.click(start);
     expect(onclose).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByTestId('match-setup-dialog')).toBeTruthy();
     expect(listTeamsMock).toHaveBeenCalledTimes(1);
   });
 
-  it('closes via "Отмена", close button, Escape, and backdrop click', async () => {
+  it('closes via cancel, close button, Escape, and backdrop click', async () => {
     const closeActions: Array<() => Promise<unknown>> = [
-      () => fireEvent.click(screen.getByRole('button', { name: 'Отмена' })),
-      () => fireEvent.click(screen.getByRole('button', { name: 'Закрыть' })),
+      () => fireEvent.click(screen.getByTestId('match-setup-cancel-btn')),
+      () => fireEvent.click(screen.getByTestId('match-setup-close-btn')),
       () => fireEvent.keyDown(window, { key: 'Escape' }),
       () => fireEvent.click(screen.getByTestId('match-setup-backdrop')),
     ];
@@ -263,7 +274,7 @@ describe('MatchSetupModal', () => {
       const onclose = vi.fn();
       const { unmount } = render(MatchSetupModal, { open: true, onclose });
       await waitFor(() => {
-        expect(screen.getByRole('dialog')).toBeTruthy();
+        expect(screen.getByTestId('match-setup-dialog')).toBeTruthy();
       });
 
       await close();
@@ -272,115 +283,17 @@ describe('MatchSetupModal', () => {
     }
   });
 
-  it('refetches teams on reopen and ignores stale responses', async () => {
-    const onclose = vi.fn();
-    listTeamsMock.mockResolvedValue(teams);
-    const { rerender } = render(MatchSetupModal, { open: true, onclose });
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(1);
-    });
-    await waitFor(() => {
-      expect(homePicker().getByText('Arsenal')).toBeTruthy();
-    });
-
-    await rerender({ open: false });
-    await rerender({ open: true });
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  it('discards a stale response when modal closes and reopens', async () => {
-    const first = deferred<TeamSummary[]>();
-    const second = deferred<TeamSummary[]>();
-    listTeamsMock.mockReturnValueOnce(first.promise);
-    listTeamsMock.mockReturnValueOnce(second.promise);
-    const { rerender } = render(MatchSetupModal, { open: true });
-
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(1);
-    });
-    await rerender({ open: false });
-    await rerender({ open: true });
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(2);
-    });
-
-    first.resolve([{ team_id: 'stale', display_name: 'Stale FC' }]);
-    second.resolve([{ team_id: 'fresh', display_name: 'Fresh FC' }]);
-    await waitFor(() => {
-      expect(homePicker().getByText('Fresh FC')).toBeTruthy();
-    });
-    expect(screen.queryByText('Stale FC')).toBeNull();
-  });
-
-  it('discards a stale rejection when modal closes and reopens', async () => {
-    const first = deferred<TeamSummary[]>();
-    const second = deferred<TeamSummary[]>();
-    listTeamsMock.mockReturnValueOnce(first.promise);
-    listTeamsMock.mockReturnValueOnce(second.promise);
-    const { rerender } = render(MatchSetupModal, { open: true });
-
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(1);
-    });
-    await rerender({ open: false });
-    await rerender({ open: true });
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(2);
-    });
-
-    first.reject({ code: 'STORAGE_ERROR', message: 'stale failure' });
-    second.resolve([{ team_id: 'fresh', display_name: 'Fresh FC' }]);
-    await waitFor(() => {
-      expect(homePicker().getByText('Fresh FC')).toBeTruthy();
-    });
-    expect(
-      screen.queryByText('Не удалось загрузить команды: ошибка хранилища.'),
-    ).toBeNull();
-    expect(
-      (screen.getByRole('button', { name: 'Начать матч' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
-  });
-
-  it('preserves existing selections when modal reopens', async () => {
-    listTeamsMock.mockResolvedValueOnce(teams).mockResolvedValueOnce(teams);
+  it('refetches on reopen, preserves valid selections, and resets removed ones', async () => {
+    listTeamsMock.mockResolvedValueOnce(teams);
+    listTeamsMock.mockResolvedValueOnce([teams[2], teams[0]]);
     const { rerender } = render(MatchSetupModal, { open: true });
     await waitFor(() => {
       expect(homePicker().getByText('Arsenal')).toBeTruthy();
     });
 
-    await fireEvent.click(homePicker().getByRole('button', { name: 'Liverpool' }));
-    await fireEvent.click(awayPicker().getByRole('button', { name: 'Arsenal' }));
-    expect(selectedNames(homePicker())).toEqual(['Liverpool']);
-    expect(selectedNames(awayPicker())).toEqual(['Arsenal']);
-
-    await rerender({ open: false });
-    await rerender({ open: true });
-    await waitFor(() => {
-      expect(listTeamsMock).toHaveBeenCalledTimes(2);
-    });
-    await waitFor(() => {
-      expect(homePicker().getByText('Liverpool')).toBeTruthy();
-    });
-    expect(selectedNames(homePicker())).toEqual(['Liverpool']);
-    expect(selectedNames(awayPicker())).toEqual(['Arsenal']);
-  });
-
-  it('resets selections that disappeared when modal reopens', async () => {
-    const nextTeams: TeamSummary[] = [
-      { team_id: 'arsenal', display_name: 'Arsenal' },
-      { team_id: 'derby', display_name: 'Derby' },
-    ];
-    listTeamsMock.mockResolvedValueOnce(teams).mockResolvedValueOnce(nextTeams);
-    const { rerender } = render(MatchSetupModal, { open: true });
-    await waitFor(() => {
-      expect(homePicker().getByText('Arsenal')).toBeTruthy();
-    });
-
-    await fireEvent.click(homePicker().getByRole('button', { name: 'Liverpool' }));
-    await fireEvent.click(awayPicker().getByRole('button', { name: 'Chelsea' }));
+    await fireEvent.click(
+      homePicker().getByRole('button', { name: 'Liverpool' }),
+    );
     expect(selectedNames(homePicker())).toEqual(['Liverpool']);
     expect(selectedNames(awayPicker())).toEqual(['Chelsea']);
 
@@ -390,9 +303,82 @@ describe('MatchSetupModal', () => {
       expect(listTeamsMock).toHaveBeenCalledTimes(2);
     });
     await waitFor(() => {
-      expect(homePicker().getByText('Derby')).toBeTruthy();
+      expect(awayPicker().queryByText('Chelsea')).toBeNull();
     });
-    expect(selectedNames(homePicker())).toEqual(['Arsenal']);
-    expect(selectedNames(awayPicker())).toEqual(['Derby']);
+
+    expect(selectedNames(homePicker())).toEqual(['Liverpool']);
+    expect(selectedNames(awayPicker())).toEqual(['Arsenal']);
+  });
+
+  it('discards stale resolutions and rejections regardless of arrival order', async () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Case 1: stale response #1 arrives AFTER fresh response #2 (out-of-order).
+    const firstOutOfOrder = deferred<TeamSummary[]>();
+    const secondOutOfOrder = deferred<TeamSummary[]>();
+    listTeamsMock.mockReturnValueOnce(firstOutOfOrder.promise);
+    listTeamsMock.mockReturnValueOnce(secondOutOfOrder.promise);
+    const { rerender } = render(MatchSetupModal, { open: true });
+
+    await waitFor(() => {
+      expect(listTeamsMock).toHaveBeenCalledTimes(1);
+    });
+    await rerender({ open: false });
+    await rerender({ open: true });
+    await waitFor(() => {
+      expect(listTeamsMock).toHaveBeenCalledTimes(2);
+    });
+
+    secondOutOfOrder.resolve([{ team_id: 'fresh', display_name: 'Fresh FC' }]);
+    await waitFor(() => {
+      expect(homePicker().getByText('Fresh FC')).toBeTruthy();
+    });
+
+    firstOutOfOrder.resolve([{ team_id: 'stale', display_name: 'Stale FC' }]);
+    await flush();
+    expect(homePicker().getByText('Fresh FC')).toBeTruthy();
+    expect(screen.queryByText('Stale FC')).toBeNull();
+
+    // Case 2: stale response #1 arrives BEFORE fresh response #2 while #2 is still loading.
+    const firstEarly = deferred<TeamSummary[]>();
+    const secondLate = deferred<TeamSummary[]>();
+    listTeamsMock.mockReturnValueOnce(firstEarly.promise);
+    listTeamsMock.mockReturnValueOnce(secondLate.promise);
+
+    await rerender({ open: false });
+    await rerender({ open: true });
+    await rerender({ open: false });
+    await rerender({ open: true });
+
+    firstEarly.resolve([{ team_id: 'stale-early', display_name: 'Early Stale FC' }]);
+    await flush();
+    expect(screen.queryByText('Early Stale FC')).toBeNull();
+    expect(startButton().disabled).toBe(true);
+
+    secondLate.resolve([{ team_id: 'late-fresh', display_name: 'Late Fresh FC' }]);
+    await waitFor(() => {
+      expect(homePicker().getByText('Late Fresh FC')).toBeTruthy();
+    });
+
+    // Case 3: stale rejection #1 arrives AFTER fresh response #2.
+    const staleReject = deferred<TeamSummary[]>();
+    const freshAfterReject = deferred<TeamSummary[]>();
+    listTeamsMock.mockReturnValueOnce(staleReject.promise);
+    listTeamsMock.mockReturnValueOnce(freshAfterReject.promise);
+
+    await rerender({ open: false });
+    await rerender({ open: true });
+    await rerender({ open: false });
+    await rerender({ open: true });
+
+    freshAfterReject.resolve([{ team_id: 'latest', display_name: 'Latest FC' }]);
+    await waitFor(() => {
+      expect(homePicker().getByText('Latest FC')).toBeTruthy();
+    });
+
+    staleReject.reject({ code: 'STORAGE_ERROR', message: 'stale failure' });
+    await flush();
+    expect(homePicker().getByText('Latest FC')).toBeTruthy();
+    expect(screen.queryByTestId('match-setup-error')).toBeNull();
   });
 });

@@ -24,6 +24,23 @@ describe('listTeams', () => {
     await expect(listTeams()).resolves.toEqual(teams);
     expect(invokeMock).toHaveBeenCalledWith('list_teams');
   });
+
+  it('propagates structured and unstructured invoke errors unchanged', async () => {
+    const failures: unknown[] = [
+      { code: 'STORAGE_ERROR', message: 'disk full' },
+      { code: 'NOT_IMPLEMENTED', message: 'not ready' },
+      { code: 'UNKNOWN_CODE', message: 'unexpected' },
+      new Error('ipc transport failed'),
+    ];
+
+    for (const failure of failures) {
+      invokeMock.mockReset();
+      invokeMock.mockRejectedValue(failure);
+
+      await expect(listTeams()).rejects.toEqual(failure);
+      expect(invokeMock).toHaveBeenCalledWith('list_teams');
+    }
+  });
 });
 
 describe('isApiError', () => {

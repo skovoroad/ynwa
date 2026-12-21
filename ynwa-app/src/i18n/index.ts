@@ -1,1 +1,1 @@
-export { ru } from './ru';
+export { ru as messages } from './ru';

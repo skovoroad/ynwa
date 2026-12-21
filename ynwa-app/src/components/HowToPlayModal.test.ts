@@ -7,15 +7,11 @@ function renderOpen(onclose: () => void = () => {}) {
 }
 
 function prevButton(): HTMLButtonElement {
-  return screen.getByRole('button', {
-    name: 'Предыдущий кадр',
-  }) as HTMLButtonElement;
+  return screen.getByTestId('guide-prev-btn') as HTMLButtonElement;
 }
 
 function nextButton(): HTMLButtonElement {
-  return screen.getByRole('button', {
-    name: 'Следующий кадр',
-  }) as HTMLButtonElement;
+  return screen.getByTestId('guide-next-btn') as HTMLButtonElement;
 }
 
 describe('HowToPlayModal', () => {
@@ -50,7 +46,7 @@ describe('HowToPlayModal', () => {
   it('navigates via indicator dots', async () => {
     renderOpen();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Кадр 3' }));
+    await fireEvent.click(screen.getByTestId('guide-dot-2'));
     expect(screen.getByText('3 / 4')).toBeTruthy();
   });
 
@@ -68,7 +64,7 @@ describe('HowToPlayModal', () => {
     let closed = false;
     renderOpen(() => (closed = true));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+    await fireEvent.click(screen.getByTestId('guide-close-btn'));
     expect(closed).toBe(true);
   });
 
@@ -76,7 +72,7 @@ describe('HowToPlayModal', () => {
     let closed = false;
     renderOpen(() => (closed = true));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Понятно' }));
+    await fireEvent.click(screen.getByTestId('guide-confirm-btn'));
     expect(closed).toBe(true);
   });
 

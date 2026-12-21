@@ -5,7 +5,7 @@
     type ApiErrorCode,
     type TeamSummary,
   } from '../api/types';
-  import { ru } from '../i18n';
+  import { messages } from '../i18n';
 
   interface Props {
     open: boolean;
@@ -25,15 +25,15 @@
   let requestCounter = 0;
 
   const knownErrorMessages: Record<ApiErrorCode, string> = {
-    STORAGE_ERROR: ru.matchSetup.errors.STORAGE_ERROR,
-    NOT_IMPLEMENTED: ru.matchSetup.errors.NOT_IMPLEMENTED,
+    STORAGE_ERROR: messages.matchSetup.errors.STORAGE_ERROR,
+    NOT_IMPLEMENTED: messages.matchSetup.errors.NOT_IMPLEMENTED,
   };
 
   function errorMessageFor(error: unknown): string {
     if (isApiError(error) && error.code in knownErrorMessages) {
       return knownErrorMessages[error.code as ApiErrorCode];
     }
-    return ru.matchSetup.errors.unknown;
+    return messages.matchSetup.errors.unknown;
   }
 
   function applyInitialSelections(loaded: TeamSummary[]) {
@@ -131,13 +131,15 @@
   >
     <div
       class="dialog-card modal-surface modal-ucl"
+      data-testid="match-setup-dialog"
       role="dialog"
       aria-modal="true"
-      aria-label={ru.matchSetup.title}
+      aria-label={messages.matchSetup.title}
     >
       <button
         class="btn-ghost modal-close-btn modal-ucl-close"
-        aria-label={ru.matchSetup.closeLabel}
+        data-testid="match-setup-close-btn"
+        aria-label={messages.matchSetup.closeLabel}
         onclick={close}
       >
         ✕
@@ -146,27 +148,28 @@
       <div class="modal-ucl-body">
         <div class="match-pickers">
           <div class="side-picker" data-testid="home-picker">
-            <span class="side-label">{ru.matchSetup.homeLabel}</span>
+            <span class="side-label" data-testid="home-label">{messages.matchSetup.homeLabel}</span>
             <input
               class="ucl-search-input"
+              data-testid="home-search"
               type="text"
               autocomplete="off"
-              placeholder={ru.matchSetup.searchPlaceholder}
-              aria-label={ru.matchSetup.searchHomeLabel}
+              placeholder={messages.matchSetup.searchPlaceholder}
+              aria-label={messages.matchSetup.searchHomeLabel}
               bind:value={homeSearch}
             />
-            <div class="opponent-list">
+            <div class="opponent-list" data-testid="home-list">
               {#if loading}
                 <!-- Loading is a logical state without an animated spinner. -->
               {:else if teams.length === 0}
                 {#if !errorMessage}
                   <div class="empty-search-state">
-                    {ru.matchSetup.noTeams}
+                    {messages.matchSetup.noTeams}
                   </div>
                 {/if}
               {:else if filteredHome.length === 0}
                 <div class="empty-search-state">
-                  {ru.matchSetup.noSearchResults}
+                  {messages.matchSetup.noSearchResults}
                 </div>
               {:else}
                 {#each filteredHome as team (team.team_id)}
@@ -185,7 +188,8 @@
           <div class="vs-col">
             <button
               class="btn-swap-sides"
-              aria-label={ru.matchSetup.swapLabel}
+              data-testid="match-setup-swap-btn"
+              aria-label={messages.matchSetup.swapLabel}
               onclick={swapSides}
             >
               ⇄
@@ -193,27 +197,28 @@
           </div>
 
           <div class="side-picker" data-testid="away-picker">
-            <span class="side-label">{ru.matchSetup.awayLabel}</span>
+            <span class="side-label" data-testid="away-label">{messages.matchSetup.awayLabel}</span>
             <input
               class="ucl-search-input"
+              data-testid="away-search"
               type="text"
               autocomplete="off"
-              placeholder={ru.matchSetup.searchPlaceholder}
-              aria-label={ru.matchSetup.searchAwayLabel}
+              placeholder={messages.matchSetup.searchPlaceholder}
+              aria-label={messages.matchSetup.searchAwayLabel}
               bind:value={awaySearch}
             />
-            <div class="opponent-list">
+            <div class="opponent-list" data-testid="away-list">
               {#if loading}
                 <!-- Loading is a logical state without an animated spinner. -->
               {:else if teams.length === 0}
                 {#if !errorMessage}
                   <div class="empty-search-state">
-                    {ru.matchSetup.noTeams}
+                    {messages.matchSetup.noTeams}
                   </div>
                 {/if}
               {:else if filteredAway.length === 0}
                 <div class="empty-search-state">
-                  {ru.matchSetup.noSearchResults}
+                  {messages.matchSetup.noSearchResults}
                 </div>
               {:else}
                 {#each filteredAway as team (team.team_id)}
@@ -232,18 +237,29 @@
 
         <div class="ucl-footer">
           {#if errorMessage}
-            <div class="match-setup-error" role="alert">{errorMessage}</div>
+            <div
+              class="match-setup-error"
+              data-testid="match-setup-error"
+              role="alert"
+            >
+              {errorMessage}
+            </div>
           {/if}
           <div class="ucl-footer-actions">
             <button
               class="btn-ucl-primary btn-start-match"
+              data-testid="match-setup-start-btn"
               disabled={!canStart}
               onclick={() => {}}
             >
-              {ru.matchSetup.startMatch}
+              {messages.matchSetup.startMatch}
             </button>
-            <button class="btn-ghost btn-ucl-back" onclick={close}>
-              {ru.matchSetup.cancel}
+            <button
+              class="btn-ghost btn-ucl-back"
+              data-testid="match-setup-cancel-btn"
+              onclick={close}
+            >
+              {messages.matchSetup.cancel}
             </button>
           </div>
         </div>

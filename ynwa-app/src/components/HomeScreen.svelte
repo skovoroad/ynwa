@@ -3,7 +3,7 @@
   import HeroPitchSvg from './HeroPitchSvg.svelte';
   import HowToPlayModal from './HowToPlayModal.svelte';
   import MatchSetupModal from './MatchSetupModal.svelte';
-  import { ru } from '../i18n';
+  import { messages } from '../i18n';
 
   let showHowToPlay = $state(false);
   let showMatchSetup = $state(false);
@@ -30,24 +30,26 @@
 
     <div class="home-card">
       <div class="home-menu">
-        <button class="home-btn ide-path">
-          <span class="home-btn-title">{ru.home.myTeams}</span>
+        <button class="home-btn ide-path" data-testid="home-my-teams-btn">
+          <span class="home-btn-title">{messages.home.myTeams}</span>
         </button>
         <button
           class="home-btn play-path"
+          data-testid="home-match-btn"
           bind:this={matchButton}
           onclick={() => (showMatchSetup = true)}
         >
-          <span class="home-btn-title">{ru.home.match}</span>
+          <span class="home-btn-title">{messages.home.match}</span>
         </button>
       </div>
 
       <div class="home-menu-bottom">
         <button
           class="home-btn guide-path"
+          data-testid="home-how-to-play-btn"
           onclick={() => (showHowToPlay = true)}
         >
-          <span class="home-btn-title">{ru.home.howToPlay}</span>
+          <span class="home-btn-title">{messages.home.howToPlay}</span>
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ru } from '../i18n';
+  import { messages } from '../i18n';
   import OverviewSvg from './guide/OverviewSvg.svelte';
   import FormationSvg from './guide/FormationSvg.svelte';
   import HandlersSvg from './guide/HandlersSvg.svelte';
@@ -12,7 +12,7 @@
 
   let { open, onclose }: Props = $props();
 
-  const slides = ru.howToPlay.slides;
+  const slides = messages.howToPlay.slides;
   const total = slides.length;
   const dotIndexes = Array.from({ length: total }, (_, index) => index);
 
@@ -72,18 +72,20 @@
   >
     <div
       class="dialog-card modal-surface modal-guide"
+      data-testid="guide-dialog"
       role="dialog"
       aria-modal="true"
-      aria-label={ru.howToPlay.title}
+      aria-label={messages.howToPlay.title}
     >
       <div class="modal-top modal-guide-top">
         <div class="guide-modal-title-group">
-          <h3 class="modal-title">{ru.howToPlay.title}</h3>
+          <h3 class="modal-title">{messages.howToPlay.title}</h3>
           <span class="guide-step-counter">{slide + 1} / {total}</span>
         </div>
         <button
           class="btn-ghost modal-close-btn"
-          aria-label={ru.howToPlay.closeLabel}
+          data-testid="guide-close-btn"
+          aria-label={messages.howToPlay.closeLabel}
           onclick={close}
         >
           ✕
@@ -93,7 +95,8 @@
       <div class="guide-carousel">
         <button
           class="guide-nav-btn"
-          aria-label={ru.howToPlay.prevLabel}
+          data-testid="guide-prev-btn"
+          aria-label={messages.howToPlay.prevLabel}
           disabled={slide === 0}
           onclick={prev}
         >
@@ -122,7 +125,8 @@
 
         <button
           class="guide-nav-btn"
-          aria-label={ru.howToPlay.nextLabel}
+          data-testid="guide-next-btn"
+          aria-label={messages.howToPlay.nextLabel}
           disabled={slide === total - 1}
           onclick={next}
         >
@@ -134,19 +138,24 @@
         <div
           class="guide-dots"
           role="tablist"
-          aria-label={ru.howToPlay.dotsLabel}
+          aria-label={messages.howToPlay.dotsLabel}
         >
           {#each dotIndexes as index (index)}
             <button
               class="guide-dot"
               class:active={index === slide}
-              aria-label={ru.howToPlay.frameLabel(index + 1)}
+              data-testid={`guide-dot-${index}`}
+              aria-label={messages.howToPlay.frameLabel(index + 1)}
               onclick={() => (slide = index)}
             ></button>
           {/each}
         </div>
-        <button class="btn-ide-primary" onclick={close}>
-          {ru.howToPlay.confirm}
+        <button
+          class="btn-ide-primary"
+          data-testid="guide-confirm-btn"
+          onclick={close}
+        >
+          {messages.howToPlay.confirm}
         </button>
       </div>
     </div>

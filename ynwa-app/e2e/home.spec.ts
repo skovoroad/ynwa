@@ -6,16 +6,16 @@ test('renders the Home screen', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Football::Code' }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Мои команды' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Матч' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Как играть' })).toBeVisible();
+  await expect(page.getByTestId('home-my-teams-btn')).toBeVisible();
+  await expect(page.getByTestId('home-match-btn')).toBeVisible();
+  await expect(page.getByTestId('home-how-to-play-btn')).toBeVisible();
   await expect(page.locator('svg.hero-pitch-svg')).toBeVisible();
 });
 
-test('keeps "Мои команды" click as a no-op', async ({ page }) => {
+test('keeps My Teams click as a no-op', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByRole('button', { name: 'Мои команды' }).click();
+  await page.getByTestId('home-my-teams-btn').click();
 
   await expect(
     page.getByRole('heading', { name: 'Football::Code' }),
@@ -25,14 +25,14 @@ test('keeps "Мои команды" click as a no-op', async ({ page }) => {
 
 test('opens and navigates the How-to-Play modal', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Как играть' }).click();
+  await page.getByTestId('home-how-to-play-btn').click();
 
-  const dialog = page.getByRole('dialog', { name: 'Как играть' });
+  const dialog = page.getByTestId('guide-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('1 / 4')).toBeVisible();
 
-  const prev = dialog.getByRole('button', { name: 'Предыдущий кадр' });
-  const next = dialog.getByRole('button', { name: 'Следующий кадр' });
+  const prev = dialog.getByTestId('guide-prev-btn');
+  const next = dialog.getByTestId('guide-next-btn');
   await expect(prev).toBeDisabled();
 
   await next.click();
@@ -50,21 +50,20 @@ test('opens and navigates the How-to-Play modal', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await expect(dialog.getByText('3 / 4')).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Кадр 1' }).click();
+  await dialog.getByTestId('guide-dot-0').click();
   await expect(dialog.getByText('1 / 4')).toBeVisible();
 });
 
 test('closes the How-to-Play modal via Escape and backdrop', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByRole('button', { name: 'Как играть' }).click();
-  await expect(page.getByRole('dialog', { name: 'Как играть' })).toBeVisible();
+  await page.getByTestId('home-how-to-play-btn').click();
+  await expect(page.getByTestId('guide-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Как играть' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Как играть' });
-  await expect(dialog).toBeVisible();
+  await page.getByTestId('home-how-to-play-btn').click();
+  await expect(page.getByTestId('guide-dialog')).toBeVisible();
   await page
     .getByTestId('guide-backdrop')
     .click({ position: { x: 8, y: 8 } });
@@ -73,15 +72,15 @@ test('closes the How-to-Play modal via Escape and backdrop', async ({ page }) =>
 
 test('resets the How-to-Play modal to slide 1 on reopen', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Как играть' }).click();
+  await page.getByTestId('home-how-to-play-btn').click();
 
-  const dialog = page.getByRole('dialog', { name: 'Как играть' });
-  await dialog.getByRole('button', { name: 'Следующий кадр' }).click();
+  const dialog = page.getByTestId('guide-dialog');
+  await dialog.getByTestId('guide-next-btn').click();
   await expect(dialog.getByText('2 / 4')).toBeVisible();
 
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Как играть' }).click();
+  await page.getByTestId('home-how-to-play-btn').click();
 
-  const reopened = page.getByRole('dialog', { name: 'Как играть' });
+  const reopened = page.getByTestId('guide-dialog');
   await expect(reopened.getByText('1 / 4')).toBeVisible();
 });
