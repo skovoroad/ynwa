@@ -1,0 +1,46 @@
+<script lang="ts">
+  import HeroPitchSvg from './HeroPitchSvg.svelte';
+  import HowToPlayModal from './HowToPlayModal.svelte';
+  import { ru } from '../i18n';
+
+  let showHowToPlay = $state(false);
+</script>
+
+<main class="home-screen">
+  <div class="brand-header">
+    <h1 class="brand-title">
+      Football<span class="brand-sep-blue">:</span><span class="brand-sep-green">:</span>Code
+    </h1>
+  </div>
+
+  <div class="home-layout">
+    <div class="home-hero-pitch" aria-hidden="true">
+      <HeroPitchSvg />
+    </div>
+
+    <div class="home-card">
+      <div class="home-menu">
+        <button class="home-btn ide-path">
+          <span class="home-btn-title">{ru.home.myTeams}</span>
+        </button>
+        <button class="home-btn play-path">
+          <span class="home-btn-title">{ru.home.match}</span>
+        </button>
+      </div>
+
+      <div class="home-menu-bottom">
+        <button
+          class="home-btn guide-path"
+          onclick={() => (showHowToPlay = true)}
+        >
+          <span class="home-btn-title">{ru.home.howToPlay}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <HowToPlayModal
+    open={showHowToPlay}
+    onclose={() => (showHowToPlay = false)}
+  />
+</main>

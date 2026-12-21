@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "ynwa-app-service",
     "ynwa-core",
     "ynwa-decisions",
     "ynwa-football",
@@ -11,6 +12,9 @@ members = [
     "ynwa-repository",
     "ynwa-script-tests",
     "ynwa-simulator",
+]
+exclude = [
+    "ynwa-app/src-tauri",
 ]
 
 [workspace.package]

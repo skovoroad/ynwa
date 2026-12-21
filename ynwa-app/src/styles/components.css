@@ -1,0 +1,120 @@
+/* Shared UI components needed by the Home screen and How-to-Play guide modal. */
+
+/* Buttons */
+button {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  padding: 6px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.08s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  border-color: #3e576e;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-ide-primary {
+  background: var(--ide-accent-soft);
+  border-color: var(--ide-accent-border);
+  color: var(--ide-accent-text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.btn-ide-primary:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: var(--ide-accent-text);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--hairline);
+}
+
+/* Modal dialog shells */
+.dialog-card {
+  width: 580px;
+  max-width: 94vw;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: none;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.dialog-card.modal-surface {
+  background: var(--bg-elevated);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--hairline-strong);
+}
+
+.dialog-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg-surface);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dialog-footer.clean-footer {
+  background: transparent;
+  border-top: none;
+  padding-top: 8px;
+}
+
+/* Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 12, 0.75);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+.modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 4px;
+}
+
+.modal-title {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.modal-close-btn {
+  padding: 4px 8px;
+  font-size: 14px;
+}

@@ -1,0 +1,16 @@
+[package]
+name = "ynwa-app-service"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+ynwa-repository = { path = "../ynwa-repository" }
+async-trait = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+futures = "0.3"
+
+[lib]
+path = "src/lib.rs"

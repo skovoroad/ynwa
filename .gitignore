@@ -4,3 +4,9 @@
 context/template.md
 context/test_scenarios_manual_checks.md
 context/tactics.md
+/ynwa-app/node_modules
+/ynwa-app/dist
+/ynwa-app/test-results
+/ynwa-app/playwright-report
+/ynwa-app/src-tauri/target
+/ynwa-app/src-tauri/gen
