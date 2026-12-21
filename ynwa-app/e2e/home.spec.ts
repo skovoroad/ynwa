@@ -12,11 +12,10 @@ test('renders the Home screen', async ({ page }) => {
   await expect(page.locator('svg.hero-pitch-svg')).toBeVisible();
 });
 
-test('keeps "Мои команды" and "Матч" clicks as no-ops', async ({ page }) => {
+test('keeps "Мои команды" click as a no-op', async ({ page }) => {
   await page.goto('/');
 
   await page.getByRole('button', { name: 'Мои команды' }).click();
-  await page.getByRole('button', { name: 'Матч' }).click();
 
   await expect(
     page.getByRole('heading', { name: 'Football::Code' }),

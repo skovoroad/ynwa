@@ -1,9 +1,19 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import HeroPitchSvg from './HeroPitchSvg.svelte';
   import HowToPlayModal from './HowToPlayModal.svelte';
+  import MatchSetupModal from './MatchSetupModal.svelte';
   import { ru } from '../i18n';
 
   let showHowToPlay = $state(false);
+  let showMatchSetup = $state(false);
+  let matchButton: HTMLButtonElement | undefined = $state();
+
+  async function closeMatchSetup() {
+    showMatchSetup = false;
+    await tick();
+    matchButton?.focus();
+  }
 </script>
 
 <main class="home-screen">
@@ -23,7 +33,11 @@
         <button class="home-btn ide-path">
           <span class="home-btn-title">{ru.home.myTeams}</span>
         </button>
-        <button class="home-btn play-path">
+        <button
+          class="home-btn play-path"
+          bind:this={matchButton}
+          onclick={() => (showMatchSetup = true)}
+        >
           <span class="home-btn-title">{ru.home.match}</span>
         </button>
       </div>
@@ -43,4 +57,5 @@
     open={showHowToPlay}
     onclose={() => (showHowToPlay = false)}
   />
+  <MatchSetupModal open={showMatchSetup} onclose={closeMatchSetup} />
 </main>

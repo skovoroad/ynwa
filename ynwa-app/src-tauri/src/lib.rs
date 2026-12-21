@@ -1,4 +1,6 @@
+pub mod commands;
 pub mod config;
+pub mod dto;
 
 use std::sync::Arc;
 
@@ -25,6 +27,7 @@ pub fn run() {
             });
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![commands::list_teams])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
