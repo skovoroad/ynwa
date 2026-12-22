@@ -25,6 +25,11 @@ fn maps_service_errors_to_structured_api_errors() {
             "disk full",
         ),
         (
+            ServiceError::Simulation("bad team".to_string()),
+            "SIMULATION_ERROR",
+            "bad team",
+        ),
+        (
             ServiceError::NotImplemented("later".to_string()),
             "NOT_IMPLEMENTED",
             "later",

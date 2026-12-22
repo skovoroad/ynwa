@@ -7,12 +7,18 @@
   } from '../api/types';
   import { messages } from '../i18n';
 
+  interface MatchStartSelection {
+    homeTeam: TeamSummary;
+    awayTeam: TeamSummary;
+  }
+
   interface Props {
     open: boolean;
     onclose?: () => void;
+    onstart?: (selection: MatchStartSelection) => void;
   }
 
-  let { open, onclose }: Props = $props();
+  let { open, onclose, onstart }: Props = $props();
 
   let teams = $state<TeamSummary[]>([]);
   let loading = $state(false);
@@ -26,6 +32,7 @@
 
   const knownErrorMessages: Record<ApiErrorCode, string> = {
     STORAGE_ERROR: messages.matchSetup.errors.STORAGE_ERROR,
+    SIMULATION_ERROR: messages.matchSetup.errors.SIMULATION_ERROR,
     NOT_IMPLEMENTED: messages.matchSetup.errors.NOT_IMPLEMENTED,
   };
 
@@ -101,6 +108,16 @@
 
   function close() {
     onclose?.();
+  }
+
+  function start() {
+    const homeTeam = teams.find((team) => team.team_id === homeTeamId);
+    const awayTeam = teams.find((team) => team.team_id === awayTeamId);
+    if (!homeTeam || !awayTeam) {
+      return;
+    }
+    onstart?.({ homeTeam, awayTeam });
+    close();
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -250,7 +267,7 @@
               class="btn-ucl-primary btn-start-match"
               data-testid="match-setup-start-btn"
               disabled={!canStart}
-              onclick={() => {}}
+              onclick={start}
             >
               {messages.matchSetup.startMatch}
             </button>

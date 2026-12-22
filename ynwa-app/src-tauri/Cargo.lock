@@ -4173,11 +4173,13 @@ dependencies = [
 name = "ynwa-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "ynwa-app-service",
+ "ynwa-replay-format",
 ]
 
 [[package]]
@@ -4185,6 +4187,11 @@ name = "ynwa-app-service"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "tokio",
+ "ynwa-core",
+ "ynwa-football",
+ "ynwa-recording",
+ "ynwa-replay-format",
  "ynwa-repository",
 ]
 
@@ -4210,11 +4217,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "ynwa-football"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "uom",
+ "ynwa-core",
+]
+
+[[package]]
 name = "ynwa-fs-compiler"
 version = "0.1.0"
 dependencies = [
  "serde",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "ynwa-recording"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "uom",
+ "ynwa-core",
+ "ynwa-replay-format",
+]
+
+[[package]]
+name = "ynwa-replay-format"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

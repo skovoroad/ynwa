@@ -5,8 +5,13 @@ edition.workspace = true
 authors.workspace = true
 
 [dependencies]
+ynwa-core = { path = "../ynwa-core" }
+ynwa-football = { path = "../ynwa-football" }
+ynwa-recording = { path = "../ynwa-recording" }
+ynwa-replay-format = { path = "../ynwa-replay-format" }
 ynwa-repository = { path = "../ynwa-repository" }
 async-trait = "0.1"
+tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 tempfile = "3"

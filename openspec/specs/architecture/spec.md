@@ -17,10 +17,10 @@ The Rust 2021 Cargo workspace SHALL enforce a strictly acyclic crate graph:
 - `ynwa-recording` -> `ynwa-core`, `ynwa-replay-format`.
 - `ynwa-football` -> `ynwa-core` (`ynwa-repository` and `ynwa-recording` allowed in `[dev-dependencies]` only).
 - `ynwa-repository` -> `ynwa-core`, `ynwa-fs-compiler`.
-- `ynwa-app-service` -> `ynwa-repository`.
+- `ynwa-app-service` -> `ynwa-core`, `ynwa-football`, `ynwa-recording`, `ynwa-replay-format`, `ynwa-repository`.
 - `ynwa-player`, `ynwa-simulator`, and `ynwa-integration-testing` -> `ynwa-core`, `ynwa-football`, `ynwa-recording`, `ynwa-repository`.
 - `ynwa-script-tests` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`; Lua assets and `stdlib.toml` live in `ynwa-scripts/`, and FootballScript teams live in `teams/`.
-- `ynwa-app/src-tauri` SHALL live outside the root Cargo workspace (`workspace.exclude`) and depend on `ynwa-app-service` by local path without introducing reverse dependencies into any workspace crate.
+- `ynwa-app/src-tauri` SHALL live outside the root Cargo workspace (`workspace.exclude`) and depend only on `ynwa-app-service` and `ynwa-replay-format` by local path without introducing reverse dependencies into any workspace crate or importing engine/simulation internals (`ynwa-core`, `ynwa-football`, `ynwa-decisions`).
 
 #### Scenario: Prohibiting reverse dependencies across layers
 - **WHEN** workspace dependencies are resolved by Cargo

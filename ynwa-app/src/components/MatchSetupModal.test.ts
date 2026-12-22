@@ -241,10 +241,11 @@ describe('MatchSetupModal', () => {
     }
   });
 
-  it('places start left of cancel and keeps start as a no-op', async () => {
+  it('places start left of cancel and emits selected teams on start', async () => {
+    const onstart = vi.fn();
     const onclose = vi.fn();
     listTeamsMock.mockResolvedValue(teams);
-    render(MatchSetupModal, { open: true, onclose });
+    render(MatchSetupModal, { open: true, onstart, onclose });
     await waitFor(() => {
       expect(homePicker().getByText('Arsenal')).toBeTruthy();
     });
@@ -255,9 +256,20 @@ describe('MatchSetupModal', () => {
       start.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
+    await fireEvent.click(
+      homePicker().getByRole('button', { name: 'Liverpool' }),
+    );
+    await fireEvent.click(
+      awayPicker().getByRole('button', { name: 'Arsenal' }),
+    );
     await fireEvent.click(start);
-    expect(onclose).not.toHaveBeenCalled();
-    expect(screen.getByTestId('match-setup-dialog')).toBeTruthy();
+
+    expect(onstart).toHaveBeenCalledTimes(1);
+    expect(onstart).toHaveBeenCalledWith({
+      homeTeam: teams[2],
+      awayTeam: teams[0],
+    });
+    expect(onclose).toHaveBeenCalledTimes(1);
     expect(listTeamsMock).toHaveBeenCalledTimes(1);
   });
 

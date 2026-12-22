@@ -5,9 +5,9 @@ pub mod dto;
 use std::sync::Arc;
 
 use tauri::Manager;
-use ynwa_app_service::{FsTeamService, UnimplementedSimulationService};
+use ynwa_app_service::{FsTeamService, LocalSimulationService};
 
-use config::{resolve_teams_dir, AppState};
+use config::{resolve_app_paths, AppState};
 
 #[cfg(test)]
 #[path = "config_tests.rs"]
@@ -17,17 +17,24 @@ mod config_tests;
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let env_value = std::env::var("YNWA_TEAMS_DIR").ok();
-            let teams_dir = resolve_teams_dir(env_value.as_deref());
-            let team_service = Arc::new(FsTeamService::new(teams_dir));
-            let simulation_service = Arc::new(UnimplementedSimulationService);
+            // Temporary filesystem path wiring until teams and scripts move to the database.
+            let teams_env = std::env::var("YNWA_TEAMS_DIR").ok();
+            let paths = resolve_app_paths(teams_env.as_deref(), None);
+            let team_service = Arc::new(FsTeamService::new(paths.teams_dir.clone()));
+            let simulation_service = Arc::new(LocalSimulationService::new(
+                paths.teams_dir,
+                paths.preambles_dir,
+            ));
             app.manage(AppState {
                 team_service,
                 simulation_service,
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::list_teams])
+        .invoke_handler(tauri::generate_handler![
+            commands::list_teams,
+            commands::run_match
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

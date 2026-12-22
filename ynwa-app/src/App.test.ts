@@ -1,0 +1,233 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from './App.svelte';
+import { listTeams } from './api/teams';
+import { runMatch } from './api/simulation';
+import type { MatchReplay, TeamSummary } from './api/types';
+
+vi.mock('./api/teams', () => ({
+  listTeams: vi.fn(),
+}));
+
+vi.mock('./api/simulation', () => ({
+  runMatch: vi.fn(),
+}));
+
+const listTeamsMock = vi.mocked(listTeams);
+const runMatchMock = vi.mocked(runMatch);
+
+const teams: TeamSummary[] = [
+  { team_id: 'arsenal', display_name: 'Arsenal' },
+  { team_id: 'chelsea', display_name: 'Chelsea' },
+];
+
+function sampleReplay(): MatchReplay {
+  return {
+    header: {
+      width_cm: 6800,
+      length_cm: 10500,
+      sample_rate_hz: 20,
+      duration_ms: 1000,
+      teams: [
+        { team_id: 'arsenal', display_name: 'Arsenal' },
+        { team_id: 'chelsea', display_name: 'Chelsea' },
+      ],
+      players: [],
+      zones: [],
+    },
+    frames: [
+      {
+        timestamp_ms: 0,
+        players: [],
+        ball: { x_cm: 3400, y_cm: 0, z_cm: 5200 },
+        ball_owner: null,
+      },
+      {
+        timestamp_ms: 1000,
+        players: [],
+        ball: { x_cm: 3400, y_cm: 0, z_cm: 5200 },
+        ball_owner: null,
+      },
+    ],
+    events: [],
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe('App screen navigation', () => {
+  beforeEach(() => {
+    listTeamsMock.mockReset();
+    runMatchMock.mockReset();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      null as unknown as CanvasRenderingContext2D,
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('transitions from Home to MatchScreen on start and back to Home on exit', async () => {
+    listTeamsMock.mockResolvedValue(teams);
+    const pending = deferred<MatchReplay>();
+    runMatchMock.mockReturnValue(pending.promise);
+
+    render(App);
+
+    await fireEvent.click(screen.getByTestId('home-match-btn'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('home-picker').querySelector('button'),
+      ).toBeTruthy();
+    });
+
+    await fireEvent.click(screen.getByTestId('match-setup-start-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('match-screen')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('match-setup-dialog')).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('match-exit-btn'));
+    const confirm = screen.queryByTestId('match-exit-confirm-btn');
+    if (confirm) {
+      await fireEvent.click(confirm);
+    }
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Football::Code' }),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByTestId('match-screen')).toBeNull();
+  });
+});
+
+describe('App stale match responses', () => {
+  beforeEach(() => {
+    listTeamsMock.mockReset();
+    runMatchMock.mockReset();
+    listTeamsMock.mockResolvedValue(teams);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      null as unknown as CanvasRenderingContext2D,
+    );
+    vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function startMatch() {
+    await fireEvent.click(screen.getByTestId('home-match-btn'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('home-picker').querySelector('button'),
+      ).toBeTruthy();
+    });
+    await fireEvent.click(screen.getByTestId('match-setup-start-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('match-screen')).toBeTruthy();
+    });
+  }
+
+  async function exitMatch() {
+    await fireEvent.click(screen.getByTestId('match-exit-btn'));
+    const confirm = screen.queryByTestId('match-exit-confirm-btn');
+    if (confirm) {
+      await fireEvent.click(confirm);
+    }
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Football::Code' }),
+      ).toBeTruthy();
+    });
+  }
+
+  it('ignores a stale first-match resolve arriving before the second match resolves', async () => {
+    const first = deferred<MatchReplay>();
+    const second = deferred<MatchReplay>();
+    runMatchMock.mockReturnValueOnce(first.promise);
+    runMatchMock.mockReturnValueOnce(second.promise);
+    render(App);
+
+    await startMatch();
+    await exitMatch();
+    await startMatch();
+    expect(runMatchMock).toHaveBeenCalledTimes(2);
+
+    first.resolve(sampleReplay());
+    await tick();
+    const playButton = screen.getByTestId('match-play-btn') as HTMLButtonElement;
+    expect(playButton.disabled).toBe(true);
+
+    second.resolve(sampleReplay());
+    await waitFor(() => {
+      expect(playButton.disabled).toBe(false);
+    });
+  });
+
+  it('ignores a stale first-match rejection arriving after the second match resolves', async () => {
+    const first = deferred<MatchReplay>();
+    const second = deferred<MatchReplay>();
+    runMatchMock.mockReturnValueOnce(first.promise);
+    runMatchMock.mockReturnValueOnce(second.promise);
+    render(App);
+
+    await startMatch();
+    await exitMatch();
+    await startMatch();
+
+    second.resolve(sampleReplay());
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId('match-play-btn') as HTMLButtonElement).disabled,
+      ).toBe(false);
+    });
+
+    first.reject({ code: 'SIMULATION_ERROR', message: 'late failure' });
+    await tick();
+    expect(screen.queryByTestId('match-error-dialog')).toBeNull();
+    expect(
+      (screen.getByTestId('match-play-btn') as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('ignores a stale first-match rejection arriving before the second match resolves', async () => {
+    const first = deferred<MatchReplay>();
+    const second = deferred<MatchReplay>();
+    runMatchMock.mockReturnValueOnce(first.promise);
+    runMatchMock.mockReturnValueOnce(second.promise);
+    render(App);
+
+    await startMatch();
+    await exitMatch();
+    await startMatch();
+
+    first.reject({ code: 'SIMULATION_ERROR', message: 'late failure' });
+    await tick();
+    expect(screen.queryByTestId('match-error-dialog')).toBeNull();
+    expect(
+      (screen.getByTestId('match-play-btn') as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    second.resolve(sampleReplay());
+    await waitFor(() => {
+      expect(
+        (screen.getByTestId('match-play-btn') as HTMLButtonElement).disabled,
+      ).toBe(false);
+    });
+  });
+});

@@ -4,6 +4,13 @@
   import HowToPlayModal from './HowToPlayModal.svelte';
   import MatchSetupModal from './MatchSetupModal.svelte';
   import { messages } from '../i18n';
+  import type { TeamSummary } from '../api/types';
+
+  interface Props {
+    onstart?: (selection: { homeTeam: TeamSummary; awayTeam: TeamSummary }) => void;
+  }
+
+  let { onstart }: Props = $props();
 
   let showHowToPlay = $state(false);
   let showMatchSetup = $state(false);
@@ -13,6 +20,11 @@
     showMatchSetup = false;
     await tick();
     matchButton?.focus();
+  }
+
+  function handleMatchStart(selection: { homeTeam: TeamSummary; awayTeam: TeamSummary }) {
+    showMatchSetup = false;
+    onstart?.(selection);
   }
 </script>
 
@@ -59,5 +71,9 @@
     open={showHowToPlay}
     onclose={() => (showHowToPlay = false)}
   />
-  <MatchSetupModal open={showMatchSetup} onclose={closeMatchSetup} />
+  <MatchSetupModal
+    open={showMatchSetup}
+    onclose={closeMatchSetup}
+    onstart={handleMatchStart}
+  />
 </main>

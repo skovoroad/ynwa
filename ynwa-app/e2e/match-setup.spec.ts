@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { messages } from '../src/i18n';
-import { mockTauriTeams, type MockTeam } from './tauri-mock';
+import {
+  createMockReplay,
+  getRunMatchCalls,
+  isListTeamsPending,
+  mockTauriTeams,
+  releaseListTeams,
+  type MockTeam,
+} from './tauri-mock';
 
 const teams: MockTeam[] = [
   { team_id: 'arsenal', display_name: 'Arsenal' },
@@ -64,24 +71,29 @@ test('opens from Home with required layout', async ({ page }) => {
 });
 
 test('keeps lists empty and start disabled while loading', async ({ page }) => {
-  await mockTauriTeams(page, { teams, delayMs: 250 });
+  await mockTauriTeams(page, { teams, deferredListTeams: true });
   await page.goto('/');
   const dialog = await openMatchSetup(page);
+  await expect.poll(() => isListTeamsPending(page)).toBe(true);
 
   await expect(dialog.getByTestId('match-setup-start-btn')).toBeDisabled();
   await expect(dialog.getByTestId('home-list')).toHaveText('');
   await expect(dialog.getByTestId('away-list')).toHaveText('');
 
+  await releaseListTeams(page);
   await expect(
     page.getByTestId('home-picker').getByRole('button', { name: 'Arsenal' }),
   ).toBeVisible();
   await expect(dialog.getByTestId('match-setup-start-btn')).toBeEnabled();
 });
 
-test('filters independently, selects teams, allows mirror, swaps, and start is a no-op', async ({
+test('filters independently, selects teams, allows mirror, swaps, and start navigates to the Match screen', async ({
   page,
 }) => {
-  await mockTauriTeams(page, { teams });
+  await mockTauriTeams(page, {
+    teams,
+    runMatch: { replay: createMockReplay(1500) },
+  });
   await page.goto('/');
   const dialog = await openMatchSetup(page);
 
@@ -124,10 +136,13 @@ test('filters independently, selects teams, allows mirror, swaps, and start is a
   );
 
   await dialog.getByTestId('match-setup-start-btn').click();
-  await expect(dialog).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'Football::Code' }),
-  ).toBeVisible();
+  await expect(page.getByTestId('match-screen')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => getRunMatchCalls(page)).toEqual([
+    {
+      request: { team_a_id: 'arsenal', team_b_id: 'liverpool' },
+    },
+  ]);
 });
 
 test('shows empty state when backend returns no teams', async ({ page }) => {
