@@ -13,9 +13,11 @@
     activeTacticId: null,
     activeVersionId: null,
     selectedPlayerNum: 9,
-    activeHandlerId: 'i_have_ball',
+    openHandlers: ['i_have_ball'],
+    aiPanelOpen: true,
+    inspectorSections: { skills: true, ai: true },
     pitchMode: 'base_attack',
-    editorTab: 'code', // 'code' | 'squad'
+    rightTab: 'handlers', // 'handlers' | 'preamble'
     skillsViewMode: 'by_player', // 'by_player' | 'by_skill'
     selectedSkillId: 'speed_rate',
     dirty: false,

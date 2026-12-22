@@ -35,7 +35,6 @@
       App.EditorScreen.render();
       requestAnimationFrame(() => {
         App.TacticalPitch.resize();
-        App.MiniPitch.resize();
       });
     }
 
@@ -58,8 +57,8 @@
 
       if ((e.ctrlKey || e.metaKey) && isScreenActive('editor') && ['1', '2'].includes(e.key)) {
         e.preventDefault();
-        const tabs = { '1': 'code', '2': 'squad' };
-        App.EditorScreen.setEditorTab(tabs[e.key]);
+        const tabs = { '1': 'handlers', '2': 'preamble' };
+        App.EditorScreen.setRightTab(tabs[e.key]);
         return;
       }
 
@@ -90,6 +89,10 @@
           App.EditorScreen.closeNewTacticModal();
           return;
         }
+        if ($('modal-skills').classList.contains('open')) {
+          App.EditorScreen.closeSkillsModal();
+          return;
+        }
         if (OVERLAY_MODAL_IDS.some((id) => $(id).classList.contains('open'))) {
           closeModals();
         }
@@ -111,7 +114,6 @@
     window.addEventListener('resize', () => {
       if (isScreenActive('editor')) {
         App.TacticalPitch.resize();
-        App.MiniPitch.resize();
       }
       if (isScreenActive('match')) App.MatchScreen.resize();
     });

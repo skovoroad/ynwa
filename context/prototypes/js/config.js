@@ -41,19 +41,22 @@
     },
   ];
 
-  // 10 discrete tiers (10..100, step 10): distinct colors reflect rising future cost per tier
+  // 10 discrete tiers (10..100, step 10): 5th cube (50) matches --ide-accent (#10b981)
   const SKILL_LEVEL_COLORS = [
     '#475569', // 10
-    '#64748b', // 20
-    '#0d9488', // 30
-    '#10b981', // 40
-    '#34d399', // 50
-    '#38bdf8', // 60
-    '#60a5fa', // 70
-    '#f59e0b', // 80
-    '#f97316', // 90
+    '#5c7085', // 20
+    '#2e6f6a', // 30
+    '#0d9488', // 40
+    '#10b981', // 50 (--ide-accent)
+    '#34d399', // 60 (--ide-accent-text)
+    '#38bdf8', // 70
+    '#60a5fa', // 80
+    '#f59e0b', // 90
     '#f43f5e', // 100
   ];
+
+  const PLAYER_SKILL_BUDGET = 400;
+  const TEAM_SKILL_BUDGET = 3600;
 
   const HANDLERS = [
     {
@@ -130,6 +133,8 @@
   const PITCH_MODES = {
     base_attack: {
       title: 'База и атака',
+      shortLabel: 'Атака',
+      group: 'play',
       kind: 'pair',
       baseKey: 'base',
       shiftKey: 'attack',
@@ -138,6 +143,8 @@
     },
     base_defense: {
       title: 'База и защита',
+      shortLabel: 'Защита',
+      group: 'play',
       kind: 'pair',
       baseKey: 'base',
       shiftKey: 'defense',
@@ -146,6 +153,8 @@
     },
     corner_opp: {
       title: 'Угловой в атаке',
+      shortLabel: 'Угл. наш',
+      group: 'setpiece',
       kind: 'single',
       key: 'cornerOpp',
       tone: 'attack',
@@ -153,6 +162,8 @@
     },
     corner_own: {
       title: 'Угловой в защите',
+      shortLabel: 'Угл. чужой',
+      group: 'setpiece',
       kind: 'single',
       key: 'cornerOwn',
       tone: 'defense',
@@ -160,6 +171,8 @@
     },
     restart_own: {
       title: 'Ввод мяча (свой)',
+      shortLabel: 'Ввод свой',
+      group: 'setpiece',
       kind: 'pair',
       baseKey: 'base',
       shiftKey: 'restartFwd',
@@ -168,6 +181,8 @@
     },
     restart_opp: {
       title: 'Ввод мяча (чужой)',
+      shortLabel: 'Ввод чужой',
+      group: 'setpiece',
       kind: 'pair',
       baseKey: 'base',
       shiftKey: 'restartBack',
@@ -231,9 +246,9 @@ end block`;
       html: `
         <p>Поле отображается в ориентации «от себя» (свои ворота снизу, чужие сверху) с дискретной сеткой <code>26×40</code> (<code>A1..Z40</code>).</p>
         <ul>
-          <li><b>Клик по игроку</b> — выбирает его для редактирования кода справа.</li>
+          <li><b>Клик по игроку</b> — выбирает его для редактирования обработчиков справа.</li>
           <li><b>Перетаскивание</b> — привязывается к клеткам сетки.</li>
-          <li><b>Иконки слева (3 пары)</b> — База и атака / База и защита, Угловой в атаке / в защите, Ввод мяча свой / чужой.</li>
+          <li><b>Кнопки режимов над полем</b> — переключают игровые смещения (атака/защита) и стандарты (угловые, ввод мяча).</li>
         </ul>
       `,
     },
@@ -268,12 +283,13 @@ end block`;
       `,
     },
     skills: {
-      title: 'Справка · Скиллы игроков',
+      title: 'Справка · Скиллы и бюджет команды',
       html: `
-        <p>Каждый из 11 игроков имеет набор умений со значениями от <code>10</code> до <code>100</code> (шаг <code>10</code> — 10 квадратов).</p>
+        <p>Скиллы относятся ко всей команде (общие для всех тактик). У каждого из 11 игроков 5 умений со значениями от <code>10</code> до <code>100</code> (шаг <code>10</code>).</p>
         <ul>
-          <li><b>Цвет квадратов</b> отражает уровень умения: первые и последние 10% визуально отличаются, так как в полной версии стоимость высоких уровней выше.</li>
-          <li><b>Вид «Скиллы | Игроки»</b> позволяет либо сравнивать один скилл по всей команде, либо настраивать профиль одного игрока целиком.</li>
+          <li><b>Двойной бюджет:</b> действуют два ограничения — суммарный бюджет на команду (<code>${TEAM_SKILL_BUDGET}</code>) и лимит на одного игрока (<code>${PLAYER_SKILL_BUDGET}</code>).</li>
+          <li><b>Мягкий лимит:</b> можно временно превысить бюджет при перераспределении очков, но сохранить изменения можно только в пределах обоих лимитов.</li>
+          <li><b>Цвет квадратов:</b> 5-й уровень (<code>50</code>) соответствует базовому зелёному акценту интерфейса.</li>
         </ul>
       `,
     },
@@ -286,6 +302,8 @@ end block`;
     TEAM_PALETTE,
     SKILLS,
     SKILL_LEVEL_COLORS,
+    PLAYER_SKILL_BUDGET,
+    TEAM_SKILL_BUDGET,
     HANDLERS,
     PITCH_MODES,
     TEMPLATES,

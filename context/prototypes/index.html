@@ -350,6 +350,15 @@
           <span id="editor-team-name" class="editor-team-name">Arsenal</span>
         </div>
 
+        <button id="btn-open-skills" class="btn-toolbar-skills" data-tooltip="Настройка скиллов и бюджета команды">
+          <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+            <rect x="2.5" y="10.5" width="3" height="5"/>
+            <rect x="7.5" y="6.5" width="3" height="9"/>
+            <rect x="12.5" y="2.5" width="3" height="13"/>
+          </svg>
+          <span>Скиллы</span>
+        </button>
+
         <div class="toolbar-tactic-box" id="toolbar-tactic-controls" aria-label="Выбор тактики и версии">
           <div class="toolbar-tactic-field">
             <span class="toolbar-field-label">Тактика</span>
@@ -377,54 +386,12 @@
       </div>
     </header>
 
-    <!-- Dedicated prominent tab bar below toolbar -->
-    <nav class="editor-tabbar" id="editor-mode-tabs" role="tablist" aria-label="Разделы редактора команды">
-      <button class="editor-tab-btn active" role="tab" aria-selected="true" data-editor-tab="code" data-tooltip="Преамбула команды и обработчики игроков (Ctrl+1)">
-        <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-          <path d="M6.5 5L3 9l3.5 4M11.5 5L15 9l-3.5 4M10 3.5l-2 11"/>
-        </svg>
-        <span>Задания игроков</span>
-        <span class="tab-shortcut">Ctrl+1</span>
-      </button>
-
-      <button class="editor-tab-btn" role="tab" aria-selected="false" data-editor-tab="squad" data-tooltip="Расстановка игроков на 2D-поле и настройка их скиллов (Ctrl+2)">
-        <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
-          <rect x="2.5" y="2.5" width="13" height="13" rx="1"/>
-          <path d="M2.5 9h13"/>
-          <circle cx="9" cy="9" r="2.2"/>
-        </svg>
-        <span>Тактическая тренировка</span>
-        <span class="tab-shortcut">Ctrl+2</span>
-      </button>
-    </nav>
-
     <div class="editor-workspace">
-      <!-- TAB 2: TACTICAL TRAINING (Left: 2D tactical pitch | Right: Player/Team Skills) -->
-      <div id="editor-tab-squad" class="editor-tab-panel" role="tabpanel">
-        <!-- Left strip: 6 pitch modes grouped as pure-text list -->
-        <aside class="icon-strip mode-text-strip" id="pitch-mode-strip" aria-label="Режим расстановки">
-          <span class="strip-group-label">Игра</span>
-          <button class="strip-btn active" data-pitch-mode="base_attack" data-tooltip="База и атака — основная позиция и смещение в атаку">Атака</button>
-          <button class="strip-btn" data-pitch-mode="base_defense" data-tooltip="База и защита — основная позиция и смещение в защиту">Защита</button>
-
-          <span class="strip-group-label">Угловые</span>
-          <button class="strip-btn" data-pitch-mode="corner_opp" data-tooltip="Угловой в атаке — у ворот соперника">Наш</button>
-          <button class="strip-btn" data-pitch-mode="corner_own" data-tooltip="Угловой в защите — у своих ворот">Чужой</button>
-
-          <span class="strip-group-label">Ввод мяча</span>
-          <button class="strip-btn" data-pitch-mode="restart_own" data-tooltip="Ввод мяча (свой) — база и смещение при своём вводе">Свой</button>
-          <button class="strip-btn" data-pitch-mode="restart_opp" data-tooltip="Ввод мяча (чужой) — база и смещение при чужом вводе">Чужой</button>
-        </aside>
-
-        <!-- Left panel: vertical 2D tactical pitch (26x40 grid) -->
+      <div class="editor-main-split">
+        <!-- Left panel: always-visible 2D tactical pitch with multi-row mode selector above -->
         <div class="pitch-pane" id="squad-pitch-pane">
-          <div class="pitch-header">
-            <span id="pitch-mode-title" class="pitch-mode-title">Базовый сеттинг</span>
-            <div class="panel-header-right">
-              <span id="pitch-cell-readout">Клетка: — · Игрок #09</span>
-              <button class="help-btn" data-help="pitch" data-tooltip="Справка по тактическому полю">?</button>
-            </div>
-          </div>
+          <!-- Multi-row pitch mode buttons -->
+          <div id="pitch-mode-bar" class="pill-selector-bar pitch-mode-bar" role="group" aria-label="Режим расстановки"></div>
 
           <div class="pitch-canvas-wrap">
             <canvas id="tactical-canvas"></canvas>
@@ -435,56 +402,54 @@
               <span><span class="legend-dot" style="background: #10b981;"></span>Стандартная</span>
               <span><span class="legend-dot" style="background: #38bdf8;"></span>Атака ↑</span>
             </div>
+            <button class="help-btn" data-help="pitch" data-tooltip="Справка по тактическому полю">?</button>
           </div>
         </div>
 
         <div id="squad-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
 
-        <!-- Right panel: Skills (synced with pitch player selection; By Player / By Skill modes) -->
-        <div class="skills-pane">
-          <div class="skills-pane-header">
-            <div class="skills-pane-head-left">
-              <span class="skills-pane-title">Скиллы</span>
-              <div class="skills-axis-toggle" id="skills-axis-toggle">
-                <button class="skills-axis-btn active" data-skills-axis="by_player">По игроку</button>
-                <button class="skills-axis-btn" data-skills-axis="by_skill">По скиллу</button>
-              </div>
+        <!-- Center panel: 2 tabs (Handlers accordion | Preamble) + Errors at bottom -->
+        <div class="editor-right-pane">
+          <nav class="right-tabbar" id="editor-right-tabs" role="tablist" aria-label="Редактор кода">
+            <div class="right-tabbar-left">
+              <button class="right-tab-btn active" role="tab" aria-selected="true" data-right-tab="handlers" data-tooltip="Код обработчиков выбранного игрока (Ctrl+1)">
+                <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+                  <path d="M6.5 5L3 9l3.5 4M11.5 5L15 9l-3.5 4M10 3.5l-2 11"/>
+                </svg>
+                <span>Обработчики</span>
+                <span id="tab-handler-player" class="tab-player-pill">#09</span>
+                <span class="tab-shortcut">Ctrl+1</span>
+              </button>
+
+              <button class="right-tab-btn" role="tab" aria-selected="false" data-right-tab="preamble" data-tooltip="Общий код преамбулы команды (Ctrl+2)">
+                <svg class="ui-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">
+                  <path d="M3.5 4.5h11M3.5 9h8M3.5 13.5h11"/>
+                </svg>
+                <span>Преамбула</span>
+                <span class="tab-shortcut">Ctrl+2</span>
+              </button>
             </div>
-            <div class="panel-header-right">
-              <span id="skills-detail-summary" class="skills-summary-pill">Сумма: 0 куб.</span>
-              <button class="help-btn" data-help="skills" data-tooltip="Справка по скиллам игроков">?</button>
+
+            <div class="right-tabbar-right">
+              <button class="help-btn" data-help="handler" data-tooltip="Справка по обработчикам">?</button>
+              <button id="btn-toggle-ai" class="btn-ai-toggle active" type="button" data-tooltip="Показать или скрыть правую панель">
+                <span class="ai-toggle-dot"></span>
+                <span>Панель</span>
+              </button>
             </div>
+          </nav>
+
+          <!-- Center Tab 1: Player Handlers (VS Code-style multi-accordion) -->
+          <div id="right-tab-handlers" class="right-tab-panel active" role="tabpanel">
+            <div id="handler-accordion" class="handler-accordion"></div>
           </div>
 
-          <div class="skills-pane-body">
-            <!-- Skill selector strip (visible in 'by_skill' mode) -->
-            <div id="skills-picker-bar" class="skills-picker-bar" hidden></div>
-
-            <div class="skills-context-bar">
-              <div class="skills-detail-title-group">
-                <h3 id="skills-detail-title" class="skills-detail-title">Игрок #09</h3>
-                <span id="skills-detail-desc" class="skills-detail-desc">Кликните игрока на поле слева для переключения</span>
-              </div>
-              <div class="skills-tier-legend" aria-hidden="true">
-                <span class="skills-tier-caption">Уровни:</span>
-                <div id="skills-tier-scale" class="skills-tier-scale"></div>
-              </div>
-            </div>
-
-            <div id="skills-detail-list" class="skills-detail-list"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- TAB 1: PLAYER INSTRUCTIONS (Left: Team Preamble full height | Right: Mini-pitch + Skills, Player Handlers, AI prompt | Bottom: Errors) -->
-      <div id="editor-tab-code" class="editor-tab-panel code-tab-panel active" role="tabpanel">
-        <div class="code-tab-columns" id="code-tab-columns">
-          <!-- Left column: Team Preamble (full height) -->
-          <div class="code-left-col" id="code-left-col">
+          <!-- Center Tab 2: Team Preamble -->
+          <div id="right-tab-preamble" class="right-tab-panel" role="tabpanel">
             <div class="code-panel-box sec-preamble" id="sec-preamble">
               <div class="code-panel-header">
                 <div class="accordion-header-left">
-                  <span>Команда</span>
+                  <span>Преамбула команды</span>
                 </div>
                 <div class="panel-header-right">
                   <span id="preamble-lines" class="accordion-meta">0 строк</span>
@@ -497,75 +462,171 @@
             </div>
           </div>
 
-          <div id="code-col-splitter" class="pane-splitter" title="Перетащите для изменения ширины панелей"></div>
+          <div id="code-errors-splitter" class="row-splitter" title="Перетащите для изменения высоты панели ошибок"></div>
 
-          <!-- Right column: Player overview (mini-pitch + read-only skills) -> Handlers -> AI prompt -->
-          <div class="code-right-col" id="code-right-col">
-            <div class="code-player-overview">
-              <div class="mini-pitch-block">
-                <div class="mini-pitch-header">
-                  <span class="mini-pitch-title">Выбор игрока</span>
-                  <span id="mini-pitch-selected" class="mini-pitch-selected">#09 (ПН)</span>
-                </div>
-                <div class="mini-pitch-wrap">
-                  <canvas id="code-mini-pitch"></canvas>
-                </div>
+          <div class="accordion-section sec-errors errors-section" id="sec-errors">
+            <div class="accordion-header" data-toggle="sec-errors">
+              <div class="accordion-header-left">
+                <span class="accordion-chevron">▾</span>
+                <span>Ошибки компиляции</span>
+                <span id="errors-compile-dot" class="status-badge ok" data-tooltip="Скомпилировано без ошибок">✓</span>
               </div>
-
-              <div class="code-player-skills-block">
-                <div class="mini-pitch-header">
-                  <span id="code-skills-title" class="mini-pitch-title">Скиллы · Игрок 9</span>
-                  <span class="code-skills-readonly">только чтение</span>
-                </div>
-                <div id="code-player-skills-table" class="code-skills-table"></div>
+              <div class="panel-header-right">
+                <button class="help-btn" data-help="errors" data-tooltip="Справка по ошибкам компиляции">?</button>
               </div>
             </div>
-
-            <div class="code-panel-box sec-handler" id="sec-handler">
-              <div class="code-panel-header">
-                <div class="accordion-header-left">
-                  <span id="handler-section-title">Игрок 9: мяч у меня</span>
-                </div>
-                <div class="panel-header-right">
-                  <button class="help-btn" data-help="handler" data-tooltip="Справка по обработчикам">?</button>
-                </div>
-              </div>
-              <div class="code-panel-body handler-body">
-                <aside class="icon-strip in-handler" id="handler-strip"></aside>
-                <textarea id="code-handler" class="code-textarea" spellcheck="false"></textarea>
-              </div>
-            </div>
-
-            <div class="code-ai-box" id="code-ai-box">
-              <div class="code-ai-header">
-                <span class="code-ai-title">Диалог с ИИ</span>
-                <span class="code-ai-badge">скоро</span>
-              </div>
-              <textarea id="code-ai-input" class="code-ai-input" rows="5" placeholder="Запрос к ИИ-ассистенту по коду команды или выбранного игрока..."></textarea>
+            <div class="accordion-body">
+              <div id="errors-list" class="errors-list"></div>
             </div>
           </div>
         </div>
 
-        <div id="code-errors-splitter" class="row-splitter" title="Перетащите для изменения высоты панели ошибок"></div>
+        <div id="ai-col-splitter" class="pane-splitter" title="Перетащите для изменения ширины правой панели"></div>
 
-        <div class="accordion-section sec-errors errors-section" id="sec-errors">
-          <div class="accordion-header" data-toggle="sec-errors">
-            <div class="accordion-header-left">
-              <span class="accordion-chevron">▾</span>
-              <span>Ошибки компиляции</span>
-              <span id="errors-compile-dot" class="status-badge ok" data-tooltip="Скомпилировано без ошибок">✓</span>
+        <!-- Right panel: Collapsible Inspector accordion (Player Skills + AI Dialog) -->
+        <aside id="editor-ai-pane" class="editor-ai-pane" aria-label="Инспектор и диалог с ИИ">
+          <div class="ai-pane-expanded">
+            <div class="inspector-top-bar">
+              <span class="inspector-top-title">Инспектор</span>
+              <button id="btn-collapse-ai" class="btn-ghost ai-collapse-btn" type="button" data-tooltip="Свернуть панель вправо" aria-label="Свернуть правую панель">»</button>
             </div>
-            <div class="panel-header-right">
-              <button class="help-btn" data-help="errors" data-tooltip="Справка по ошибкам компиляции">?</button>
+
+            <div class="inspector-accordion">
+              <!-- Inspector Section 1: Selected Player Skills (read-only slim bars) -->
+              <section id="inspector-sec-skills" class="inspector-sec inspector-sec-skills open">
+                <div class="inspector-sec-header" data-inspector-toggle="skills" role="button" tabindex="0">
+                  <div class="inspector-sec-head-left">
+                    <span class="inspector-chevron">▾</span>
+                    <span id="inspector-skills-title" class="inspector-sec-title">Скиллы · #09</span>
+                  </div>
+                  <button id="btn-inspector-edit-skills" class="btn-mini-text" type="button" data-tooltip="Открыть окно редактирования скиллов команды">Изменить</button>
+                </div>
+                <div class="inspector-sec-body">
+                  <div id="inspector-skills-list" class="inspector-skills-list"></div>
+                </div>
+              </section>
+
+              <!-- Inspector Section 2: AI Assistant Dialog -->
+              <section id="inspector-sec-ai" class="inspector-sec inspector-sec-ai open">
+                <div class="inspector-sec-header" data-inspector-toggle="ai" role="button" tabindex="0">
+                  <div class="inspector-sec-head-left">
+                    <span class="inspector-chevron">▾</span>
+                    <span id="editor-ai-title" class="inspector-sec-title">ИИ · Игрок #09</span>
+                    <span class="code-ai-badge">скоро</span>
+                  </div>
+                </div>
+                <div class="inspector-sec-body inspector-ai-body">
+                  <div class="ai-chat-history">
+                    <div class="ai-chat-empty">
+                      <div class="ai-chat-empty-title" id="ai-chat-context-label">Диалог с игроком #09 (ПН)</div>
+                      <p id="ai-chat-context-desc">Здесь появится история обсуждения заданий с ИИ-ассистентом. Диалог привязан к текущему игроку.</p>
+                    </div>
+                  </div>
+
+                  <div class="ai-composer">
+                    <textarea id="code-ai-input" class="code-ai-input" rows="4" placeholder="Опишите, как должен действовать выбранный игрок..."></textarea>
+                    <div class="ai-composer-footer">
+                      <span class="ai-composer-hint">Плейсхолдер диалога</span>
+                      <button type="button" class="btn-ai-send" disabled>Отправить</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
-          <div class="accordion-body">
-            <div id="errors-list" class="errors-list"></div>
-          </div>
-        </div>
+
+          <button id="btn-expand-ai" class="ai-collapsed-rail" type="button" data-tooltip="Развернуть правую панель" aria-label="Развернуть правую панель">
+            <span class="ai-rail-chevron">«</span>
+            <span class="ai-rail-label">Инспектор</span>
+          </button>
+        </aside>
       </div>
     </div>
   </section>
+
+  <!-- Modal: Full-window Team Skills Editor with dual budgeting (Team + Player) -->
+  <div id="modal-skills" class="modal-backdrop">
+    <div class="dialog-card modal-surface modal-skills">
+      <div class="modal-top skills-modal-top">
+        <div class="skills-modal-title-group">
+          <span id="skills-modal-swatch" class="toolbar-team-swatch"></span>
+          <h3 id="skills-modal-title" class="modal-title">Скиллы команды · Arsenal</h3>
+          <span class="skills-scope-badge">Общие для всех тактик</span>
+        </div>
+        <div class="skills-modal-top-right">
+          <div class="skills-axis-toggle" id="skills-axis-toggle">
+            <button class="skills-axis-btn active" data-skills-axis="by_player">По игроку</button>
+            <button class="skills-axis-btn" data-skills-axis="by_skill">По скиллу</button>
+          </div>
+          <button class="help-btn" data-help="skills" data-tooltip="Справка по скиллам и бюджету">?</button>
+          <button id="btn-close-skills-modal" class="btn-ghost modal-close-btn" aria-label="Закрыть">✕</button>
+        </div>
+      </div>
+
+      <!-- Global Team Budget Banner -->
+      <div class="skills-team-budget-bar" id="skills-team-budget-bar">
+        <div class="budget-bar-head">
+          <span class="budget-bar-label">Бюджет команды</span>
+          <div class="budget-bar-numbers">
+            <span id="skills-team-budget-used" class="budget-bar-val">3430 / 3600</span>
+            <span id="skills-team-budget-rem" class="budget-bar-rem">Свободно: 170</span>
+          </div>
+        </div>
+        <div class="budget-track">
+          <div id="skills-team-budget-fill" class="budget-fill" style="width: 95%;"></div>
+        </div>
+      </div>
+
+      <div class="skills-modal-body">
+        <!-- Left column: Master selector (11 players in By Player mode, skills list in By Skill mode) -->
+        <aside class="skills-roster-col" aria-label="Выбор игрока или скилла">
+          <div class="skills-roster-col-head">
+            <span id="skills-roster-col-title">Игроки (11)</span>
+            <span id="skills-roster-col-meta" class="mono">Лимит: 400</span>
+          </div>
+          <div id="skills-roster-list" class="skills-roster-list"></div>
+        </aside>
+
+        <!-- Right column: Skill cubes editor (By Player or By Skill) -->
+        <div class="skills-editor-col">
+          <div class="skills-context-bar">
+            <div class="skills-detail-title-group">
+              <h4 id="skills-detail-title" class="skills-detail-title">Игрок #09</h4>
+              <span id="skills-detail-desc" class="skills-detail-desc">Нажмите на квадрат уровня, чтобы изменить значение</span>
+            </div>
+            <div class="skills-tier-legend" aria-hidden="true">
+              <span class="skills-tier-caption">Уровни:</span>
+              <div id="skills-tier-scale" class="skills-tier-scale"></div>
+            </div>
+          </div>
+
+          <!-- Selected player budget bar (visible in 'by_player' mode) -->
+          <div id="skills-player-budget-box" class="skills-player-budget-box">
+            <div class="budget-bar-head">
+              <span class="budget-bar-label">Бюджет игрока</span>
+              <div class="budget-bar-numbers">
+                <span id="skills-player-budget-used" class="budget-bar-val">350 / 400</span>
+                <span id="skills-player-budget-rem" class="budget-bar-rem">Свободно: 50</span>
+              </div>
+            </div>
+            <div class="budget-track budget-track-sm">
+              <div id="skills-player-budget-fill" class="budget-fill" style="width: 87%;"></div>
+            </div>
+          </div>
+
+          <div id="skills-detail-list" class="skills-detail-list"></div>
+        </div>
+      </div>
+
+      <div class="dialog-footer clean-footer skills-modal-footer">
+        <span id="skills-validation-msg" class="skills-validation-msg"></span>
+        <div class="skills-footer-actions">
+          <button id="btn-cancel-skills-modal" class="btn-ghost">Отмена</button>
+          <button id="btn-save-skills-modal" class="btn-ide-primary">Сохранить скиллы</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: New Tactic from Template -->
   <div id="modal-new-tactic" class="modal-backdrop">
