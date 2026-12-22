@@ -1,14 +1,12 @@
 //! YNWA Football Manager - Core Library
 
 pub mod ball_control;
-pub mod codec;
 pub mod field;
 pub mod game;
 pub mod journal;
 pub mod orientation;
 pub mod physics_util;
 pub mod record;
-pub mod record_io;
 pub mod region;
 pub mod replay;
 pub mod repository;
@@ -24,10 +22,6 @@ pub mod world;
 mod test_utils;
 
 #[cfg(test)]
-#[path = "tests/codec_tests.rs"]
-mod codec_tests;
-
-#[cfg(test)]
 #[path = "tests/journal_tests.rs"]
 mod journal_tests;
 
@@ -35,9 +29,6 @@ mod journal_tests;
 #[path = "tests/serde_tests.rs"]
 mod serde_tests;
 
-pub use codec::{
-    FileJournalRecorder, JsonRecordReader, JsonRecordWriter, RecordReader, RecordWriter,
-};
 pub use field::zones::{Point3D, Velocity3D};
 pub use game::{
     BallDef, BallState, Decision, DecisionState, DecisionTarget, Game, GameConfig, GameStage,
@@ -48,10 +39,6 @@ pub use journal::{
     TeeJournalSink,
 };
 pub use record::{Record, RecordFooter, RecordHeader};
-pub use record_io::{
-    json_journal_file_reader, json_journal_file_writer, json_journal_memory_reader,
-    json_journal_memory_writer, write_json_record, SharedBytes,
-};
 
 pub use orientation::{
     flip_grid_cell_orientation, flip_point_orientation, flip_region_orientation,

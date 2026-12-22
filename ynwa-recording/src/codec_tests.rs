@@ -1,28 +1,32 @@
 //! Tests for the JSON Lines codec, the record I/O helpers and the file journal recorder.
 
 use crate::codec::{FileJournalRecorder, RecordReader, RecordWriter};
-use crate::field::zones::Velocity3D;
-use crate::field::Field;
-use crate::game::{
-    BallDef, Decision, DecisionTarget, GameBuilder, GameConfig, GameStage, GameState, PlayerDef,
-    RefereeDef, StatSet, TACTICAL_POSITION_BASIC,
-};
-use crate::journal::{JournalEntry, JournalEvent, JournalPlayerRef, JournalSink};
-use crate::record::{Record, RecordFooter, RecordHeader};
 use crate::record_io::{
     json_journal_file_reader, json_journal_file_writer, json_journal_memory_reader,
     json_journal_memory_writer, write_json_record, SharedBytes,
 };
-use crate::region::{GridCell, Region};
-use crate::team::Team;
-use crate::test_utils::deterministic_rng;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+use ynwa_core::field::zones::Velocity3D;
+use ynwa_core::field::Field;
+use ynwa_core::game::{
+    BallDef, Decision, DecisionTarget, GameBuilder, GameConfig, GameStage, GameState, PlayerDef,
+    RefereeDef, StatSet, TACTICAL_POSITION_BASIC,
+};
+use ynwa_core::journal::{JournalEntry, JournalEvent, JournalPlayerRef, JournalSink};
+use ynwa_core::record::{Record, RecordFooter, RecordHeader};
+use ynwa_core::region::{GridCell, Region};
+use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
+use ynwa_core::team::Team;
 
 const FOOTER_MARKER: &[u8] = b"{\"type\":\"footer\"";
 const TIMESTEP: f32 = 0.016;
+
+fn deterministic_rng() -> Box<dyn RngManager> {
+    Box::new(DefaultRngManager::new(RngConfig::new(0.0, Some(42))))
+}
 
 fn test_config() -> GameConfig {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
@@ -43,7 +47,7 @@ fn test_config() -> GameConfig {
         team_b_id: "team_b".to_string(),
         team_a_display_name: "Team A".to_string(),
         team_b_display_name: "Team B".to_string(),
-        scripting: crate::game::ScriptingConfig::empty(),
+        scripting: ynwa_core::game::ScriptingConfig::empty(),
     }
 }
 

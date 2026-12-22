@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ynwa_core::record::Record;
-use ynwa_core::write_json_record;
+use ynwa_recording::write_json_record;
 
 use crate::compare::compare_outcome;
 use crate::loader::{load_scenario, LoadedScenario, ScenarioError};

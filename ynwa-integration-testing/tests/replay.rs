@@ -10,11 +10,11 @@ use uom::si::velocity::meter_per_second;
 
 use ynwa_core::field::zones::{Point3D, Velocity3D};
 use ynwa_core::game::GameState;
-use ynwa_core::{json_journal_file_reader, RecordReader};
 use ynwa_football::create_football_replay_world;
 use ynwa_integration_testing::{
     load_scenario, recording_path, run_scenario, LoadedScenario, TOLERANCE,
 };
+use ynwa_recording::{json_journal_file_reader, RecordReader};
 
 const SCENARIO: &str = "stdlib_kick_to_goal";
 

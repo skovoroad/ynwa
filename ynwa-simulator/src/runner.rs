@@ -4,12 +4,10 @@ use std::rc::Rc;
 
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_core::world::World;
-use ynwa_core::{
-    json_journal_file_writer, CollectJournalRecorder, FileJournalRecorder, JournalEntry,
-    RecordHeader, TeeJournalSink,
-};
+use ynwa_core::{CollectJournalRecorder, JournalEntry, RecordHeader, TeeJournalSink};
 use ynwa_football::statistics::{apply_match_stats_to_state, compute_match_stats};
 use ynwa_football::FootballWorldBuilder;
+use ynwa_recording::{json_journal_file_writer, FileJournalRecorder};
 use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
 
 use crate::cli::{recording_path, Cli};

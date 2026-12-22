@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 ynwa-core = { path = "../ynwa-core" }
 ynwa-football = { path = "../ynwa-football" }
+ynwa-recording = { path = "../ynwa-recording" }
 ynwa-repository = { path = "../ynwa-repository" }
 chrono = "0.4"
 env_home = "0.1"

@@ -5,11 +5,11 @@
 //! readability; a binary codec can be plugged in later without touching the model or the
 //! recording points.
 
-use crate::game::GameState;
-use crate::journal::{JournalEntry, JournalEvent, JournalSink};
-use crate::record::{Record, RecordFooter, RecordHeader};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, Write};
+use ynwa_core::game::GameState;
+use ynwa_core::journal::{JournalEntry, JournalEvent, JournalSink};
+use ynwa_core::record::{Record, RecordFooter, RecordHeader};
 
 /// Streaming writer of a recording; the format is implementation-defined.
 pub trait RecordWriter {

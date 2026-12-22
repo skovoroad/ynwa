@@ -1,0 +1,13 @@
+[package]
+name = "ynwa-recording"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ynwa-core = { path = "../ynwa-core" }
+ynwa-replay-format = { path = "../ynwa-replay-format" }
+uom = { version = "0.36", features = ["f32"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[lib]

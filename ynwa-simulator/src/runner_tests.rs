@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 use ynwa_core::team::Team;
-use ynwa_core::{json_journal_file_reader, GameStage, Record, RecordReader};
+use ynwa_core::{GameStage, Record};
+use ynwa_recording::{json_journal_file_reader, RecordReader};
 
 use super::run;
 use crate::cli::Cli;

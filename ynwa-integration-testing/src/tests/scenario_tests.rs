@@ -1,7 +1,7 @@
 use super::{recording_path, run_scenario, ScenarioReport};
 use crate::loader::{load_scenario, LoadedScenario};
 use crate::runner::run;
-use ynwa_core::{json_journal_file_reader, RecordReader};
+use ynwa_recording::{json_journal_file_reader, RecordReader};
 
 fn fixture(name: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

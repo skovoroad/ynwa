@@ -6,12 +6,12 @@
 //! directly.
 
 use crate::codec::{JsonRecordReader, JsonRecordWriter, RecordWriter};
-use crate::record::Record;
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::{BufReader, Cursor, Write};
 use std::path::Path;
 use std::rc::Rc;
+use ynwa_core::record::Record;
 
 /// In-memory sink shared with a writer, so the bytes written can be read back later.
 #[derive(Clone, Default)]

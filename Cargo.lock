@@ -1189,6 +1189,7 @@ dependencies = [
  "serde_json",
  "uom",
  "ynwa-core",
+ "ynwa-recording",
  "ynwa-repository",
 ]
 
@@ -1220,6 +1221,7 @@ dependencies = [
  "uom",
  "ynwa-core",
  "ynwa-football",
+ "ynwa-recording",
  "ynwa-repository",
 ]
 
@@ -1234,7 +1236,27 @@ dependencies = [
  "uom",
  "ynwa-core",
  "ynwa-football",
+ "ynwa-recording",
  "ynwa-repository",
+]
+
+[[package]]
+name = "ynwa-recording"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "uom",
+ "ynwa-core",
+ "ynwa-replay-format",
+]
+
+[[package]]
+name = "ynwa-replay-format"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1269,6 +1291,7 @@ dependencies = [
  "tempfile",
  "ynwa-core",
  "ynwa-football",
+ "ynwa-recording",
  "ynwa-repository",
 ]
 

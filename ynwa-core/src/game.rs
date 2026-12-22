@@ -27,6 +27,12 @@ impl StatSet {
     pub fn increment(&mut self, key: &str, delta: f64) {
         *self.values.entry(key.to_string()).or_insert(0.0) += delta;
     }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, f64)> {
+        self.values
+            .iter()
+            .map(|(key, value)| (key.as_str(), *value))
+    }
 }
 
 // Design: PlayerState, BallState, RefereeState are separate despite similar fields (position, velocity).

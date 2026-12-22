@@ -315,3 +315,18 @@ fn current_decision_is_only_present_for_pending_and_active() {
         );
     }
 }
+
+#[test]
+fn stat_set_iterates_populated_and_empty_entries() {
+    let empty = StatSet::default();
+    assert_eq!(empty.iter().collect::<Vec<_>>(), Vec::new());
+
+    let mut stats = StatSet::default();
+    stats.set("score", 2.0);
+    stats.set("fouls", 3.5);
+
+    let mut entries: Vec<(&str, f64)> = stats.iter().collect();
+    entries.sort_by(|a, b| a.0.cmp(b.0));
+
+    assert_eq!(entries, vec![("fouls", 3.5), ("score", 2.0)]);
+}
