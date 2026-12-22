@@ -1,11 +1,9 @@
 <script lang="ts">
   import { listTeams } from '../api/teams';
-  import {
-    isApiError,
-    type ApiErrorCode,
-    type TeamSummary,
-  } from '../api/types';
+  import type { TeamSummary } from '../api/types';
   import { messages } from '../i18n';
+  import { formatApiError } from '../i18n/errors';
+  import TeamPickerColumn from './TeamPickerColumn.svelte';
 
   interface MatchStartSelection {
     homeTeam: TeamSummary;
@@ -30,19 +28,6 @@
 
   let requestCounter = 0;
 
-  const knownErrorMessages: Record<ApiErrorCode, string> = {
-    STORAGE_ERROR: messages.matchSetup.errors.STORAGE_ERROR,
-    SIMULATION_ERROR: messages.matchSetup.errors.SIMULATION_ERROR,
-    NOT_IMPLEMENTED: messages.matchSetup.errors.NOT_IMPLEMENTED,
-  };
-
-  function errorMessageFor(error: unknown): string {
-    if (isApiError(error) && error.code in knownErrorMessages) {
-      return knownErrorMessages[error.code as ApiErrorCode];
-    }
-    return messages.matchSetup.errors.unknown;
-  }
-
   function applyInitialSelections(loaded: TeamSummary[]) {
     const ids = loaded.map((team) => team.team_id);
     if (!homeTeamId || !ids.includes(homeTeamId)) {
@@ -53,15 +38,6 @@
     }
   }
 
-  function filterTeams(query: string): TeamSummary[] {
-    const normalized = query.trim().toLowerCase();
-    return teams.filter((team) =>
-      team.display_name.toLowerCase().includes(normalized),
-    );
-  }
-
-  let filteredHome = $derived(filterTeams(homeSearch));
-  let filteredAway = $derived(filterTeams(awaySearch));
   let canStart = $derived(
     !loading &&
       !errorMessage &&
@@ -95,7 +71,7 @@
         }
         teams = [];
         applyInitialSelections([]);
-        errorMessage = errorMessageFor(error);
+        errorMessage = formatApiError(error, messages.matchSetup.errors);
         loading = false;
       });
   });
@@ -154,7 +130,7 @@
       aria-label={messages.matchSetup.title}
     >
       <button
-        class="btn-ghost modal-close-btn modal-ucl-close"
+        class="btn-ghost modal-close-btn modal-close-corner"
         data-testid="match-setup-close-btn"
         aria-label={messages.matchSetup.closeLabel}
         onclick={close}
@@ -162,45 +138,25 @@
         ✕
       </button>
 
-      <div class="modal-ucl-body">
+      <div class="modal-body">
         <div class="match-pickers">
-          <div class="side-picker" data-testid="home-picker">
-            <span class="side-label" data-testid="home-label">{messages.matchSetup.homeLabel}</span>
-            <input
-              class="ucl-search-input"
-              data-testid="home-search"
-              type="text"
-              autocomplete="off"
-              placeholder={messages.matchSetup.searchPlaceholder}
-              aria-label={messages.matchSetup.searchHomeLabel}
-              bind:value={homeSearch}
-            />
-            <div class="opponent-list" data-testid="home-list">
-              {#if loading}
-                <!-- Loading is a logical state without an animated spinner. -->
-              {:else if teams.length === 0}
-                {#if !errorMessage}
-                  <div class="empty-search-state">
-                    {messages.matchSetup.noTeams}
-                  </div>
-                {/if}
-              {:else if filteredHome.length === 0}
-                <div class="empty-search-state">
-                  {messages.matchSetup.noSearchResults}
-                </div>
-              {:else}
-                {#each filteredHome as team (team.team_id)}
-                  <button
-                    class="opponent-item"
-                    class:selected={team.team_id === homeTeamId}
-                    onclick={() => (homeTeamId = team.team_id)}
-                  >
-                    <span class="opponent-name">{team.display_name}</span>
-                  </button>
-                {/each}
-              {/if}
-            </div>
-          </div>
+          <TeamPickerColumn
+            label={messages.matchSetup.homeLabel}
+            {teams}
+            {loading}
+            hasError={errorMessage !== null}
+            selectedTeamId={homeTeamId}
+            bind:search={homeSearch}
+            searchPlaceholder={messages.matchSetup.searchPlaceholder}
+            searchAriaLabel={messages.matchSetup.searchHomeLabel}
+            emptyText={messages.matchSetup.noTeams}
+            noResultsText={messages.matchSetup.noSearchResults}
+            pickerTestId="home-picker"
+            labelTestId="home-label"
+            searchTestId="home-search"
+            listTestId="home-list"
+            onselect={(teamId) => (homeTeamId = teamId)}
+          />
 
           <div class="vs-col">
             <button
@@ -213,58 +169,38 @@
             </button>
           </div>
 
-          <div class="side-picker" data-testid="away-picker">
-            <span class="side-label" data-testid="away-label">{messages.matchSetup.awayLabel}</span>
-            <input
-              class="ucl-search-input"
-              data-testid="away-search"
-              type="text"
-              autocomplete="off"
-              placeholder={messages.matchSetup.searchPlaceholder}
-              aria-label={messages.matchSetup.searchAwayLabel}
-              bind:value={awaySearch}
-            />
-            <div class="opponent-list" data-testid="away-list">
-              {#if loading}
-                <!-- Loading is a logical state without an animated spinner. -->
-              {:else if teams.length === 0}
-                {#if !errorMessage}
-                  <div class="empty-search-state">
-                    {messages.matchSetup.noTeams}
-                  </div>
-                {/if}
-              {:else if filteredAway.length === 0}
-                <div class="empty-search-state">
-                  {messages.matchSetup.noSearchResults}
-                </div>
-              {:else}
-                {#each filteredAway as team (team.team_id)}
-                  <button
-                    class="opponent-item"
-                    class:selected={team.team_id === awayTeamId}
-                    onclick={() => (awayTeamId = team.team_id)}
-                  >
-                    <span class="opponent-name">{team.display_name}</span>
-                  </button>
-                {/each}
-              {/if}
-            </div>
-          </div>
+          <TeamPickerColumn
+            label={messages.matchSetup.awayLabel}
+            {teams}
+            {loading}
+            hasError={errorMessage !== null}
+            selectedTeamId={awayTeamId}
+            bind:search={awaySearch}
+            searchPlaceholder={messages.matchSetup.searchPlaceholder}
+            searchAriaLabel={messages.matchSetup.searchAwayLabel}
+            emptyText={messages.matchSetup.noTeams}
+            noResultsText={messages.matchSetup.noSearchResults}
+            pickerTestId="away-picker"
+            labelTestId="away-label"
+            searchTestId="away-search"
+            listTestId="away-list"
+            onselect={(teamId) => (awayTeamId = teamId)}
+          />
         </div>
 
-        <div class="ucl-footer">
+        <div class="modal-footer">
           {#if errorMessage}
             <div
-              class="match-setup-error"
+              class="modal-error"
               data-testid="match-setup-error"
               role="alert"
             >
               {errorMessage}
             </div>
           {/if}
-          <div class="ucl-footer-actions">
+          <div class="modal-footer-actions">
             <button
-              class="btn-ucl-primary btn-start-match"
+              class="btn-ucl-primary btn-modal-primary"
               data-testid="match-setup-start-btn"
               disabled={!canStart}
               onclick={start}

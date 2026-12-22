@@ -68,6 +68,35 @@ test('opens from Home with required layout', async ({ page }) => {
   const betweenCenter = (homeRight + awayBox!.x) / 2;
   expect(Math.abs(swapCenter - betweenCenter)).toBeLessThan(5);
   expect(startBox!.x).toBeLessThan(cancelBox!.x);
+
+  const pickerBackground = await homePicker.evaluate(
+    (element) => window.getComputedStyle(element).backgroundColor,
+  );
+  expect(pickerBackground).toBe('rgba(0, 0, 0, 0)');
+
+  const buttonTypography = await dialog.evaluate((element) => {
+    const primary = window.getComputedStyle(
+      element.querySelector(
+        '[data-testid="match-setup-start-btn"]',
+      ) as HTMLElement,
+    );
+    const secondary = window.getComputedStyle(
+      element.querySelector(
+        '[data-testid="match-setup-cancel-btn"]',
+      ) as HTMLElement,
+    );
+    return {
+      primaryFamily: primary.fontFamily,
+      secondaryFamily: secondary.fontFamily,
+      primaryWeight: primary.fontWeight,
+      secondaryWeight: secondary.fontWeight,
+    };
+  });
+  expect(buttonTypography.primaryFamily).toBe(
+    buttonTypography.secondaryFamily,
+  );
+  expect(buttonTypography.primaryWeight).toBe('600');
+  expect(buttonTypography.secondaryWeight).toBe('400');
 });
 
 test('keeps lists empty and start disabled while loading', async ({ page }) => {

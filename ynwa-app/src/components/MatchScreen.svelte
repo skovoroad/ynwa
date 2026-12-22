@@ -1,13 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { runMatch } from '../api/simulation';
-  import {
-    isApiError,
-    type ApiErrorCode,
-    type MatchReplay,
-    type TeamSummary,
-  } from '../api/types';
+  import type { MatchReplay, TeamSummary } from '../api/types';
   import { messages } from '../i18n';
+  import { formatApiError } from '../i18n/errors';
   import { computePitchSize } from '../match/layout';
   import {
     formatClock,
@@ -44,19 +40,6 @@
   let rafId: number | null = null;
   let lastFrameTime: number | null = null;
   let resizeObserver: ResizeObserver | null = null;
-
-  const knownErrorMessages: Record<ApiErrorCode, string> = {
-    SIMULATION_ERROR: messages.match.errors.SIMULATION_ERROR,
-    STORAGE_ERROR: messages.match.errors.STORAGE_ERROR,
-    NOT_IMPLEMENTED: messages.match.errors.NOT_IMPLEMENTED,
-  };
-
-  function errorMessageFor(error: unknown): string {
-    if (isApiError(error) && error.code in knownErrorMessages) {
-      return knownErrorMessages[error.code as ApiErrorCode];
-    }
-    return messages.match.errors.unknown;
-  }
 
   let score = $derived(
     replay ? scoreAt(replay, playTimeMs) : ([0, 0] as [number, number]),
@@ -197,7 +180,7 @@
         }
         loadState = 'error';
         playbackState = 'paused';
-        errorMessage = errorMessageFor(error);
+        errorMessage = formatApiError(error, messages.match.errors);
         errorModalOpen = true;
       });
   }

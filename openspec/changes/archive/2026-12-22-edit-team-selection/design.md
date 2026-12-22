@@ -29,7 +29,7 @@ See [proposal.md](proposal.md) for motivation and scope.
 
 ### 1. Shared `TeamPickerColumn.svelte` without merging the modals
 - **Decision:** Extract a focused presentation component `ynwa-app/src/components/TeamPickerColumn.svelte` that renders one selector column:
-  - Props: `label`, `teams`, `loading`, `hasError`, `selectedTeamId`, `search` (`$bindable`), `searchPlaceholder`, `searchAriaLabel`, `emptyText`, `noResultsText`, test-id strings (`pickerTestId`, `labelTestId`, `searchTestId`, `listTestId`), `onselect: (teamId: string) => void`, plus optional `onconfirm?: (teamId: string) => void` (for double-click on a row) and `onsearchsubmit?: () => void` (for `Enter` in the search input, ignoring IME composition).
+  - Props: optional `label` and `labelTestId` (omitted by the single-team modal, which needs no column label), `teams`, `loading`, `hasError`, `selectedTeamId`, `search` (`$bindable`), `searchPlaceholder`, `searchAriaLabel`, `emptyText`, `noResultsText`, test-id strings (`pickerTestId`, `searchTestId`, `listTestId`), `onselect: (teamId: string) => void`, plus optional `onconfirm?: (teamId: string) => void` (for double-click on a row) and `onsearchsubmit?: () => void` (for `Enter` in the search input, ignoring IME composition).
   - Pure filtering stays inside or alongside `TeamPickerColumn` (`teams.filter(t => t.display_name.toLowerCase().includes(normalized))`).
   - `MatchSetupModal.svelte` renders two `TeamPickerColumn` instances (preserving its existing `data-testid` values and preserving selection across filtering).
   - `TeamSelectModal.svelte` renders one `TeamPickerColumn` instance.
@@ -37,9 +37,9 @@ See [proposal.md](proposal.md) for motivation and scope.
 - **Alternative considered:** Merging both modals into a single `TeamModal` with `mode="single" | "double"` — rejected because the two modals diverge in callbacks, selection semantics, width, theme, and future item 9 capabilities.
 
 ### 2. CSS custom property theming (`.modal-ucl` blue vs `.modal-ide` green)
-- **Decision:** Refactor the shared modal/picker styles in `ynwa-app/src/styles/match.css` (or a dedicated `ynwa-app/src/styles/team-picker.css` imported in `src/main.ts`) so picker and modal footer rules consume scoped CSS custom properties (`--picker-panel-bg`, `--picker-label-color`, `--picker-input-bg`, `--picker-input-hover-bg`, `--picker-accent`, `--picker-item-hover`, `--picker-item-selected`, `--picker-error-color`, etc.):
+- **Decision:** Refactor the shared modal/picker styles in `ynwa-app/src/styles/match.css` (or a dedicated `ynwa-app/src/styles/team-picker.css` imported in `src/main.ts`) so picker and modal footer rules consume scoped CSS custom properties (`--picker-label-color`, `--picker-input-bg`, `--picker-input-hover-bg`, `--picker-accent`, `--picker-item-hover`, `--picker-item-selected`, etc.); selector panels are transparent so they match the dialog background in both themes, and footer buttons use shared sans-serif typography with the primary action bold and the secondary action normal weight:
   - `.dialog-card.modal-ucl` sets the Champions League blue/cyan values (unchanged visual appearance for `MatchSetupModal`).
-  - `.dialog-card.modal-ide` sets the green IDE values from `tokens.css` (`--bg-surface`, `--bg-elevated`, `--ide-accent`, `--ide-accent-text`, `--ide-accent-soft`, `--ide-accent-border`), narrower single-column width (e.g., `420px`, `max-width: 94vw`), and emerald top border / focus / selection accents, using `.btn-ide-primary` for `"Выбрать"`.
+  - `.dialog-card.modal-ide` sets the green IDE values from `tokens.css` (`--bg-surface`, `--bg-elevated`, `--ide-accent`, `--ide-accent-text`, `--ide-accent-soft`, `--ide-accent-border`), narrower single-column width (e.g., `420px`, `max-width: 94vw`), extra top padding so the corner `✕` button sits clear of the search input, and emerald top border / focus / selection accents, using `.btn-ide-primary` styled as a wide bright green primary button (matching `.btn-ucl-primary` width and prominence) for `"Выбрать"`.
 - **Rationale:** Visual alignment between the two modals is guaranteed by construction without duplicating layout, typography, focus, hover, or scrollbar rules.
 
 ### 3. Shared `formatApiError` helper in `ynwa-app/src/i18n/`
@@ -53,7 +53,7 @@ See [proposal.md](proposal.md) for motivation and scope.
   - **Filter-aware selection:** Derive `filteredTeams` from `teams` and `search`. Whenever `!loading && !errorMessage`, if `filteredTeams.length === 0`, `canConfirm` is `false` (and `"Команды не найдены"` is rendered); if `filteredTeams.length > 0` and `selectedTeamId` is not in `filteredTeams`, update `selectedTeamId = filteredTeams[0].team_id` so the user always sees which team `"Выбрать"` / `Enter` will confirm.
   - **Confirmation (no-op in Stage 1 item 5):** Provide an optional `onselect?: (team: TeamSummary) => void` prop triggered by `"Выбрать"`, row `dblclick`, and `Enter` in the search input (only when `canConfirm` is true and the team is in `filteredTeams`). `HomeScreen.svelte` does not pass `onselect` (or passes a no-op), so confirming keeps the modal open with no navigation or side effect until item 6.
   - **Dismissal & focus:** Close on `"Отмена"`, top-right `✕`, `Escape`, or backdrop click; `HomeScreen.svelte` returns focus to `home-my-teams-btn` via `await tick()`.
-  - **i18n keys:** Add `messages.teamSelect` in `src/i18n/ru.ts` (`title`, `closeLabel`, `teamLabel`, `searchLabel`, `searchPlaceholder`, `confirm`, `cancel`, `noTeams`, `noSearchResults`, `errors`).
+  - **i18n keys:** Add `messages.teamSelect` in `src/i18n/ru.ts` (`title`, `closeLabel`, `searchLabel`, `searchPlaceholder`, `confirm`, `cancel`, `noTeams`, `noSearchResults`, `errors`).
 
 ## Test strategy
 
@@ -65,7 +65,7 @@ All frontend tests follow project rule 13 (stable `data-testid` locators, i18n d
 - **`ynwa-app/src/components/TeamSelectModal.test.ts`** (traces to `desktop-app`: *Edit Team Selection Modal*):
   - Loading state (controllable deferred `listTeams()`): `"Выбрать"` is disabled, list container is empty (no `"Нет доступных команд"`), and resolves cleanly to populated state with first team auto-selected and `"Выбрать"` enabled.
   - Stale response guard: closing and reopening before an earlier deferred `listTeams()` settles ignores the stale response.
-  - Layout & minimal row content: no modal heading/header bar, top-right `✕`, single `"Команда"` label, each team row renders `display_name` only with no extra child elements, `"Выбрать"` precedes `"Отмена"`, IDE theme class (`modal-ide`) applied.
+  - Layout & minimal row content: no modal heading/header bar or column label, top-right `✕` positioned clear of the search input, each team row renders `display_name` only with no extra child elements, `"Выбрать"` precedes `"Отмена"`, IDE theme class (`modal-ide`) applied.
   - Search & filter-aware selection: filtering narrows the list; when the currently selected team is filtered out, selection switches to the first visible team; when filter matches nothing, `"Команды не найдены"` is displayed and `"Выбрать"` is disabled; clearing the filter restores selectable state.
   - Reopen behavior: reopening resets the search input to `''` and calls `listTeams()` again.
   - Empty list (`[]`) and backend error states (`STORAGE_ERROR` and unknown code fallback): show `"Нет доступных команд"` or localized error message respectively and disable `"Выбрать"`.
@@ -78,7 +78,7 @@ All frontend tests follow project rule 13 (stable `data-testid` locators, i18n d
 - **Playwright E2E tests (`ynwa-app/e2e/team-select.spec.ts` and `ynwa-app/e2e/home.spec.ts`)** (traces to `desktop-app`: *Home Screen Layout*, *Edit Team Selection Modal*):
   - `e2e/home.spec.ts`: updates the Home screen test so clicking `"Мои команды"` opens `team-select-dialog` instead of asserting no dialog.
   - `e2e/team-select.spec.ts` (reusing `e2e/tauri-mock.ts`):
-    - Opens from Home `"Мои команды"`, verifies layout (no headings/header bar, `✕`, `"Команда"` label, `"Выбрать"` left of `"Отмена"`, IDE green accent styling distinct from UCL blue).
+    - Opens from Home `"Мои команды"`, verifies layout (no headings/header bar or column label, `✕` positioned clear of the search input, `"Выбрать"` left of `"Отмена"`, IDE green accent styling distinct from UCL blue).
     - Deferred loading state: list empty and `"Выбрать"` disabled until released.
     - Search filtering, switching selection to first matching team, zero-match disabling `"Выбрать"`, confirming via `"Выбрать"` / `dblclick` / `Enter` as no-op (dialog remains open).
     - Empty team list state, `STORAGE_ERROR`, and unknown error code fallback.

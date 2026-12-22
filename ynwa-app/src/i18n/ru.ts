@@ -24,6 +24,22 @@ export const ru = {
       unknown: 'Не удалось загрузить команды. Попробуйте снова.',
     },
   },
+  teamSelect: {
+    title: 'Выбор команды',
+    closeLabel: 'Закрыть',
+    searchLabel: 'Поиск команды',
+    searchPlaceholder: 'Поиск команды...',
+    confirm: 'Выбрать',
+    cancel: 'Отмена',
+    noTeams: 'Нет доступных команд',
+    noSearchResults: 'Команды не найдены',
+    errors: {
+      STORAGE_ERROR: 'Не удалось загрузить команды: ошибка хранилища.',
+      SIMULATION_ERROR: 'Не удалось загрузить команды: ошибка симуляции.',
+      NOT_IMPLEMENTED: 'Загрузка команд пока не реализована.',
+      unknown: 'Не удалось загрузить команды. Попробуйте снова.',
+    },
+  },
   howToPlay: {
     title: 'Как играть',
     prevLabel: 'Предыдущий кадр',

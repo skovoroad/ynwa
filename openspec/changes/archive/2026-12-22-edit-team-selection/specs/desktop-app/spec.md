@@ -24,11 +24,11 @@ The desktop frontend SHALL render the Home screen matching the visual design of 
 
 ### Requirement: Edit Team Selection Modal
 
-The Home screen SHALL open an Edit Team Selection modal when the user clicks "Мои команды", loading teams on every open and displaying a single team selector aligned with the Match Team Selection modal in the green IDE color theme: no modal title header bar, a top-right `✕` close button, a single selector column labeled "Команда" with a search input, "Выбрать" on the left, and "Отмена" on the right.
+The Home screen SHALL open an Edit Team Selection modal when the user clicks "Мои команды", loading teams on every open and displaying a single-team selector in the green IDE color theme, aligned with the Match Team Selection modal.
 
 #### Scenario: Loading and displaying selectable teams in the IDE-themed single-team modal
 - **WHEN** the user opens the Edit Team Selection modal and the backend returns one or more teams
-- **THEN** the modal fetches teams on open (disabling "Выбрать" and suppressing the empty-state message without an animated spinner while loading), renders in the green IDE theme with a single selector column labeled "Команда", displays each team's `display_name` only (no color swatches, tactic counts, or compilation-validity badges), auto-selects the first team (or retains a previously selected team if still present), and enables "Выбрать"
+- **THEN** the modal renders in the green IDE theme with no title header bar, a top-right `✕` close button positioned clear of a single unlabeled selector column with a search input whose panel shares the modal background, and footer buttons using the same sans-serif typography as the Match Team Selection modal ("Выбрать" on the left as a bright IDE green primary button matching the width and prominence of "Начать матч" and bold, "Отмена" on the right in normal weight); it fetches teams on open (disabling "Выбрать" and suppressing the empty-state message without an animated spinner while loading), displays each team's `display_name` only (no color swatches, tactic counts, or compilation-validity badges), auto-selects the first team (or retains a previously selected team if still present), and enables "Выбрать"
 
 #### Scenario: Searching, selecting, and resetting search on reopen
 - **WHEN** the user filters teams via the search input, selects a team manually, filters out the currently selected team or produces zero matches, or closes and reopens the modal

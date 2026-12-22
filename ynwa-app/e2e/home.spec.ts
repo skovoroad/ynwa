@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockTauriTeams } from './tauri-mock';
 
 test('renders the Home screen', async ({ page }) => {
   await page.goto('/');
@@ -12,15 +13,26 @@ test('renders the Home screen', async ({ page }) => {
   await expect(page.locator('svg.hero-pitch-svg')).toBeVisible();
 });
 
-test('keeps My Teams click as a no-op', async ({ page }) => {
+test('opens Edit Team Selection from My Teams button and returns focus on close', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, {
+    teams: [{ team_id: 'arsenal', display_name: 'Arsenal' }],
+  });
   await page.goto('/');
 
-  await page.getByTestId('home-my-teams-btn').click();
+  const myTeamsButton = page.getByTestId('home-my-teams-btn');
+  await myTeamsButton.click();
 
+  const dialog = page.getByTestId('team-select-dialog');
+  await expect(dialog).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'Football::Code' }),
+    page.getByTestId('team-select-list').getByRole('button', { name: 'Arsenal' }),
   ).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByTestId('team-select-cancel-btn').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(myTeamsButton).toBeFocused();
 });
 
 test('opens and navigates the How-to-Play modal', async ({ page }) => {

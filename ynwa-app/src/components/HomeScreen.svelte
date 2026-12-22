@@ -3,6 +3,7 @@
   import HeroPitchSvg from './HeroPitchSvg.svelte';
   import HowToPlayModal from './HowToPlayModal.svelte';
   import MatchSetupModal from './MatchSetupModal.svelte';
+  import TeamSelectModal from './TeamSelectModal.svelte';
   import { messages } from '../i18n';
   import type { TeamSummary } from '../api/types';
 
@@ -14,7 +15,15 @@
 
   let showHowToPlay = $state(false);
   let showMatchSetup = $state(false);
+  let showTeamSelect = $state(false);
   let matchButton: HTMLButtonElement | undefined = $state();
+  let myTeamsButton: HTMLButtonElement | undefined = $state();
+
+  async function closeTeamSelect() {
+    showTeamSelect = false;
+    await tick();
+    myTeamsButton?.focus();
+  }
 
   async function closeMatchSetup() {
     showMatchSetup = false;
@@ -42,7 +51,12 @@
 
     <div class="home-card">
       <div class="home-menu">
-        <button class="home-btn ide-path" data-testid="home-my-teams-btn">
+        <button
+          class="home-btn ide-path"
+          data-testid="home-my-teams-btn"
+          bind:this={myTeamsButton}
+          onclick={() => (showTeamSelect = true)}
+        >
           <span class="home-btn-title">{messages.home.myTeams}</span>
         </button>
         <button
@@ -76,4 +90,5 @@
     onclose={closeMatchSetup}
     onstart={handleMatchStart}
   />
+  <TeamSelectModal open={showTeamSelect} onclose={closeTeamSelect} />
 </main>

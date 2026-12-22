@@ -44,15 +44,23 @@ describe('HomeScreen', () => {
     );
   });
 
-  it('keeps My Teams clicks as a no-op', async () => {
+  it('opens Edit Team Selection from My Teams button and returns focus on close', async () => {
     render(HomeScreen);
 
-    await fireEvent.click(screen.getByTestId('home-my-teams-btn'));
+    const myTeamsButton = screen.getByTestId('home-my-teams-btn');
+    await fireEvent.click(myTeamsButton);
 
-    expect(
-      screen.getByRole('heading', { name: 'Football::Code' }),
-    ).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('team-select-dialog')).toBeTruthy();
+    await waitFor(() => {
+      expect(listTeamsMock).toHaveBeenCalledTimes(1);
+    });
+
+    await fireEvent.click(screen.getByTestId('team-select-cancel-btn'));
+
+    expect(screen.queryByTestId('team-select-dialog')).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(myTeamsButton);
+    });
   });
 
   it('opens Match Team Selection from Match button and loads teams', async () => {
