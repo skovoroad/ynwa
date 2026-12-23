@@ -1,0 +1,16 @@
+number = 7
+
+[play_positions]
+basic   = "J18"
+attack  = "J24"
+defence = "J13"
+
+[set_piece_positions]
+"kick off own"                 = "J13"
+"kick off opp"                 = "J13"
+"goal kick own"                = "J13"
+"goal kick opp"                = "J13"
+"corner own left"              = "J13"
+"corner own right"             = "J13"
+"corner opp left"              = "J13"
+"corner opp right"             = "J13"

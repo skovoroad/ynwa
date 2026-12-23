@@ -1,0 +1,16 @@
+number = 5
+
+[play_positions]
+basic   = "V13"
+attack  = "V18"
+defence = "V8"
+
+[set_piece_positions]
+"kick off own"                 = "V8"
+"kick off opp"                 = "V8"
+"goal kick own"                = "V8"
+"goal kick opp"                = "V8"
+"corner own left"              = "V8"
+"corner own right"             = "V8"
+"corner opp left"              = "V8"
+"corner opp right"             = "V8"
