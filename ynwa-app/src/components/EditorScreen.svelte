@@ -20,6 +20,7 @@
     applyRevert,
     applySaveSuccess,
     cloneTeam,
+    getErrorPlayerNumbers,
     markCodeEdited,
     markPositionsEdited,
     toCheckTeamRequest,
@@ -29,6 +30,7 @@
   } from '../editor/session';
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
+  import TacticalPitchPane from './TacticalPitchPane.svelte';
 
   interface Props {
     team: TeamSummary;
@@ -43,6 +45,7 @@
   let loading = $state(true);
   let saving = $state(false);
   let session = $state<EditorSessionState | null>(null);
+  let selectedPlayerNumber = $state(1);
   let leftWidth = $state(LEFT_PANE_DEFAULT_WIDTH);
   let rightWidth = $state(RIGHT_PANE_DEFAULT_WIDTH);
   let rightPanelOpen = $state(true);
@@ -85,10 +88,16 @@
   let revertDisabled = $derived(
     loading || !session || saving || !session.isDirty,
   );
+  let errorPlayerNumbers = $derived<ReadonlySet<number>>(
+    getErrorPlayerNumbers(session?.diagnostics ?? null),
+  );
   let paneContext = $derived<EditorPaneContext | null>(
     session
       ? {
           team: session.draftTeam,
+          selectedPlayerNumber,
+          errorPlayerNumbers,
+          onSelectPlayer: handleSelectPlayer,
           onPositionsChange: handlePositionsChange,
           onCodeChange: handleCodeChange,
         }
@@ -103,6 +112,7 @@
         if (!active || seq !== loadSeq) {
           return;
         }
+        selectedPlayerNumber = 1;
         session = {
           savedTeam: cloneTeam(loaded),
           draftTeam: cloneTeam(loaded),
@@ -155,6 +165,10 @@
       return;
     }
     void runCheck();
+  }
+
+  function handleSelectPlayer(playerNumber: number) {
+    selectedPlayerNumber = playerNumber;
   }
 
   function handlePositionsChange(next: TeamDetails) {
@@ -460,6 +474,14 @@
     >
       {#if leftPane && paneContext}
         {@render leftPane(paneContext)}
+      {:else if paneContext}
+        <TacticalPitchPane
+          team={paneContext.team}
+          selectedPlayerNumber={paneContext.selectedPlayerNumber}
+          errorPlayerNumbers={paneContext.errorPlayerNumbers}
+          onSelectPlayer={paneContext.onSelectPlayer}
+          onPositionsChange={paneContext.onPositionsChange}
+        />
       {/if}
     </div>
     <div

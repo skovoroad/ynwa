@@ -34,6 +34,11 @@ export interface MockCheckTeamResponse {
   deferred?: boolean;
 }
 
+export interface MockSaveTeamResponse {
+  error?: MockApiError;
+  deferred?: boolean;
+}
+
 export interface TauriTeamsMockConfig {
   teams?: MockTeam[];
   error?: MockApiError;
@@ -41,6 +46,7 @@ export interface TauriTeamsMockConfig {
   runMatch?: MockReplayResponse | MockReplayResponse[];
   getTeam?: MockGetTeamResponse | MockGetTeamResponse[];
   checkTeam?: MockCheckTeamResponse | MockCheckTeamResponse[];
+  saveTeam?: MockSaveTeamResponse | MockSaveTeamResponse[];
 }
 
 const PLAYER_NUMBERS = [1, 7, 1, 9] as const;
@@ -254,6 +260,12 @@ interface PendingCheckTeam {
   response: MockCheckTeamResponse;
 }
 
+interface PendingSaveTeam {
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+  response: MockSaveTeamResponse;
+}
+
 interface BrowserMockControls {
   isListTeamsPending(index: number): boolean;
   releaseListTeams(index: number): void;
@@ -266,6 +278,9 @@ interface BrowserMockControls {
   isCheckTeamPending(index: number): boolean;
   releaseCheckTeam(index: number): void;
   getCheckTeamCalls(): unknown[];
+  isSaveTeamPending(index: number): boolean;
+  releaseSaveTeam(index: number): void;
+  getSaveTeamCalls(): unknown[];
 }
 
 export async function mockTauriTeams(
@@ -277,12 +292,15 @@ export async function mockTauriTeams(
     const pendingRunMatches: Array<PendingRunMatch | undefined> = [];
     const pendingGetTeams: Array<PendingGetTeam | undefined> = [];
     const pendingCheckTeams: Array<PendingCheckTeam | undefined> = [];
+    const pendingSaveTeams: Array<PendingSaveTeam | undefined> = [];
     const runMatchCalls: unknown[] = [];
     const getTeamCalls: unknown[] = [];
     const checkTeamCalls: unknown[] = [];
+    const saveTeamCalls: unknown[] = [];
     let runMatchIndex = 0;
     let getTeamIndex = 0;
     let checkTeamIndex = 0;
+    let saveTeamIndex = 0;
 
     const createDefaultTeamDetails = (
       teamId: string,
@@ -396,6 +414,20 @@ export async function mockTauriTeams(
         }
       },
       getCheckTeamCalls: () => checkTeamCalls,
+      isSaveTeamPending: (index) => pendingSaveTeams[index] !== undefined,
+      releaseSaveTeam: (index) => {
+        const pending = pendingSaveTeams[index];
+        if (!pending) {
+          throw new Error(`No pending save_team call at index ${index}`);
+        }
+        pendingSaveTeams[index] = undefined;
+        if (pending.response.error) {
+          pending.reject(pending.response.error);
+        } else {
+          pending.resolve(undefined);
+        }
+      },
+      getSaveTeamCalls: () => saveTeamCalls,
     };
 
     const internals = {
@@ -504,6 +536,30 @@ export async function mockTauriTeams(
             throw response.error;
           }
           return response.result ?? { errors: [], warnings: [] };
+        }
+        if (cmd === 'save_team') {
+          saveTeamCalls.push(args);
+          const responses =
+            mockConfig.saveTeam === undefined
+              ? []
+              : Array.isArray(mockConfig.saveTeam)
+                ? mockConfig.saveTeam
+                : [mockConfig.saveTeam];
+          const response =
+            responses.length === 0
+              ? {}
+              : responses[Math.min(saveTeamIndex, responses.length - 1)];
+          const callIndex = saveTeamIndex;
+          saveTeamIndex += 1;
+          if (response.deferred) {
+            return new Promise((resolve, reject) => {
+              pendingSaveTeams[callIndex] = { resolve, reject, response };
+            });
+          }
+          if (response.error) {
+            throw response.error;
+          }
+          return undefined;
         }
         throw new Error(`Unexpected Tauri command: ${cmd}`);
       },
@@ -670,5 +726,45 @@ export async function getCheckTeamCalls(page: Page): Promise<unknown[]> {
         __tauriMock: { getCheckTeamCalls(): unknown[] };
       }
     ).__tauriMock.getCheckTeamCalls(),
+  );
+}
+
+export async function isSaveTeamPending(
+  page: Page,
+  index = 0,
+): Promise<boolean> {
+  return page.evaluate(
+    ({ index }) =>
+      (
+        window as unknown as {
+          __tauriMock: { isSaveTeamPending(index: number): boolean };
+        }
+      ).__tauriMock.isSaveTeamPending(index),
+    { index },
+  );
+}
+
+export async function releaseSaveTeam(page: Page, index = 0): Promise<void> {
+  await page.evaluate(
+    async ({ index }) => {
+      (
+        window as unknown as {
+          __tauriMock: { releaseSaveTeam(index: number): void };
+        }
+      ).__tauriMock.releaseSaveTeam(index);
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+    { index },
+  );
+}
+
+export async function getSaveTeamCalls(page: Page): Promise<unknown[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as {
+        __tauriMock: { getSaveTeamCalls(): unknown[] };
+      }
+    ).__tauriMock.getSaveTeamCalls(),
   );
 }

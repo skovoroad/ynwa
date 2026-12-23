@@ -12,6 +12,7 @@ import {
   applyRevert,
   applySaveSuccess,
   cloneTeam,
+  getErrorPlayerNumbers,
   hasCodeChanged,
   markCodeEdited,
   markPositionsEdited,
@@ -400,4 +401,57 @@ describe.each(CHECK_STATES)('session transitions from %s', (checkState) => {
       );
     },
   );
+});
+
+describe('getErrorPlayerNumbers', () => {
+  function handlerError(
+    player: number,
+    handlerId: HandlerId = 'i_have_ball',
+  ): CheckDiagnostic {
+    return {
+      location: { scope: 'handler', player, handler: handlerId },
+      severity: 'error',
+      line: 1,
+      col: 1,
+      message: `error for player ${player}`,
+    };
+  }
+
+  function handlerWarning(player: number): CheckDiagnostic {
+    return {
+      location: { scope: 'handler', player, handler: 'ball_is_free' },
+      severity: 'warning',
+      line: 2,
+      col: 1,
+      message: `warning for player ${player}`,
+    };
+  }
+
+  it('returns an empty set for null diagnostics', () => {
+    expect([...getErrorPlayerNumbers(null)]).toEqual([]);
+  });
+
+  it('includes only handler errors from the errors list', () => {
+    const result = checkResult(
+      [
+        diagnostic('error'),
+        handlerError(3, 'i_have_ball'),
+        handlerError(7, 'opponent_has_set_piece'),
+        handlerError(3, 'ball_is_free'),
+      ],
+      [handlerWarning(5)],
+    );
+
+    expect([...getErrorPlayerNumbers(result)].sort((a, b) => a - b)).toEqual([
+      3, 7,
+    ]);
+  });
+
+  it.each<[string, CheckTeamResult]>([
+    ['clean result', checkResult()],
+    ['warnings only', checkResult([], [handlerWarning(4)])],
+    ['preamble error only', checkResult([diagnostic('error')])],
+  ])('returns an empty set for %s', (_label, result) => {
+    expect([...getErrorPlayerNumbers(result)]).toEqual([]);
+  });
 });

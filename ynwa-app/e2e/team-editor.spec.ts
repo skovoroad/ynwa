@@ -1,14 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { messages } from '../src/i18n';
+import type { TeamDetails } from '../src/api/types';
 import {
   createMockTeamDetails,
   getCheckTeamCalls,
   getGetTeamCalls,
+  getSaveTeamCalls,
   isCheckTeamPending,
   isGetTeamPending,
+  isSaveTeamPending,
   mockTauriTeams,
   releaseCheckTeam,
   releaseGetTeam,
+  releaseSaveTeam,
   type MockTeam,
 } from './tauri-mock';
 
@@ -65,6 +69,50 @@ async function dragSplitter(
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(targetX, startY, { steps: 6 });
+  await page.mouse.up();
+}
+
+type TeamDetailsLike = TeamDetails;
+
+function canvasLocator(page: Page) {
+  return page.getByTestId('tactical-pitch-canvas');
+}
+
+async function waitForPitchCanvas(page: Page) {
+  const canvas = page.getByTestId('tactical-pitch-canvas');
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-pitch-cell', /^[0-9]+$/);
+  await expect(canvas).toHaveAttribute('data-pad-left', /^[0-9]+$/);
+  await expect(canvas).toHaveAttribute('data-pad-top', /^[0-9]+$/);
+  return canvas;
+}
+
+async function pitchCellPoint(
+  page: Page,
+  cell: { c: number; r: number },
+): Promise<{ x: number; y: number }> {
+  const canvas = page.getByTestId('tactical-pitch-canvas');
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  const cellSize = Number(await canvas.getAttribute('data-pitch-cell'));
+  const padLeft = Number(await canvas.getAttribute('data-pad-left'));
+  const padTop = Number(await canvas.getAttribute('data-pad-top'));
+  return {
+    x: box!.x + padLeft + (cell.c - 0.5) * cellSize,
+    y: box!.y + padTop + (40 - cell.r + 0.5) * cellSize,
+  };
+}
+
+async function dragPitchMarker(
+  page: Page,
+  from: { c: number; r: number },
+  to: { c: number; r: number },
+) {
+  const start = await pitchCellPoint(page, from);
+  const end = await pitchCellPoint(page, to);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 6 });
   await page.mouse.up();
 }
 
@@ -379,4 +427,224 @@ test('exits immediately while checkTeam is in flight and discards the late respo
   await releaseCheckTeam(page, 0);
   await expectHome(page);
   await expect(page.getByTestId('editor-error-dialog')).toHaveCount(0);
+});
+
+
+test('pitch mode switching preserves canvas height and swaps the bottom bar', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, { teams });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+  const canvas = await waitForPitchCanvas(page);
+  const initialBox = await canvas.boundingBox();
+  expect(initialBox).not.toBeNull();
+
+  await expect(canvas).toHaveAttribute('data-pitch-mode', 'play_attack');
+  const legend = page.getByTestId('pitch-legend');
+  await expect(legend).toContainText(messages.editor.pitch.legendBase);
+  await expect(legend).toContainText(messages.editor.pitch.legendAttack);
+  await expect(page.getByTestId('pitch-taker-slot')).toHaveCount(0);
+  await expect(page.getByTestId('pitch-opp-caption')).toHaveCount(0);
+
+  await page.getByTestId('pitch-mode-play_defence').click();
+  await expect(canvas).toHaveAttribute('data-pitch-mode', 'play_defence');
+  await expect(legend).toContainText(messages.editor.pitch.legendDefence);
+  const defenceBox = await canvas.boundingBox();
+  expect(defenceBox).not.toBeNull();
+  expect(defenceBox!.height).toBeCloseTo(initialBox!.height, 0);
+
+  await page.getByTestId('pitch-mode-kick_off_own').click();
+  await expect(canvas).toHaveAttribute('data-pitch-mode', 'kick_off_own');
+  await expect(page.getByTestId('pitch-taker-slot')).toBeVisible();
+  await expect(page.getByTestId('pitch-legend')).toHaveCount(0);
+  await expect(page.getByTestId('pitch-opp-caption')).toHaveCount(0);
+  await expect(page.getByTestId('pitch-taker-badge')).toContainText(
+    messages.editor.pitch.takerBadge(10),
+  );
+  const kickOffBox = await canvas.boundingBox();
+  expect(kickOffBox).not.toBeNull();
+  expect(kickOffBox!.height).toBeCloseTo(initialBox!.height, 0);
+
+  await page.getByTestId('pitch-mode-corner_opp_right').click();
+  await expect(canvas).toHaveAttribute('data-pitch-mode', 'corner_opp_right');
+  await expect(page.getByTestId('pitch-opp-caption')).toHaveText(
+    messages.editor.pitch.oppSetPieceCaption,
+  );
+  await expect(page.getByTestId('pitch-taker-slot')).toHaveCount(0);
+  await expect(page.getByTestId('pitch-legend')).toHaveCount(0);
+  const cornerBox = await canvas.boundingBox();
+  expect(cornerBox).not.toBeNull();
+  expect(cornerBox!.height).toBeCloseTo(initialBox!.height, 0);
+});
+
+test('dragging a pitch marker enables save and revert, revert restores positions without rechecking, and save persists positions', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, {
+    teams,
+    checkTeam: [{ result: cleanCheckResult }],
+    saveTeam: [{ deferred: true }],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  const checkButton = page.getByTestId('editor-check-btn');
+  const saveButton = page.getByTestId('editor-save-btn');
+  const revertButton = page.getByTestId('editor-revert-btn');
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+  await waitForPitchCanvas(page);
+
+  await dragPitchMarker(page, { c: 2, r: 5 }, { c: 6, r: 20 });
+  await expect(saveButton).toBeEnabled();
+  await expect(revertButton).toBeEnabled();
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+  await expect(checkButton).toBeDisabled();
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+
+  await revertButton.click();
+  await page.getByTestId('editor-revert-confirm-btn').click();
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+  await expect(canvasLocator(page)).toHaveAttribute('data-selected-player', '1');
+
+  await dragPitchMarker(page, { c: 2, r: 5 }, { c: 7, r: 20 });
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
+  await expect.poll(() => isSaveTeamPending(page, 0)).toBe(true);
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+
+  const saveCalls = await getSaveTeamCalls(page);
+  expect(saveCalls).toHaveLength(1);
+  const request = (
+    saveCalls[0] as {
+      request: { team_id: string; team: TeamDetailsLike };
+    }
+  ).request;
+  expect(request.team_id).toBe('arsenal');
+  const playerOne = request.team.players.find((player) => player.number === 1);
+  expect(playerOne?.play_positions.basic).toBe('G20');
+  expect(playerOne?.set_piece_positions['kick off own']).toBe('B5');
+
+  await releaseSaveTeam(page, 0);
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+});
+
+test('reassigning the on_ball set-piece taker via the bottom bar swaps roles and saves the payload', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, {
+    teams,
+    checkTeam: [{ result: cleanCheckResult }],
+    saveTeam: [{}],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+  const canvas = await waitForPitchCanvas(page);
+
+  await page.getByTestId('pitch-mode-kick_off_own').click();
+  await expect(canvas).toHaveAttribute('data-pitch-mode', 'kick_off_own');
+  await expect(canvas).toHaveAttribute('data-taker-player', '10');
+  const assignButton = page.getByTestId('pitch-assign-taker-btn');
+  await expect(assignButton).toBeEnabled();
+  await expect(assignButton).toHaveText(messages.editor.pitch.assignTaker(1));
+
+  await assignButton.click();
+  await expect(canvas).toHaveAttribute('data-taker-player', '1');
+  await expect(page.getByTestId('pitch-taker-badge')).toContainText(
+    messages.editor.pitch.takerBadge(1),
+  );
+  await expect(assignButton).toBeDisabled();
+  await expect(page.getByTestId('editor-save-btn')).toBeEnabled();
+  await expect(page.getByTestId('editor-revert-btn')).toBeEnabled();
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+
+  await page.getByTestId('editor-save-btn').click();
+  await expect
+    .poll(async () => (await getSaveTeamCalls(page)).length)
+    .toBe(1);
+  const saveCalls = await getSaveTeamCalls(page);
+  const request = (
+    saveCalls[0] as {
+      request: { team_id: string; team: TeamDetailsLike };
+    }
+  ).request;
+  expect(request.team_id).toBe('arsenal');
+  const playerOne = request.team.players.find((player) => player.number === 1);
+  const playerTen = request.team.players.find((player) => player.number === 10);
+  expect(playerOne?.set_piece_positions['kick off own']).toBe('on_ball');
+  expect(playerTen?.set_piece_positions['kick off own']).toBe('B5');
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+});
+
+test('save_team error injection shows a localized modal and preserves the draft for retry', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, {
+    teams,
+    checkTeam: [{ result: cleanCheckResult }],
+    saveTeam: [
+      { error: { code: 'STORAGE_ERROR', message: 'disk full' } },
+      {},
+    ],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  const checkButton = page.getByTestId('editor-check-btn');
+  const saveButton = page.getByTestId('editor-save-btn');
+  const revertButton = page.getByTestId('editor-revert-btn');
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+  await waitForPitchCanvas(page);
+
+  await dragPitchMarker(page, { c: 2, r: 5 }, { c: 6, r: 20 });
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
+
+  const errorDialog = page.getByTestId('editor-error-dialog');
+  await expect(errorDialog).toBeVisible();
+  await expect(page.getByTestId('editor-error-message')).toHaveText(
+    messages.editor.saveErrors.STORAGE_ERROR,
+  );
+  await page.getByTestId('editor-error-close-btn').click();
+  await expect(errorDialog).toHaveCount(0);
+  await expect(page.getByTestId('editor-screen')).toBeVisible();
+  await expect(saveButton).toBeEnabled();
+  await expect(revertButton).toBeEnabled();
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+
+  await saveButton.click();
+  await expect
+    .poll(async () => (await getSaveTeamCalls(page)).length)
+    .toBe(2);
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+  const saveCalls = await getSaveTeamCalls(page);
+  for (const call of saveCalls) {
+    const request = (
+      call as { request: { team: TeamDetailsLike } }
+    ).request;
+    const playerOne = request.team.players.find(
+      (player) => player.number === 1,
+    );
+    expect(playerOne?.play_positions.basic).toBe('F20');
+  }
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
 });

@@ -23,6 +23,9 @@ export interface RevertResult {
 
 export interface EditorPaneContext {
   team: TeamDetails;
+  selectedPlayerNumber: number;
+  errorPlayerNumbers: ReadonlySet<number>;
+  onSelectPlayer: (playerNumber: number) => void;
   onPositionsChange: (team: TeamDetails) => void;
   onCodeChange: (team: TeamDetails) => void;
 }
@@ -46,6 +49,21 @@ function clonePlayer(player: TeamPlayer): TeamPlayer {
     set_piece_positions: { ...player.set_piece_positions },
     handlers: { ...player.handlers },
   };
+}
+
+export function getErrorPlayerNumbers(
+  result: CheckTeamResult | null,
+): Set<number> {
+  const players = new Set<number>();
+  if (!result) {
+    return players;
+  }
+  for (const diagnostic of result.errors) {
+    if (diagnostic.location.scope === 'handler') {
+      players.add(diagnostic.location.player);
+    }
+  }
+  return players;
 }
 
 export function cloneTeam(team: TeamDetails): TeamDetails {

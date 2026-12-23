@@ -1,16 +1,16 @@
 number = 2
 
 [play_positions]
-basic   = "G11"
-attack  = "G18"
-defence = "G5"
+attack = "D35"
+basic = "D15"
+defence = "I6"
 
 [set_piece_positions]
-"kick off own"                = "G7"
-"kick off opp"                = "G7"
-"goal kick own"               = "G7"
-"goal kick opp"               = "G25"
-"corner own left"             = "on_ball"
-"corner own right"            = "G34"
-"corner opp left"             = "G5"
-"corner opp right"            = "G5"
+"corner opp right" = "G5"
+"corner opp left" = "G5"
+"goal kick opp" = "E18"
+"kick off opp" = "H9"
+"corner own left" = "M23"
+"corner own right" = "J37"
+"kick off own" = "G15"
+"goal kick own" = "H8"

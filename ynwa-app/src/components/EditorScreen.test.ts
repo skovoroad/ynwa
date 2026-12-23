@@ -19,6 +19,7 @@ import type {
 } from '../api/types';
 import { formatApiError } from '../i18n/errors';
 import { messages } from '../i18n';
+import { cellToPx, computePitchMetrics } from '../editor/pitchRenderer';
 import {
   cloneTeam,
   toCheckTeamRequest,
@@ -86,7 +87,10 @@ function makeTeam(): TeamDetails {
           shot_accuracy: 88,
         },
         play_positions: { basic: 'B20', defence: 'A18' },
-        set_piece_positions: { 'kick off opp': 'C15' },
+        set_piece_positions: {
+          'kick off own': 'D5',
+          'kick off opp': 'C15',
+        },
         handlers: {
           ...makeHandlers(),
           i_have_ball: 'decision: pass_to teammate 7',
@@ -205,7 +209,125 @@ function createHarnessSnippets() {
   return { leftPane, centerPane, rightPane };
 }
 
-function renderEditor(options: { withSnippets?: boolean } = {}) {
+function createTeamProbe() {
+  return createRawSnippet<[EditorPaneContext]>((getContext) => ({
+    render: () => `
+      <div class="harness-probe">
+        <button data-testid="probe-refresh" type="button">refresh</button>
+        <output data-testid="probe-p1-basic"></output>
+        <output data-testid="probe-p9-basic"></output>
+        <output data-testid="probe-p1-kickoff"></output>
+        <output data-testid="probe-p9-kickoff"></output>
+        <output data-testid="probe-selected"></output>
+      </div>
+    `,
+    setup: (element) => {
+      element
+        .querySelector('[data-testid="probe-refresh"]')!
+        .addEventListener('click', () => {
+          const context = getContext();
+          const p1 = context.team.players.find((player) => player.number === 1)!;
+          const p9 = context.team.players.find((player) => player.number === 9)!;
+          element.querySelector('[data-testid="probe-p1-basic"]')!.textContent =
+            p1.play_positions.basic;
+          element.querySelector('[data-testid="probe-p9-basic"]')!.textContent =
+            p9.play_positions.basic;
+          element.querySelector(
+            '[data-testid="probe-p1-kickoff"]',
+          )!.textContent = p1.set_piece_positions['kick off own'];
+          element.querySelector(
+            '[data-testid="probe-p9-kickoff"]',
+          )!.textContent = p9.set_piece_positions['kick off own'];
+          element.querySelector('[data-testid="probe-selected"]')!.textContent =
+            String(context.selectedPlayerNumber);
+        });
+    },
+  }));
+}
+
+function createCanvasContext() {
+  return {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    clearRect: vi.fn(),
+    beginPath: vi.fn(),
+    closePath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    arc: vi.fn(),
+    ellipse: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    fillText: vi.fn(),
+    strokeText: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    setTransform: vi.fn(),
+  } as unknown as CanvasRenderingContext2D;
+}
+
+function installPitchLayout() {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    createCanvasContext(),
+  );
+  vi.stubGlobal('ResizeObserver', undefined);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(620);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    width: 360,
+    height: 620,
+    top: 0,
+    left: 0,
+    right: 360,
+    bottom: 620,
+    toJSON: () => ({}),
+  } as DOMRect);
+}
+
+async function pitchPointer(
+  canvas: Element,
+  type: 'pointerDown' | 'pointerMove' | 'pointerUp',
+  cell: { c: number; r: number },
+) {
+  const metrics = computePitchMetrics(360, 620, 1)!;
+  const point = cellToPx(metrics, cell.c, cell.r);
+  await fireEvent[type](canvas, {
+    clientX: point.x,
+    clientY: point.y,
+    pointerId: 1,
+  });
+  await tick();
+}
+
+async function dragPitchMarker(
+  canvas: Element,
+  from: { c: number; r: number },
+  to: { c: number; r: number },
+) {
+  await pitchPointer(canvas, 'pointerDown', from);
+  await pitchPointer(canvas, 'pointerMove', to);
+  await pitchPointer(canvas, 'pointerUp', to);
+}
+
+async function readProbeValue(testId: string) {
+  await fireEvent.click(screen.getByTestId('probe-refresh'));
+  return screen.getByTestId(testId).textContent;
+}
+
+function renderEditor(
+  options: {
+    withSnippets?: boolean;
+    centerPane?: ReturnType<typeof createTeamProbe>;
+  } = {},
+) {
   const onexit = vi.fn();
   const props: Record<string, unknown> = { team: teamSummary, onexit };
   if (options.withSnippets) {
@@ -213,6 +335,8 @@ function renderEditor(options: { withSnippets?: boolean } = {}) {
     props.leftPane = snippets.leftPane;
     props.centerPane = snippets.centerPane;
     props.rightPane = snippets.rightPane;
+  } else if (options.centerPane) {
+    props.centerPane = options.centerPane;
   }
   const view = render(EditorScreen, props);
   return { ...view, onexit };
@@ -248,11 +372,15 @@ async function renderLoaded(
   options: {
     withSnippets?: boolean;
     initialCheck?: CheckTeamResult;
+    centerPane?: ReturnType<typeof createTeamProbe>;
   } = {},
 ) {
   getTeamMock.mockResolvedValue(makeTeam());
   checkTeamMock.mockResolvedValue(options.initialCheck ?? cleanResult());
-  const view = renderEditor({ withSnippets: options.withSnippets });
+  const view = renderEditor({
+    withSnippets: options.withSnippets,
+    centerPane: options.centerPane,
+  });
   const expectedState =
     (options.initialCheck ?? cleanResult()).errors.length > 0 ? 'error' : 'ok';
   await waitFor(() => {
@@ -1195,4 +1323,185 @@ describe('EditorScreen back navigation and stale responses', () => {
     expect(revertButton().disabled).toBe(true);
     view.unmount();
   });
+});
+
+
+describe('EditorScreen tactical pitch integration', () => {
+  beforeEach(() => {
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
+    checkTeamMock.mockReset();
+    installPitchLayout();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders TacticalPitchPane in the left pane by default with selected player 1', async () => {
+    const view = await renderLoaded();
+
+    const leftPane = screen.getByTestId('editor-left-pane');
+    const pitchPane = within(leftPane).getByTestId('tactical-pitch-pane');
+    expect(pitchPane).toBeTruthy();
+    expect(leftPane.children).toHaveLength(1);
+    expect(
+      within(leftPane).getByTestId('tactical-pitch-canvas').getAttribute(
+        'data-selected-player',
+      ),
+    ).toBe('1');
+    const centerPane = screen.getByTestId('editor-center-pane');
+    expect(centerPane.children).toHaveLength(0);
+    expect(centerPane.textContent?.trim()).toBe('');
+    expect(screen.getByTestId('editor-right-body').children).toHaveLength(0);
+    view.unmount();
+  });
+
+  it.each<[string, CheckTeamResult, string]>([
+    ['clean ok', cleanResult(), 'ok'],
+    ['compiler errors', errorResult(), 'error'],
+  ])(
+    'real pitch edits enable save and revert without changing %s check state',
+    async (_label, initialResult, expectedState) => {
+      const view = await renderLoaded({ initialCheck: initialResult });
+      const dotBefore = screen.queryByTestId('editor-check-error-dot') !== null;
+      const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+      await dragPitchMarker(canvas, { c: 2, r: 20 }, { c: 7, r: 20 });
+
+      expect(saveButton().disabled).toBe(false);
+      expect(revertButton().disabled).toBe(false);
+      expect(checkButton().dataset.checkState).toBe(expectedState);
+      expect(checkButton().disabled).toBe(true);
+      expect(screen.queryByTestId('editor-check-error-dot') !== null).toBe(
+        dotBefore,
+      );
+      expect(canvas.getAttribute('data-selected-player')).toBe('9');
+      expect(checkTeamMock).toHaveBeenCalledTimes(1);
+      view.unmount();
+    },
+  );
+
+  it('reverts tactical positions and on_ball assignments without calling checkTeam', async () => {
+    const view = await renderLoaded({
+      initialCheck: cleanResult(),
+      centerPane: createTeamProbe(),
+    });
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    await dragPitchMarker(canvas, { c: 2, r: 20 }, { c: 7, r: 20 });
+    await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
+    await fireEvent.click(screen.getByTestId('pitch-assign-taker-btn'));
+    expect(
+      await readProbeValue('probe-p9-basic'),
+    ).toBe('G20');
+    expect(await readProbeValue('probe-p9-kickoff')).toBe('on_ball');
+    expect(await readProbeValue('probe-p1-kickoff')).toBe('D5');
+    expect(await readProbeValue('probe-selected')).toBe('9');
+    expect(checkTeamMock).toHaveBeenCalledTimes(1);
+
+    await fireEvent.click(revertButton());
+    await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
+
+    expect(checkTeamMock).toHaveBeenCalledTimes(1);
+    expect(saveButton().disabled).toBe(true);
+    expect(revertButton().disabled).toBe(true);
+    expect(checkButton().dataset.checkState).toBe('ok');
+    expect(await readProbeValue('probe-p9-basic')).toBe('B20');
+    expect(await readProbeValue('probe-p1-kickoff')).toBe('on_ball');
+    expect(await readProbeValue('probe-p9-kickoff')).toBe('D5');
+    expect(canvas.getAttribute('data-taker-player')).toBe('1');
+    view.unmount();
+  });
+
+  it('saves updated tactical positions and on_ball assignments via saveTeam', async () => {
+    const pending = deferred<void>();
+    saveTeamMock.mockReturnValueOnce(pending.promise);
+    const view = await renderLoaded({
+      initialCheck: cleanResult(),
+      centerPane: createTeamProbe(),
+    });
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    await dragPitchMarker(canvas, { c: 2, r: 20 }, { c: 7, r: 20 });
+    await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
+    await fireEvent.click(screen.getByTestId('pitch-assign-taker-btn'));
+    await fireEvent.click(saveButton());
+
+    expect(saveTeamMock).toHaveBeenCalledTimes(1);
+    expect(saveTeamMock.mock.calls[0][0]).toBe(teamSummary.team_id);
+    const savedTeam = saveTeamMock.mock.calls[0][1];
+    expect(
+      savedTeam.players.find((player) => player.number === 9)!.play_positions
+        .basic,
+    ).toBe('G20');
+    expect(
+      savedTeam.players.find((player) => player.number === 9)!
+        .set_piece_positions['kick off own'],
+    ).toBe('on_ball');
+    expect(
+      savedTeam.players.find((player) => player.number === 1)!
+        .set_piece_positions['kick off own'],
+    ).toBe('D5');
+    expect(checkTeamMock).toHaveBeenCalledTimes(1);
+    expect(saveButton().disabled).toBe(true);
+    expect(revertButton().disabled).toBe(true);
+
+    pending.resolve();
+    await waitFor(() => {
+      expect(saveButton().disabled).toBe(true);
+      expect(revertButton().disabled).toBe(true);
+    });
+    view.unmount();
+  });
+});
+
+describe('EditorScreen tactical pitch error wiring', () => {
+  beforeEach(() => {
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
+    checkTeamMock.mockReset();
+    installPitchLayout();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const handlerErrorResult: CheckTeamResult = {
+    errors: [
+      {
+        location: {
+          scope: 'handler',
+          player: 1,
+          handler: 'i_have_ball',
+        },
+        severity: 'error',
+        line: 1,
+        col: 1,
+        message: 'handler error',
+      },
+    ],
+    warnings: [],
+  };
+
+  it.each<[string, CheckTeamResult, boolean]>([
+    ['handler error for the taker', handlerErrorResult, true],
+    ['preamble-only error', errorResult(), false],
+  ])(
+    'wires %s into the taker error badge',
+    async (_label, initialResult, expectTakerError) => {
+      const view = await renderLoaded({ initialCheck: initialResult });
+
+      await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
+
+      expect(checkButton().dataset.checkState).toBe('error');
+      expect(screen.queryByTestId('pitch-taker-error-dot') !== null).toBe(
+        expectTakerError,
+      );
+      view.unmount();
+    },
+  );
 });
