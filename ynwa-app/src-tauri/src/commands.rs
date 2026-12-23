@@ -2,7 +2,10 @@ use ynwa_app_service::SimulationRequest;
 use ynwa_replay_format::MatchReplay;
 
 use crate::config::AppState;
-use crate::dto::{ApiErrorDto, RunMatchRequestDto, TeamSummaryDto};
+use crate::dto::{
+    ApiErrorDto, CheckTeamRequestDto, CheckTeamResultDto, RunMatchRequestDto, SaveTeamRequestDto,
+    TeamDetailsDto, TeamSummaryDto,
+};
 
 #[tauri::command]
 pub async fn list_teams(
@@ -35,6 +38,65 @@ pub(crate) async fn run_match_for_state(
             team_b_id: request.team_b_id,
         })
         .await
+        .map_err(ApiErrorDto::from)
+}
+
+#[tauri::command]
+pub async fn get_team(
+    team_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<TeamDetailsDto, ApiErrorDto> {
+    get_team_for_state(&state, team_id).await
+}
+
+pub(crate) async fn get_team_for_state(
+    state: &AppState,
+    team_id: String,
+) -> Result<TeamDetailsDto, ApiErrorDto> {
+    state
+        .team_service
+        .get_team(&team_id)
+        .await
+        .map(TeamDetailsDto::from)
+        .map_err(ApiErrorDto::from)
+}
+
+#[tauri::command]
+pub async fn save_team(
+    request: SaveTeamRequestDto,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), ApiErrorDto> {
+    save_team_for_state(&state, request).await
+}
+
+pub(crate) async fn save_team_for_state(
+    state: &AppState,
+    request: SaveTeamRequestDto,
+) -> Result<(), ApiErrorDto> {
+    state
+        .team_service
+        .save_team(&request.team_id, request.team.into())
+        .await
+        .map_err(ApiErrorDto::from)
+}
+
+#[tauri::command]
+pub async fn check_team(
+    request: CheckTeamRequestDto,
+    state: tauri::State<'_, AppState>,
+) -> Result<CheckTeamResultDto, ApiErrorDto> {
+    check_team_for_state(&state, request).await
+}
+
+pub(crate) async fn check_team_for_state(
+    state: &AppState,
+    request: CheckTeamRequestDto,
+) -> Result<CheckTeamResultDto, ApiErrorDto> {
+    state
+        .simulation_service
+        .check_team(request.into())
+        .await
+        .map(CheckTeamResultDto::from)
         .map_err(ApiErrorDto::from)
 }
 

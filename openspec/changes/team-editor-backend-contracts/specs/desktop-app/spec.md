@@ -2,18 +2,18 @@
 
 ### Requirement: Async Team Load and Save Service
 
-The application service layer SHALL extend `TeamService` with asynchronous `get_team(team_id)` and `save_team(team_id, team)` operations over service-owned team data types (opaque `team_id`, `display_name`, `preamble`, and 11 players with static attributes, play positions, set-piece positions, and all 7 FootballScript handlers), allowing uncompilable FootballScript drafts to be saved while validating roster integrity and static attribute bounds.
+The application service layer SHALL extend `TeamService` with asynchronous `get_team(team_id)` and `save_team(team_id, team)` operations over service-owned team data types (opaque `team_id`, `display_name`, `preamble`, and 11 players with static attributes, play positions, set-piece positions, and all 7 FootballScript handlers). `team_id` MUST be a non-blank identifier containing only Latin letters, digits, spaces, hyphens, and underscores. The service SHALL allow uncompilable FootballScript drafts and empty player names to be saved while validating roster integrity and static attribute bounds.
 
 #### Scenario: Loading a full team by opaque identifier
 - **WHEN** `get_team` is invoked with the opaque `team_id` of an existing valid filesystem team
 - **THEN** it returns the team's `team_id`, `display_name`, `preamble`, and all 11 players ordered by tactical number `1..=11`, each carrying its static attributes, `play_positions`, `set_piece_positions`, and all 7 FootballScript handlers without exposing filesystem paths
 
 #### Scenario: Saving an edited team including uncompilable FootballScript drafts
-- **WHEN** `save_team` is invoked with an existing `team_id` and updated positions, preamble, or syntactically invalid FootballScript handlers
+- **WHEN** `save_team` is invoked with an existing `team_id` and updated positions, preamble, player names (including empty names), or syntactically invalid FootballScript handlers
 - **THEN** it persists the complete team to storage without running the FootballScript compiler, and a subsequent `get_team` returns the exact saved data
 
 #### Scenario: Rejecting invalid request payloads with invalid-input errors and storage failures with storage errors
-- **WHEN** `get_team` or `save_team` is invoked with an invalid/path-traversal `team_id`, wrong roster size, duplicate/out-of-range player numbers, empty player name, or static attribute outside `10..=100`, OR `get_team` is invoked for a nonexistent or corrupted team on disk
+- **WHEN** `get_team` or `save_team` is invoked with an invalid `team_id` (including path-traversal values), wrong roster size, duplicate/out-of-range player numbers, or static attribute outside `10..=100`, OR `get_team` is invoked for a nonexistent or corrupted team on disk
 - **THEN** invalid request payloads return `Err(ServiceError::InvalidInput(...))` and missing/corrupted storage entries return `Err(ServiceError::Storage(...))` with descriptive messages without panicking
 
 ### Requirement: Team FootballScript Compilation Check Service

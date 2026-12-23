@@ -33,7 +33,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_teams,
-            commands::run_match
+            commands::run_match,
+            commands::get_team,
+            commands::save_team,
+            commands::check_team
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

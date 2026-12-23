@@ -48,10 +48,10 @@ fn valid_team() -> FsTeamData {
 fn compiles_a_valid_synthetic_team() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
-    storage.save_team("valid_team", &valid_team()).unwrap();
+    storage.save_team("Valid Team", &valid_team()).unwrap();
 
     let repository = FsCompiledTeamRepository::new(storage, config());
-    let record = repository.load_team("valid_team").unwrap();
+    let record = repository.load_team("Valid Team").unwrap();
 
     assert_eq!(record.display_name, "Valid Team");
     assert!(
@@ -81,11 +81,11 @@ fn reports_formatted_diagnostics_for_uncompilable_drafts() {
 
     let mut team = valid_team();
     team.players[2] = player(3, "decision: bogus_action");
-    storage.save_team("broken_team", &team).unwrap();
+    storage.save_team("Broken Team", &team).unwrap();
 
     let repository = FsCompiledTeamRepository::new(storage, config());
     let error = repository
-        .load_team("broken_team")
+        .load_team("Broken Team")
         .err()
         .expect("must fail");
 
@@ -133,11 +133,11 @@ fn partial_repository_compiles_partial_rosters_with_default_stop_handlers() {
     let storage = FsTeamStorage::new_partial(tmp.path());
     storage
         .save_team(
-            "partial_team",
+            "Partial Team",
             &partial_team(&[1, 3], "decision: stop because \"observed\""),
         )
         .unwrap();
-    let handler_dir = tmp.path().join("partial_team/players/01");
+    let handler_dir = tmp.path().join("Partial Team/players/01");
     for kind in [
         HandlerKind::IHaveBall,
         HandlerKind::TeamHasBall,
@@ -147,7 +147,7 @@ fn partial_repository_compiles_partial_rosters_with_default_stop_handlers() {
     }
 
     let repository = FsCompiledTeamRepository::new(storage, config());
-    let record = repository.load_team("partial_team").unwrap();
+    let record = repository.load_team("Partial Team").unwrap();
 
     assert_eq!(record.players.len(), 2);
     let numbers: Vec<u32> = record
@@ -180,11 +180,11 @@ fn strict_repository_rejects_partial_team() {
     let tmp = tempfile::tempdir().unwrap();
     let partial = FsTeamStorage::new_partial(tmp.path());
     partial
-        .save_team("partial_team", &partial_team(&[1], "decision: stop"))
+        .save_team("Partial Team", &partial_team(&[1], "decision: stop"))
         .unwrap();
 
     let repository = FsCompiledTeamRepository::new(FsTeamStorage::new(tmp.path()), config());
-    assert!(repository.load_team("partial_team").is_err());
+    assert!(repository.load_team("Partial Team").is_err());
 }
 
 #[test]
@@ -193,14 +193,14 @@ fn partial_repository_reports_compile_errors() {
     let storage = FsTeamStorage::new_partial(tmp.path());
     storage
         .save_team(
-            "broken_partial",
+            "Broken Partial",
             &partial_team(&[2], "decision: bogus_action"),
         )
         .unwrap();
 
     let repository = FsCompiledTeamRepository::new(storage, config());
     let error = repository
-        .load_team("broken_partial")
+        .load_team("Broken Partial")
         .err()
         .expect("must fail");
     assert!(

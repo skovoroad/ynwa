@@ -7,6 +7,7 @@ authors.workspace = true
 [dependencies]
 ynwa-core = { path = "../ynwa-core" }
 ynwa-football = { path = "../ynwa-football" }
+ynwa-fs-compiler = { path = "../ynwa-fs-compiler" }
 ynwa-recording = { path = "../ynwa-recording" }
 ynwa-replay-format = { path = "../ynwa-replay-format" }
 ynwa-repository = { path = "../ynwa-repository" }

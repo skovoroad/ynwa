@@ -1,11 +1,20 @@
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use async_trait::async_trait;
+use ynwa_core::repository::{PlayerStatic, PlayerTactical};
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_football::FootballWorldBuilder;
+use ynwa_fs_compiler::codegen::HandlerKind;
+use ynwa_fs_compiler::diagnostics::Severity;
+use ynwa_fs_compiler::team::{
+    assemble_team, PlayerSource, TeamDiagnostic, TeamDiagnosticLocation, TeamSource,
+};
 use ynwa_recording::ReplaySampler;
 use ynwa_replay_format::MatchReplay;
-use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
+use ynwa_repository::{
+    analysis_config, FsCompiledTeamRepository, FsPlayerData, FsTeamData, FsTeamStorage,
+};
 
 /// A team as presented to the client shell, without exposing filesystem paths.
 #[derive(Debug, PartialEq)]
@@ -14,8 +23,58 @@ pub struct TeamSummary {
     pub display_name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerStaticAttributes {
+    pub reaction_rate: u32,
+    pub speed_rate: u32,
+    pub tackle_rate: u32,
+    pub shot_power: u32,
+    pub shot_accuracy: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandlerId {
+    IHaveBall,
+    BallIsFree,
+    TeamHasBall,
+    OpponentHasBall,
+    IHaveSetPiece,
+    TeamHasSetPiece,
+    OpponentHasSetPiece,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerHandlers {
+    pub i_have_ball: String,
+    pub ball_is_free: String,
+    pub team_has_ball: String,
+    pub opponent_has_ball: String,
+    pub i_have_set_piece: String,
+    pub team_has_set_piece: String,
+    pub opponent_has_set_piece: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamPlayer {
+    pub number: u32,
+    pub name: String,
+    pub static_attributes: PlayerStaticAttributes,
+    pub play_positions: HashMap<String, String>,
+    pub set_piece_positions: HashMap<String, String>,
+    pub handlers: PlayerHandlers,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamDetails {
+    pub team_id: String,
+    pub display_name: String,
+    pub preamble: String,
+    pub players: Vec<TeamPlayer>,
+}
+
 #[derive(Debug)]
 pub enum ServiceError {
+    InvalidInput(String),
     Storage(String),
     Simulation(String),
     NotImplemented(String),
@@ -24,6 +83,8 @@ pub enum ServiceError {
 #[async_trait]
 pub trait TeamService: Send + Sync {
     async fn list_teams(&self) -> Result<Vec<TeamSummary>, ServiceError>;
+    async fn get_team(&self, team_id: &str) -> Result<TeamDetails, ServiceError>;
+    async fn save_team(&self, team_id: &str, team: TeamDetails) -> Result<(), ServiceError>;
 }
 
 pub struct FsTeamService {
@@ -50,6 +111,152 @@ impl TeamService for FsTeamService {
             })
             .collect())
     }
+
+    async fn get_team(&self, team_id: &str) -> Result<TeamDetails, ServiceError> {
+        ynwa_repository::validate_team_id(team_id).map_err(ServiceError::InvalidInput)?;
+        let data = self
+            .storage
+            .load_team(team_id)
+            .map_err(ServiceError::Storage)?;
+        Ok(team_details_from_fs(team_id, data))
+    }
+
+    async fn save_team(&self, team_id: &str, team: TeamDetails) -> Result<(), ServiceError> {
+        ynwa_repository::validate_team_id(team_id).map_err(ServiceError::InvalidInput)?;
+        validate_team_for_save(&team)?;
+        self.storage
+            .save_team(team_id, &fs_team_data_from_details(team))
+            .map_err(ServiceError::Storage)
+    }
+}
+
+fn validate_roster_numbers(numbers: &[u32]) -> Result<(), ServiceError> {
+    if numbers.len() != 11 {
+        return Err(ServiceError::InvalidInput(format!(
+            "team must have exactly 11 players, found {}",
+            numbers.len()
+        )));
+    }
+    let mut seen_numbers = HashSet::new();
+    for &number in numbers {
+        if !(1..=11).contains(&number) {
+            return Err(ServiceError::InvalidInput(format!(
+                "player {number}: tactical number must be in 1..=11"
+            )));
+        }
+        if !seen_numbers.insert(number) {
+            return Err(ServiceError::InvalidInput(format!(
+                "duplicate player number {number}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_team_for_save(team: &TeamDetails) -> Result<(), ServiceError> {
+    let numbers: Vec<u32> = team.players.iter().map(|player| player.number).collect();
+    validate_roster_numbers(&numbers)?;
+    for player in &team.players {
+        let attrs = &player.static_attributes;
+        for (label, rate) in [
+            ("reaction_rate", attrs.reaction_rate),
+            ("speed_rate", attrs.speed_rate),
+            ("tackle_rate", attrs.tackle_rate),
+            ("shot_power", attrs.shot_power),
+            ("shot_accuracy", attrs.shot_accuracy),
+        ] {
+            if !(10..=100).contains(&rate) {
+                return Err(ServiceError::InvalidInput(format!(
+                    "player {}: {label} must be in 10..=100, found {rate}",
+                    player.number
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn player_handlers_from_source(source: &PlayerSource) -> PlayerHandlers {
+    PlayerHandlers {
+        i_have_ball: source.handler(HandlerKind::IHaveBall).to_string(),
+        ball_is_free: source.handler(HandlerKind::BallIsFree).to_string(),
+        team_has_ball: source.handler(HandlerKind::TeamHasBall).to_string(),
+        opponent_has_ball: source.handler(HandlerKind::OpponentHasBall).to_string(),
+        i_have_set_piece: source.handler(HandlerKind::IHaveSetPiece).to_string(),
+        team_has_set_piece: source.handler(HandlerKind::TeamHasSetPiece).to_string(),
+        opponent_has_set_piece: source.handler(HandlerKind::OpponentHasSetPiece).to_string(),
+    }
+}
+
+fn player_source_from_handlers(number: u32, handlers: &PlayerHandlers) -> PlayerSource {
+    PlayerSource::new(number, |kind| match kind {
+        HandlerKind::IHaveBall => handlers.i_have_ball.clone(),
+        HandlerKind::BallIsFree => handlers.ball_is_free.clone(),
+        HandlerKind::TeamHasBall => handlers.team_has_ball.clone(),
+        HandlerKind::OpponentHasBall => handlers.opponent_has_ball.clone(),
+        HandlerKind::IHaveSetPiece => handlers.i_have_set_piece.clone(),
+        HandlerKind::TeamHasSetPiece => handlers.team_has_set_piece.clone(),
+        HandlerKind::OpponentHasSetPiece => handlers.opponent_has_set_piece.clone(),
+    })
+}
+
+fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
+    TeamDetails {
+        team_id: team_id.to_string(),
+        display_name: data.display_name,
+        preamble: data.preamble,
+        players: data
+            .players
+            .into_iter()
+            .map(|player| {
+                let handlers = player_handlers_from_source(&player.handlers);
+                TeamPlayer {
+                    number: player.tactical.number,
+                    name: player.static_data.name,
+                    static_attributes: PlayerStaticAttributes {
+                        reaction_rate: player.static_data.reaction_rate,
+                        speed_rate: player.static_data.speed_rate,
+                        tackle_rate: player.static_data.tackle_rate,
+                        shot_power: player.static_data.shot_power,
+                        shot_accuracy: player.static_data.shot_accuracy,
+                    },
+                    play_positions: player.tactical.play_positions,
+                    set_piece_positions: player.tactical.set_piece_positions,
+                    handlers,
+                }
+            })
+            .collect(),
+    }
+}
+
+fn fs_team_data_from_details(team: TeamDetails) -> FsTeamData {
+    FsTeamData {
+        display_name: team.display_name,
+        preamble: team.preamble,
+        players: team
+            .players
+            .into_iter()
+            .map(|player| {
+                let handlers = player_source_from_handlers(player.number, &player.handlers);
+                FsPlayerData {
+                    static_data: PlayerStatic {
+                        name: player.name,
+                        reaction_rate: player.static_attributes.reaction_rate,
+                        speed_rate: player.static_attributes.speed_rate,
+                        tackle_rate: player.static_attributes.tackle_rate,
+                        shot_power: player.static_attributes.shot_power,
+                        shot_accuracy: player.static_attributes.shot_accuracy,
+                    },
+                    tactical: PlayerTactical {
+                        number: player.number,
+                        play_positions: player.play_positions,
+                        set_piece_positions: player.set_piece_positions,
+                    },
+                    handlers,
+                }
+            })
+            .collect(),
+    }
 }
 
 pub struct SimulationRequest {
@@ -57,9 +264,49 @@ pub struct SimulationRequest {
     pub team_b_id: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckTeamRequest {
+    pub preamble: String,
+    pub players: Vec<CheckPlayerSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckPlayerSource {
+    pub number: u32,
+    pub handlers: PlayerHandlers,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckTeamResult {
+    pub errors: Vec<CheckDiagnostic>,
+    pub warnings: Vec<CheckDiagnostic>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckDiagnostic {
+    pub location: CheckDiagnosticLocation,
+    pub severity: DiagnosticSeverity,
+    pub line: u32,
+    pub col: u32,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckDiagnosticLocation {
+    Preamble,
+    Handler { player: u32, handler: HandlerId },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagnosticSeverity {
+    Error,
+    Warning,
+}
+
 #[async_trait]
 pub trait SimulationService: Send + Sync {
     async fn run_match(&self, request: SimulationRequest) -> Result<MatchReplay, ServiceError>;
+    async fn check_team(&self, request: CheckTeamRequest) -> Result<CheckTeamResult, ServiceError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -148,6 +395,80 @@ impl SimulationService for LocalSimulationService {
         })
         .await
         .map_err(|error| ServiceError::Simulation(format!("simulation task failed: {error}")))?
+    }
+
+    async fn check_team(&self, request: CheckTeamRequest) -> Result<CheckTeamResult, ServiceError> {
+        let numbers: Vec<u32> = request.players.iter().map(|player| player.number).collect();
+        validate_roster_numbers(&numbers)?;
+        tokio::task::spawn_blocking(move || compile_team_for_check(request))
+            .await
+            .map_err(|error| ServiceError::Simulation(format!("check task failed: {error}")))?
+    }
+}
+
+fn compile_team_for_check(request: CheckTeamRequest) -> Result<CheckTeamResult, ServiceError> {
+    let source = TeamSource {
+        preamble: request.preamble,
+        players: request
+            .players
+            .iter()
+            .map(|player| player_source_from_handlers(player.number, &player.handlers))
+            .collect(),
+    };
+    let config = analysis_config(ynwa_football::DEFAULT_GRID_DIMENSIONS);
+    match assemble_team(&source, &config) {
+        Ok((_compiled, warnings)) => Ok(CheckTeamResult {
+            errors: vec![],
+            warnings: map_team_diagnostics(warnings)?,
+        }),
+        Err(errors) => Ok(CheckTeamResult {
+            errors: map_team_diagnostics(errors)?,
+            warnings: vec![],
+        }),
+    }
+}
+
+fn map_team_diagnostics(
+    diagnostics: Vec<TeamDiagnostic>,
+) -> Result<Vec<CheckDiagnostic>, ServiceError> {
+    diagnostics
+        .into_iter()
+        .map(|diagnostic| match diagnostic {
+            TeamDiagnostic::Source {
+                location,
+                diagnostic,
+            } => Ok(CheckDiagnostic {
+                location: match location {
+                    TeamDiagnosticLocation::Preamble => CheckDiagnosticLocation::Preamble,
+                    TeamDiagnosticLocation::Handler { player, handler } => {
+                        CheckDiagnosticLocation::Handler {
+                            player,
+                            handler: handler_id_from_kind(handler),
+                        }
+                    }
+                },
+                severity: match diagnostic.severity {
+                    Severity::Error => DiagnosticSeverity::Error,
+                    Severity::Warning => DiagnosticSeverity::Warning,
+                },
+                line: diagnostic.span.start.line,
+                col: diagnostic.span.start.col,
+                message: diagnostic.to_string(),
+            }),
+            TeamDiagnostic::Roster(error) => Err(ServiceError::InvalidInput(error.to_string())),
+        })
+        .collect()
+}
+
+fn handler_id_from_kind(kind: HandlerKind) -> HandlerId {
+    match kind {
+        HandlerKind::IHaveBall => HandlerId::IHaveBall,
+        HandlerKind::BallIsFree => HandlerId::BallIsFree,
+        HandlerKind::TeamHasBall => HandlerId::TeamHasBall,
+        HandlerKind::OpponentHasBall => HandlerId::OpponentHasBall,
+        HandlerKind::IHaveSetPiece => HandlerId::IHaveSetPiece,
+        HandlerKind::TeamHasSetPiece => HandlerId::TeamHasSetPiece,
+        HandlerKind::OpponentHasSetPiece => HandlerId::OpponentHasSetPiece,
     }
 }
 

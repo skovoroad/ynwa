@@ -4,11 +4,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tempfile::TempDir;
+use ynwa_fs_compiler::team::{RosterError, TeamDiagnostic};
 use ynwa_replay_format::{MatchReplay, ReplayEvent};
 
 use crate::{
-    LocalSimulationConfig, LocalSimulationService, ServiceError, SimulationRequest,
-    SimulationService,
+    CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
+    DiagnosticSeverity, HandlerId, LocalSimulationConfig, LocalSimulationService, PlayerHandlers,
+    ServiceError, SimulationRequest, SimulationService,
 };
 
 fn workspace_path(relative: &str) -> PathBuf {
@@ -574,6 +576,385 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
         &LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(1))),
         "",
         "bournemouth",
-        "preamble.fs",
+        "team_id",
     );
+}
+
+fn stop_handlers() -> PlayerHandlers {
+    PlayerHandlers {
+        i_have_ball: "decision: stop".to_string(),
+        ball_is_free: "decision: stop".to_string(),
+        team_has_ball: "decision: stop".to_string(),
+        opponent_has_ball: "decision: stop".to_string(),
+        i_have_set_piece: "decision: stop".to_string(),
+        team_has_set_piece: "decision: stop".to_string(),
+        opponent_has_set_piece: "decision: stop".to_string(),
+    }
+}
+
+fn check_player(number: u32) -> CheckPlayerSource {
+    CheckPlayerSource {
+        number,
+        handlers: stop_handlers(),
+    }
+}
+
+fn set_handler(handlers: &mut PlayerHandlers, kind: HandlerId, body: &str) {
+    let slot = match kind {
+        HandlerId::IHaveBall => &mut handlers.i_have_ball,
+        HandlerId::BallIsFree => &mut handlers.ball_is_free,
+        HandlerId::TeamHasBall => &mut handlers.team_has_ball,
+        HandlerId::OpponentHasBall => &mut handlers.opponent_has_ball,
+        HandlerId::IHaveSetPiece => &mut handlers.i_have_set_piece,
+        HandlerId::TeamHasSetPiece => &mut handlers.team_has_set_piece,
+        HandlerId::OpponentHasSetPiece => &mut handlers.opponent_has_set_piece,
+    };
+    *slot = body.to_string();
+}
+
+fn valid_check_request() -> CheckTeamRequest {
+    CheckTeamRequest {
+        preamble: String::new(),
+        players: (1..=11).map(check_player).collect(),
+    }
+}
+
+fn checking_service() -> LocalSimulationService {
+    LocalSimulationService::new("/nonexistent/ynwa/teams", "/nonexistent/ynwa/preambles")
+}
+
+fn check_team(
+    service: &LocalSimulationService,
+    request: CheckTeamRequest,
+) -> Result<CheckTeamResult, ServiceError> {
+    runtime().block_on(service.check_team(request))
+}
+
+fn assert_rendered_message(
+    diagnostic: &CheckDiagnostic,
+    expected_severity: &str,
+    expected_kind_fragment: &str,
+) {
+    let prefix = format!(
+        "{expected_severity} at {}:{}: ",
+        diagnostic.line, diagnostic.col
+    );
+    let rendered_kind = diagnostic.message.strip_prefix(&prefix).unwrap_or_else(|| {
+        panic!(
+            "message {:?} must start with {prefix:?}",
+            diagnostic.message
+        )
+    });
+    assert!(
+        !rendered_kind.is_empty(),
+        "rendered diagnostic kind must not be empty"
+    );
+    assert!(
+        rendered_kind.contains(expected_kind_fragment),
+        "message {:?} must contain {expected_kind_fragment:?}",
+        diagnostic.message
+    );
+}
+
+#[test]
+fn check_team_compiles_valid_team_in_memory_without_storage() {
+    let tmp = tempfile::tempdir().unwrap();
+    let service = LocalSimulationService::new(
+        tmp.path().join("missing-teams"),
+        tmp.path().join("missing-preambles"),
+    );
+    let request = CheckTeamRequest {
+        preamble: "block entry\nuse inner\ndecision: stop\nend block\nblock inner\ndecision: stop\nend block\n".to_string(),
+        players: (1..=11)
+            .map(|number| {
+                let mut handlers = stop_handlers();
+                handlers.team_has_ball = "use entry".to_string();
+                CheckPlayerSource { number, handlers }
+            })
+            .collect(),
+    };
+
+    let result = check_team(&service, request).unwrap();
+
+    assert_eq!(
+        result,
+        CheckTeamResult {
+            errors: vec![],
+            warnings: vec![],
+        }
+    );
+}
+
+#[test]
+fn check_team_preserves_preamble_and_handler_warnings() {
+    let mut request = valid_check_request();
+    request.preamble = "block unused_block\ndecision: stop\nend block\n".to_string();
+    set_handler(
+        &mut request.players[0].handlers,
+        HandlerId::IHaveBall,
+        "let unused = 5\ndecision: stop",
+    );
+
+    let result = check_team(&checking_service(), request).unwrap();
+
+    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
+    assert_eq!(result.warnings.len(), 2, "warnings: {:?}", result.warnings);
+    let preamble_warning = result
+        .warnings
+        .iter()
+        .find(|warning| warning.location == CheckDiagnosticLocation::Preamble)
+        .expect("preamble warning must be preserved");
+    assert_eq!(preamble_warning.severity, DiagnosticSeverity::Warning);
+    assert_eq!(preamble_warning.line, 1);
+    assert_eq!(preamble_warning.col, 1);
+    assert_rendered_message(
+        preamble_warning,
+        "warning",
+        "unused preamble block `unused_block`",
+    );
+    let handler_warning = result
+        .warnings
+        .iter()
+        .find(|warning| {
+            warning.location
+                == CheckDiagnosticLocation::Handler {
+                    player: 1,
+                    handler: HandlerId::IHaveBall,
+                }
+        })
+        .expect("handler warning must be preserved");
+    assert_eq!(handler_warning.severity, DiagnosticSeverity::Warning);
+    assert_eq!(handler_warning.line, 1);
+    assert_eq!(handler_warning.col, 5);
+    assert_rendered_message(handler_warning, "warning", "unused variable `unused`");
+}
+
+#[test]
+fn check_team_reports_preamble_syntax_and_semantic_errors() {
+    let cases = [
+        (
+            "let s = \"unterminated",
+            1,
+            9,
+            "unterminated string literal",
+        ),
+        (
+            "block a\nuse missing\nend block\n",
+            2,
+            5,
+            "unknown block `missing` in `use`",
+        ),
+    ];
+
+    for (preamble, expected_line, expected_col, expected_fragment) in cases {
+        let mut request = valid_check_request();
+        request.preamble = preamble.to_string();
+        request.players[0].handlers.i_have_ball = "decision: bogus_action".to_string();
+
+        let result = check_team(&checking_service(), request).unwrap();
+
+        assert!(
+            result.warnings.is_empty(),
+            "warnings: {:?}",
+            result.warnings
+        );
+        assert_eq!(
+            result.errors.len(),
+            1,
+            "preamble {preamble:?}: {:?}",
+            result.errors
+        );
+        let error: &CheckDiagnostic = &result.errors[0];
+        assert_eq!(error.location, CheckDiagnosticLocation::Preamble);
+        assert_eq!(error.severity, DiagnosticSeverity::Error);
+        assert_eq!(error.line, expected_line, "preamble {preamble:?}");
+        assert_eq!(error.col, expected_col, "preamble {preamble:?}");
+        assert_rendered_message(error, "error", expected_fragment);
+    }
+}
+
+#[test]
+fn check_team_reports_handler_errors_for_all_seven_handlers() {
+    let handler_ids = [
+        HandlerId::IHaveBall,
+        HandlerId::BallIsFree,
+        HandlerId::TeamHasBall,
+        HandlerId::OpponentHasBall,
+        HandlerId::IHaveSetPiece,
+        HandlerId::TeamHasSetPiece,
+        HandlerId::OpponentHasSetPiece,
+    ];
+    let error_bodies = [
+        ("if true then\ndecision: stop\n", 3, 1, "expected `end`"),
+        (
+            "decision: bogus_action",
+            1,
+            11,
+            "unknown action `bogus_action`",
+        ),
+    ];
+
+    for handler in handler_ids {
+        for (body, expected_line, expected_col, expected_fragment) in error_bodies {
+            let mut request = valid_check_request();
+            set_handler(&mut request.players[1].handlers, handler, body);
+
+            let result = check_team(&checking_service(), request).unwrap();
+
+            assert_eq!(
+                result.errors.len(),
+                1,
+                "handler {handler:?} body {body:?}: {:?}",
+                result.errors
+            );
+            let error = &result.errors[0];
+            assert_eq!(
+                error.location,
+                CheckDiagnosticLocation::Handler { player: 2, handler }
+            );
+            assert_eq!(error.severity, DiagnosticSeverity::Error);
+            assert_eq!(error.line, expected_line, "body {body:?}");
+            assert_eq!(error.col, expected_col, "body {body:?}");
+            assert_rendered_message(error, "error", expected_fragment);
+        }
+    }
+}
+
+#[test]
+fn check_team_aggregates_errors_across_players_and_handlers() {
+    let mut request = valid_check_request();
+    set_handler(
+        &mut request.players[1].handlers,
+        HandlerId::IHaveBall,
+        "if true then\ndecision: stop\n",
+    );
+    set_handler(
+        &mut request.players[8].handlers,
+        HandlerId::BallIsFree,
+        "decision: bogus_action",
+    );
+    set_handler(
+        &mut request.players[10].handlers,
+        HandlerId::IHaveSetPiece,
+        "let n = 1 + true",
+    );
+
+    let result = check_team(&checking_service(), request).unwrap();
+
+    assert!(result.warnings.is_empty());
+    let locations: Vec<CheckDiagnosticLocation> =
+        result.errors.iter().map(|error| error.location).collect();
+    assert_eq!(
+        locations,
+        vec![
+            CheckDiagnosticLocation::Handler {
+                player: 2,
+                handler: HandlerId::IHaveBall,
+            },
+            CheckDiagnosticLocation::Handler {
+                player: 9,
+                handler: HandlerId::BallIsFree,
+            },
+            CheckDiagnosticLocation::Handler {
+                player: 11,
+                handler: HandlerId::IHaveSetPiece,
+            },
+        ]
+    );
+    assert!(result
+        .errors
+        .iter()
+        .all(|error| error.severity == DiagnosticSeverity::Error));
+    let expected_fragments = [
+        "expected `end`",
+        "unknown action `bogus_action`",
+        "operator `+` requires",
+    ];
+    for (error, expected_fragment) in result.errors.iter().zip(expected_fragments) {
+        assert_rendered_message(error, "error", expected_fragment);
+    }
+}
+
+#[test]
+fn check_team_rejects_malformed_requests_upfront() {
+    let mut cases: Vec<(CheckTeamRequest, String)> = Vec::new();
+
+    for numbers in [
+        Vec::<u32>::new(),
+        (1..=10).collect(),
+        (1..=12).collect(),
+        vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10],
+        vec![0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12],
+    ] {
+        let request = CheckTeamRequest {
+            preamble: String::new(),
+            players: numbers.iter().copied().map(check_player).collect(),
+        };
+        cases.push((request, format!("roster {numbers:?}")));
+    }
+
+    let mut invalid_with_broken_preamble = valid_check_request();
+    invalid_with_broken_preamble.preamble = "let s = \"unterminated".to_string();
+    invalid_with_broken_preamble.players.pop();
+    cases.push((
+        invalid_with_broken_preamble,
+        "invalid roster with broken preamble".to_string(),
+    ));
+
+    let service = checking_service();
+    for (request, label) in cases {
+        match check_team(&service, request) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(!message.is_empty(), "{label}: message must be non-empty");
+            }
+            other => panic!("{label}: expected InvalidInput, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn check_team_runs_off_the_async_runtime_thread() {
+    let ran_during_check = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let service = checking_service();
+    let request = valid_check_request();
+    let ran = Arc::clone(&ran_during_check);
+    let stop_flag = Arc::clone(&stop);
+
+    let (result, heartbeat_ran) = runtime().block_on(async {
+        let heartbeat = tokio::spawn(async move {
+            loop {
+                if stop_flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                ran.store(true, Ordering::SeqCst);
+                tokio::task::yield_now().await;
+            }
+        });
+
+        let result = service.check_team(request).await;
+        let heartbeat_ran = ran_during_check.load(Ordering::SeqCst);
+        stop.store(true, Ordering::SeqCst);
+        heartbeat.abort();
+        (result, heartbeat_ran)
+    });
+
+    assert!(result.is_ok());
+    assert!(
+        heartbeat_ran,
+        "check_team must not block the async runtime thread"
+    );
+}
+
+#[test]
+fn map_team_diagnostics_turns_roster_diagnostic_into_invalid_input() {
+    let result = crate::map_team_diagnostics(vec![TeamDiagnostic::Roster(RosterError::Empty)]);
+
+    match result {
+        Err(ServiceError::InvalidInput(message)) => {
+            assert!(!message.is_empty(), "message must be non-empty");
+        }
+        other => panic!("expected InvalidInput, got {other:?}"),
+    }
 }

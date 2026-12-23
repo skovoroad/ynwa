@@ -177,19 +177,23 @@ fn save_load_round_trip_including_uncompilable_draft() {
             .collect(),
     };
 
-    storage.save_team("draft_team", &draft).unwrap();
-    let loaded = storage.load_team("draft_team").unwrap();
+    storage.save_team("Draft Team", &draft).unwrap();
+    let loaded = storage.load_team("Draft Team").unwrap();
     assert_team_eq(&loaded, &draft);
 }
 
 #[test]
-fn save_team_rejects_empty_player_name() {
+fn save_load_round_trips_empty_player_name() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
     let mut data = team("Team", "");
     data.players[0].static_data.name = String::new();
 
-    assert!(storage.save_team("t", &data).is_err());
+    storage.save_team("t", &data).unwrap();
+    let loaded = storage.load_team("t").unwrap();
+
+    assert_team_eq(&loaded, &data);
+    assert!(loaded.players[0].static_data.name.is_empty());
 }
 
 #[test]
@@ -227,7 +231,17 @@ fn save_team_accepts_boundary_rates() {
 
 #[test]
 fn save_team_rejects_invalid_team_id() {
-    for team_id in ["../x", "..", ".", "", "a/b", "a\\b"] {
+    for team_id in [
+        "../x",
+        "..",
+        ".",
+        "",
+        " ",
+        "a/b",
+        "a\\b",
+        "Arsenal!",
+        "Команда",
+    ] {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
         let data = team("Team", "");
@@ -235,6 +249,31 @@ fn save_team_rejects_invalid_team_id() {
         assert!(
             storage.save_team(team_id, &data).is_err(),
             "team_id {team_id:?} must be rejected"
+        );
+    }
+}
+
+#[test]
+fn team_ids_with_allowed_characters_round_trip() {
+    for team_id in [
+        "Arsenal",
+        "Team 2",
+        "ABC 123",
+        "Arsenal 2024",
+        "team_1",
+        "team-2",
+        "Team_A-2 2024",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new(tmp.path());
+        let data = team("Team", "");
+
+        storage.save_team(team_id, &data).unwrap();
+        let loaded = storage.load_team(team_id).unwrap();
+
+        assert_eq!(
+            loaded.display_name, data.display_name,
+            "team_id {team_id:?}"
         );
     }
 }
@@ -338,6 +377,42 @@ fn write_minimal_player_dir(team_dir: &std::path::Path, dir_name: &str, number: 
         format!("number = {number}"),
     )
     .unwrap();
+}
+
+#[test]
+fn partial_fixture_uses_same_team_id_rule_as_strict() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new_partial(tmp.path());
+    let data = partial_team("Team A", &[1], "decision: stop");
+
+    for team_id in ["team_a", "team-2", "Team A"] {
+        storage.save_team(team_id, &data).unwrap();
+        assert!(
+            storage.load_team(team_id).is_ok(),
+            "team_id {team_id:?} must be accepted"
+        );
+    }
+
+    for team_id in [
+        "",
+        " ",
+        ".",
+        "..",
+        "../other",
+        "a/b",
+        "a\\b",
+        "Arsenal!",
+        "Команда",
+    ] {
+        assert!(
+            storage.save_team(team_id, &data).is_err(),
+            "team_id {team_id:?} must be rejected"
+        );
+        assert!(
+            storage.load_team(team_id).is_err(),
+            "team_id {team_id:?} must be rejected"
+        );
+    }
 }
 
 #[test]
@@ -490,6 +565,30 @@ fn strict_load_rejects_partial_rosters() {
 }
 
 #[test]
+fn load_team_rejects_invalid_team_id() {
+    for team_id in [
+        "",
+        " ",
+        ".",
+        "..",
+        "../other",
+        "a/b",
+        "a\\b",
+        "Arsenal!",
+        "Команда",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new(tmp.path());
+
+        let error = storage.load_team(team_id).err().expect("must fail");
+        assert!(
+            error.contains("invalid team_id"),
+            "team_id {team_id:?} must be rejected as invalid, got: {error}"
+        );
+    }
+}
+
+#[test]
 fn load_team_reports_nonexistent_team() {
     let tmp = tempfile::tempdir().unwrap();
 
@@ -512,15 +611,15 @@ fn strict_load_errors_on_missing_players_dir() {
 #[test]
 fn load_team_returns_players_sorted_by_number_and_defaults_display_name() {
     let tmp = tempfile::tempdir().unwrap();
-    let team_dir = tmp.path().join("custom_id");
+    let team_dir = tmp.path().join("Custom Id");
     for dir_name in ["03", "01", "02"] {
         let number: u32 = dir_name.parse().unwrap();
         write_minimal_player_dir(&team_dir, dir_name, number);
     }
     let storage = FsTeamStorage::new_partial(tmp.path());
 
-    let loaded = storage.load_team("custom_id").unwrap();
-    assert_eq!(loaded.display_name, "custom_id");
+    let loaded = storage.load_team("Custom Id").unwrap();
+    assert_eq!(loaded.display_name, "Custom Id");
     let numbers: Vec<u32> = loaded
         .players
         .iter()

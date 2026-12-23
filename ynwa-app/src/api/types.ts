@@ -7,7 +7,11 @@ export interface TeamSummary {
   display_name: string;
 }
 
-export type ApiErrorCode = 'STORAGE_ERROR' | 'SIMULATION_ERROR' | 'NOT_IMPLEMENTED';
+export type ApiErrorCode =
+  | 'INVALID_INPUT'
+  | 'STORAGE_ERROR'
+  | 'SIMULATION_ERROR'
+  | 'NOT_IMPLEMENTED';
 
 export interface ApiError {
   code: string;
@@ -23,6 +27,80 @@ export function isApiError(error: unknown): error is ApiError {
     'message' in error &&
     typeof error.message === 'string'
   );
+}
+
+// Team editor contracts mirror `ynwa-app/src-tauri/src/dto.rs` by hand.
+
+export interface PlayerStaticAttributes {
+  reaction_rate: number;
+  speed_rate: number;
+  tackle_rate: number;
+  shot_power: number;
+  shot_accuracy: number;
+}
+
+export type HandlerId =
+  | 'i_have_ball'
+  | 'ball_is_free'
+  | 'team_has_ball'
+  | 'opponent_has_ball'
+  | 'i_have_set_piece'
+  | 'team_has_set_piece'
+  | 'opponent_has_set_piece';
+
+export interface PlayerHandlers {
+  i_have_ball: string;
+  ball_is_free: string;
+  team_has_ball: string;
+  opponent_has_ball: string;
+  i_have_set_piece: string;
+  team_has_set_piece: string;
+  opponent_has_set_piece: string;
+}
+
+export interface TeamPlayer {
+  number: number;
+  name: string;
+  static_attributes: PlayerStaticAttributes;
+  play_positions: Record<string, string>;
+  set_piece_positions: Record<string, string>;
+  handlers: PlayerHandlers;
+}
+
+export interface TeamDetails {
+  team_id: string;
+  display_name: string;
+  preamble: string;
+  players: TeamPlayer[];
+}
+
+export interface CheckPlayerSource {
+  number: number;
+  handlers: PlayerHandlers;
+}
+
+export interface CheckTeamRequest {
+  preamble: string;
+  players: CheckPlayerSource[];
+}
+
+export type DiagnosticSeverity = 'error' | 'warning';
+
+export type CheckDiagnosticLocation =
+  | { scope: 'preamble' }
+  | { scope: 'handler'; player: number; handler: HandlerId };
+
+export interface CheckDiagnostic {
+  location: CheckDiagnosticLocation;
+  severity: DiagnosticSeverity;
+  line: number;
+  col: number;
+  message: string;
+}
+
+export interface CheckTeamResult {
+  errors: CheckDiagnostic[];
+  warnings: CheckDiagnostic[];
 }
 
 // MatchReplay and its nested replay types mirror `ynwa-replay-format/src/lib.rs`

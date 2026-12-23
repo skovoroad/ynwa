@@ -1,6 +1,11 @@
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::Path;
 
-use crate::{FsTeamService, ServiceError, TeamService, TeamSummary};
+use crate::{
+    FsTeamService, PlayerHandlers, PlayerStaticAttributes, ServiceError, TeamDetails, TeamPlayer,
+    TeamService, TeamSummary,
+};
 
 #[test]
 fn list_teams_sorts_by_id_and_reads_display_name() {
@@ -54,4 +59,462 @@ fn list_teams_reports_missing_directory_without_panicking() {
 
 fn futures_list(service: &FsTeamService) -> Result<Vec<TeamSummary>, ServiceError> {
     futures::executor::block_on(service.list_teams())
+}
+
+fn attributes(base: u32) -> PlayerStaticAttributes {
+    PlayerStaticAttributes {
+        reaction_rate: 10 + base,
+        speed_rate: 20 + base,
+        tackle_rate: 30 + base,
+        shot_power: 40 + base,
+        shot_accuracy: 50 + base,
+    }
+}
+
+fn handlers_for(number: u32) -> PlayerHandlers {
+    PlayerHandlers {
+        i_have_ball: format!("handler i_have_ball player {number}"),
+        ball_is_free: format!("handler ball_is_free player {number}"),
+        team_has_ball: format!("handler team_has_ball player {number}"),
+        opponent_has_ball: format!("handler opponent_has_ball player {number}"),
+        i_have_set_piece: format!("handler i_have_set_piece player {number}"),
+        team_has_set_piece: format!("handler team_has_set_piece player {number}"),
+        opponent_has_set_piece: format!("handler opponent_has_set_piece player {number}"),
+    }
+}
+
+fn play_positions(number: u32) -> HashMap<String, String> {
+    HashMap::from([
+        ("basic".to_string(), "A1".to_string()),
+        ("attack".to_string(), format!("B{number}")),
+        ("defence".to_string(), format!("C{number}")),
+    ])
+}
+
+fn set_piece_positions(number: u32) -> HashMap<String, String> {
+    HashMap::from([
+        (
+            "kick off own".to_string(),
+            if number == 1 {
+                "on_ball".to_string()
+            } else {
+                "A1".to_string()
+            },
+        ),
+        ("goal kick own".to_string(), format!("K{number}")),
+    ])
+}
+
+fn player(number: u32) -> TeamPlayer {
+    TeamPlayer {
+        number,
+        name: format!("Player {number}"),
+        static_attributes: attributes(number),
+        play_positions: play_positions(number),
+        set_piece_positions: set_piece_positions(number),
+        handlers: handlers_for(number),
+    }
+}
+
+fn team_details(team_id: &str) -> TeamDetails {
+    TeamDetails {
+        team_id: team_id.to_string(),
+        display_name: "Arsenal".to_string(),
+        preamble: "let aggression = 50".to_string(),
+        players: (1..=11).map(player).collect(),
+    }
+}
+
+const HANDLER_FILES: [&str; 7] = [
+    "i_have_ball",
+    "ball_is_free",
+    "team_has_ball",
+    "opponent_has_ball",
+    "i_have_set_piece",
+    "team_has_set_piece",
+    "opponent_has_set_piece",
+];
+
+fn persist_team(dir: &Path, team_id: &str, team: &TeamDetails) {
+    let team_dir = dir.join(team_id);
+    let players_dir = team_dir.join("players");
+    fs::create_dir_all(&players_dir).unwrap();
+    fs::write(
+        team_dir.join("meta.toml"),
+        format!("display_name = {:?}\n", team.display_name),
+    )
+    .unwrap();
+    fs::write(team_dir.join("preamble.fs"), &team.preamble).unwrap();
+
+    for player in &team.players {
+        let player_dir = players_dir.join(format!("{:02}", player.number));
+        fs::create_dir_all(&player_dir).unwrap();
+        let attrs = &player.static_attributes;
+        fs::write(
+            player_dir.join("static.toml"),
+            format!(
+                "name = {:?}\nreaction_rate = {}\nspeed_rate = {}\ntackle_rate = {}\nshot_power = {}\nshot_accuracy = {}\n",
+                player.name,
+                attrs.reaction_rate,
+                attrs.speed_rate,
+                attrs.tackle_rate,
+                attrs.shot_power,
+                attrs.shot_accuracy,
+            ),
+        )
+        .unwrap();
+        let mut tactical = format!("number = {}\n", player.number);
+        if !player.play_positions.is_empty() {
+            tactical.push_str("\n[play_positions]\n");
+            for (key, value) in &player.play_positions {
+                tactical.push_str(&format!("{key:?} = {value:?}\n"));
+            }
+        }
+        if !player.set_piece_positions.is_empty() {
+            tactical.push_str("\n[set_piece_positions]\n");
+            for (key, value) in &player.set_piece_positions {
+                tactical.push_str(&format!("{key:?} = {value:?}\n"));
+            }
+        }
+        fs::write(player_dir.join("tactical.toml"), tactical).unwrap();
+        for (name, content) in [
+            ("i_have_ball", &player.handlers.i_have_ball),
+            ("ball_is_free", &player.handlers.ball_is_free),
+            ("team_has_ball", &player.handlers.team_has_ball),
+            ("opponent_has_ball", &player.handlers.opponent_has_ball),
+            ("i_have_set_piece", &player.handlers.i_have_set_piece),
+            ("team_has_set_piece", &player.handlers.team_has_set_piece),
+            (
+                "opponent_has_set_piece",
+                &player.handlers.opponent_has_set_piece,
+            ),
+        ] {
+            fs::write(player_dir.join(format!("{name}.fs")), content).unwrap();
+        }
+    }
+}
+
+fn get_team(service: &FsTeamService, team_id: &str) -> Result<TeamDetails, ServiceError> {
+    futures::executor::block_on(service.get_team(team_id))
+}
+
+fn save_team(
+    service: &FsTeamService,
+    team_id: &str,
+    team: TeamDetails,
+) -> Result<(), ServiceError> {
+    futures::executor::block_on(service.save_team(team_id, team))
+}
+
+#[test]
+fn get_team_loads_full_team_with_and_without_meta() {
+    for with_meta in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut expected = team_details("arsenal");
+        persist_team(tmp.path(), "arsenal", &expected);
+        if !with_meta {
+            fs::remove_file(tmp.path().join("arsenal/meta.toml")).unwrap();
+            expected.display_name = "arsenal".to_string();
+        }
+
+        let service = FsTeamService::new(tmp.path());
+        let loaded = get_team(&service, "arsenal").unwrap();
+
+        assert_eq!(loaded, expected, "with_meta={with_meta}");
+        let numbers: Vec<u32> = loaded.players.iter().map(|player| player.number).collect();
+        assert_eq!(numbers, (1..=11).collect::<Vec<_>>());
+
+        let handlers = &loaded.players[0].handlers;
+        let unique: HashSet<&String> = [
+            &handlers.i_have_ball,
+            &handlers.ball_is_free,
+            &handlers.team_has_ball,
+            &handlers.opponent_has_ball,
+            &handlers.i_have_set_piece,
+            &handlers.team_has_set_piece,
+            &handlers.opponent_has_set_piece,
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(unique.len(), 7, "all 7 handler slots must be distinct");
+        assert_eq!(
+            loaded.players[0]
+                .set_piece_positions
+                .get("kick off own")
+                .map(String::as_str),
+            Some("on_ball")
+        );
+        assert_eq!(
+            loaded.players[0]
+                .play_positions
+                .get("attack")
+                .map(String::as_str),
+            Some("B1")
+        );
+    }
+}
+
+#[test]
+fn team_service_accepts_hyphen_and_underscore_team_ids() {
+    for team_id in ["team_a", "team-2", "Team A"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let team = team_details(team_id);
+        persist_team(tmp.path(), team_id, &team);
+        let service = FsTeamService::new(tmp.path());
+
+        let loaded = get_team(&service, team_id).unwrap();
+        assert_eq!(loaded, team);
+        save_team(&service, team_id, team.clone()).unwrap();
+        assert_eq!(get_team(&service, team_id).unwrap(), team);
+    }
+}
+
+#[test]
+fn save_team_round_trips_edited_uncompilable_draft() {
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    let service = FsTeamService::new(tmp.path());
+
+    let mut edited = get_team(&service, "arsenal").unwrap();
+    edited.display_name = "Edited FC".to_string();
+    edited.preamble = "this is not valid footballscript !!!".to_string();
+    edited.players[0].static_attributes = PlayerStaticAttributes {
+        reaction_rate: 10,
+        speed_rate: 10,
+        tackle_rate: 10,
+        shot_power: 10,
+        shot_accuracy: 10,
+    };
+    edited.players[1].static_attributes = PlayerStaticAttributes {
+        reaction_rate: 100,
+        speed_rate: 100,
+        tackle_rate: 100,
+        shot_power: 100,
+        shot_accuracy: 100,
+    };
+    edited.players[2]
+        .play_positions
+        .insert("attack".to_string(), "D4".to_string());
+    edited.players[2]
+        .set_piece_positions
+        .insert("corner own left".to_string(), "on_ball".to_string());
+    edited.players[4].name = String::new();
+    edited.players[3].handlers = PlayerHandlers {
+        i_have_ball: "not valid 0".to_string(),
+        ball_is_free: "not valid 1".to_string(),
+        team_has_ball: "not valid 2".to_string(),
+        opponent_has_ball: "not valid 3".to_string(),
+        i_have_set_piece: "not valid 4".to_string(),
+        team_has_set_piece: "not valid 5".to_string(),
+        opponent_has_set_piece: "not valid 6".to_string(),
+    };
+    edited.players.reverse();
+
+    save_team(&service, "arsenal", edited.clone()).unwrap();
+
+    let mut expected = edited;
+    expected.players.sort_by_key(|player| player.number);
+    let loaded = get_team(&service, "arsenal").unwrap();
+
+    assert_eq!(loaded, expected);
+    let numbers: Vec<u32> = loaded.players.iter().map(|player| player.number).collect();
+    assert_eq!(numbers, (1..=11).collect::<Vec<_>>());
+    assert_eq!(loaded.display_name, "Edited FC");
+    assert_eq!(loaded.preamble, "this is not valid footballscript !!!");
+    assert!(loaded.players[4].name.is_empty());
+    assert_eq!(
+        loaded.players[2]
+            .set_piece_positions
+            .get("corner own left")
+            .map(String::as_str),
+        Some("on_ball")
+    );
+    assert_eq!(
+        loaded.players[2]
+            .play_positions
+            .get("attack")
+            .map(String::as_str),
+        Some("D4")
+    );
+    assert_eq!(loaded.players[3].handlers.i_have_set_piece, "not valid 4");
+}
+
+#[test]
+fn get_team_rejects_invalid_team_ids() {
+    for team_id in [
+        "",
+        " ",
+        ".",
+        "..",
+        "../other",
+        "a/b",
+        "a\\b",
+        "Arsenal!",
+        "Команда",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let service = FsTeamService::new(tmp.path());
+
+        match get_team(&service, team_id) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(
+                    !message.is_empty(),
+                    "team_id {team_id:?} message must be non-empty"
+                );
+            }
+            other => panic!("team_id {team_id:?}: expected InvalidInput, got {other:?}"),
+        }
+    }
+}
+
+fn storage_error(service: &FsTeamService, team_id: &str) -> String {
+    match get_team(service, team_id) {
+        Err(ServiceError::Storage(message)) => message,
+        other => panic!("expected Storage error, got {other:?}"),
+    }
+}
+
+#[test]
+fn get_team_reports_storage_errors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let service = FsTeamService::new(tmp.path());
+    let message = storage_error(&service, "missing");
+    assert!(
+        message.contains("missing"),
+        "missing team message must name the team: {message}"
+    );
+    assert!(
+        message.contains("preamble.fs"),
+        "missing team message must name the missing file: {message}"
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    fs::remove_file(tmp.path().join("arsenal/preamble.fs")).unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(
+        message.contains("preamble.fs"),
+        "missing preamble message must name the file: {message}"
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    fs::write(tmp.path().join("arsenal/meta.toml"), "not valid toml ][").unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(
+        message.contains("meta.toml"),
+        "corrupted meta message must name the file: {message}"
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    fs::write(
+        tmp.path().join("arsenal/players/01/static.toml"),
+        "not valid toml ][",
+    )
+    .unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(
+        message.contains("static.toml"),
+        "corrupted static message must name the file: {message}"
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    fs::write(
+        tmp.path().join("arsenal/players/01/tactical.toml"),
+        "not valid toml ][",
+    )
+    .unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(
+        message.contains("tactical.toml"),
+        "corrupted tactical message must name the file: {message}"
+    );
+}
+
+#[test]
+fn get_team_reports_missing_handler_files() {
+    for name in HANDLER_FILES {
+        let tmp = tempfile::tempdir().unwrap();
+        persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+        fs::remove_file(tmp.path().join(format!("arsenal/players/01/{name}.fs"))).unwrap();
+
+        let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+        let expected_file = format!("{name}.fs");
+        assert!(
+            message.contains(&expected_file),
+            "message must name {expected_file}: {message}"
+        );
+    }
+}
+
+#[test]
+fn save_team_rejects_invalid_request_payloads() {
+    let valid = team_details("arsenal");
+    let mut cases: Vec<(String, TeamDetails, String)> = Vec::new();
+
+    for team_id in ["", " ", "../escape", "a/b", "Arsenal!", "Команда"] {
+        cases.push((
+            team_id.to_string(),
+            valid.clone(),
+            format!("team_id {team_id:?}"),
+        ));
+    }
+
+    for count in [0usize, 10, 12] {
+        let mut team = team_details("arsenal");
+        team.players.resize(count, player(1));
+        cases.push(("arsenal".to_string(), team, format!("roster size {count}")));
+    }
+
+    let mut duplicate = team_details("arsenal");
+    duplicate.players[10].number = 10;
+    cases.push((
+        "arsenal".to_string(),
+        duplicate,
+        "duplicate player number".to_string(),
+    ));
+
+    for number in [0u32, 12] {
+        let mut team = team_details("arsenal");
+        team.players[0].number = number;
+        cases.push((
+            "arsenal".to_string(),
+            team,
+            format!("player number {number}"),
+        ));
+    }
+
+    for rate in [9u32, 101] {
+        for field in 0..5 {
+            let mut team = team_details("arsenal");
+            let attrs = &mut team.players[0].static_attributes;
+            match field {
+                0 => attrs.reaction_rate = rate,
+                1 => attrs.speed_rate = rate,
+                2 => attrs.tackle_rate = rate,
+                3 => attrs.shot_power = rate,
+                4 => attrs.shot_accuracy = rate,
+                _ => unreachable!("five static attributes"),
+            }
+            cases.push((
+                "arsenal".to_string(),
+                team,
+                format!("static attribute {field} = {rate}"),
+            ));
+        }
+    }
+
+    for (team_id, team, label) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let service = FsTeamService::new(tmp.path());
+
+        match save_team(&service, &team_id, team) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(!message.is_empty(), "{label}: message must be non-empty");
+            }
+            other => panic!("{label}: expected InvalidInput, got {other:?}"),
+        }
+    }
 }

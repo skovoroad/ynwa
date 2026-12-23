@@ -1,11 +1,12 @@
 use std::collections::HashSet;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use ynwa_core::repository::{PlayerStatic, PlayerTactical};
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::team::PlayerSource;
 
 use crate::dto::{read_toml, write_toml, MetaTomlDto, StaticTomlDto, TacticalTomlDto};
+use crate::team_id::validate_team_id;
 
 /// Whether a storage instance enforces production 11x7 teams or allows partial test fixtures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +91,7 @@ impl FsTeamStorage {
     }
 
     pub fn load_team(&self, team_id: &str) -> Result<FsTeamData, String> {
+        validate_team_id(team_id)?;
         let team_dir = self.base.join(team_id);
 
         let preamble = match self.mode {
@@ -279,27 +281,7 @@ fn load_player(team_dir: &Path, number: u32, mode: TeamLoadMode) -> Result<FsPla
     })
 }
 
-fn validate_team_id(team_id: &str) -> Result<(), String> {
-    if team_id.contains('/') || team_id.contains('\\') {
-        return Err(format!(
-            "invalid team_id '{}': must be a single path segment",
-            team_id
-        ));
-    }
-    let mut components = Path::new(team_id).components();
-    match (components.next(), components.next()) {
-        (Some(Component::Normal(_)), None) => Ok(()),
-        _ => Err(format!(
-            "invalid team_id '{}': must be a single path segment",
-            team_id
-        )),
-    }
-}
-
 fn validate_static(data: &PlayerStatic, number: u32) -> Result<(), String> {
-    if data.name.is_empty() {
-        return Err(format!("Player {number}: name must not be empty"));
-    }
     for (label, rate) in [
         ("reaction_rate", data.reaction_rate),
         ("speed_rate", data.speed_rate),
