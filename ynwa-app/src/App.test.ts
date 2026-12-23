@@ -2,20 +2,26 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
-import { listTeams } from './api/teams';
-import { runMatch } from './api/simulation';
-import type { MatchReplay, TeamSummary } from './api/types';
+import { getTeam, listTeams, saveTeam } from './api/teams';
+import { checkTeam, runMatch } from './api/simulation';
+import type { MatchReplay, TeamDetails, TeamSummary } from './api/types';
 
 vi.mock('./api/teams', () => ({
   listTeams: vi.fn(),
+  getTeam: vi.fn(),
+  saveTeam: vi.fn(),
 }));
 
 vi.mock('./api/simulation', () => ({
   runMatch: vi.fn(),
+  checkTeam: vi.fn(),
 }));
 
 const listTeamsMock = vi.mocked(listTeams);
+const getTeamMock = vi.mocked(getTeam);
+const saveTeamMock = vi.mocked(saveTeam);
 const runMatchMock = vi.mocked(runMatch);
+const checkTeamMock = vi.mocked(checkTeam);
 
 const teams: TeamSummary[] = [
   { team_id: 'arsenal', display_name: 'Arsenal' },
@@ -64,10 +70,46 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+function sampleTeamDetails(): TeamDetails {
+  const handlers = {
+    i_have_ball: 'decision: stop',
+    ball_is_free: 'decision: stop',
+    team_has_ball: 'decision: stop',
+    opponent_has_ball: 'decision: stop',
+    i_have_set_piece: 'decision: stop',
+    team_has_set_piece: 'decision: stop',
+    opponent_has_set_piece: 'decision: stop',
+  };
+  return {
+    team_id: 'arsenal',
+    display_name: 'Arsenal',
+    preamble: 'let x = 1',
+    players: [
+      {
+        number: 1,
+        name: 'Keeper',
+        static_attributes: {
+          reaction_rate: 80,
+          speed_rate: 50,
+          tackle_rate: 40,
+          shot_power: 30,
+          shot_accuracy: 20,
+        },
+        play_positions: { basic: 'K1' },
+        set_piece_positions: { 'kick off own': 'on_ball' },
+        handlers,
+      },
+    ],
+  };
+}
+
 describe('App screen navigation', () => {
   beforeEach(() => {
     listTeamsMock.mockReset();
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
     runMatchMock.mockReset();
+    checkTeamMock.mockReset();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       null as unknown as CanvasRenderingContext2D,
     );
@@ -111,12 +153,50 @@ describe('App screen navigation', () => {
     });
     expect(screen.queryByTestId('match-screen')).toBeNull();
   });
+
+  it('transitions from Home team selection to EditorScreen and back to Home on exit', async () => {
+    listTeamsMock.mockResolvedValue(teams);
+    getTeamMock.mockResolvedValue(sampleTeamDetails());
+    checkTeamMock.mockResolvedValue({ errors: [], warnings: [] });
+    render(App);
+
+    await fireEvent.click(screen.getByTestId('home-my-teams-btn'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('team-select-list').querySelectorAll('button'),
+      ).toHaveLength(teams.length);
+    });
+    await fireEvent.click(screen.getByTestId('team-select-confirm-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('editor-screen')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('team-select-dialog')).toBeNull();
+    expect(screen.getByTestId('editor-team-name').textContent?.trim()).toBe(
+      'Arsenal',
+    );
+    expect(getTeamMock).toHaveBeenCalledWith('arsenal');
+    await waitFor(() => {
+      expect(checkTeamMock).toHaveBeenCalledTimes(1);
+    });
+
+    await fireEvent.click(screen.getByTestId('editor-back-btn'));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Football::Code' }),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByTestId('editor-screen')).toBeNull();
+  });
 });
 
 describe('App stale match responses', () => {
   beforeEach(() => {
     listTeamsMock.mockReset();
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
     runMatchMock.mockReset();
+    checkTeamMock.mockReset();
     listTeamsMock.mockResolvedValue(teams);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       null as unknown as CanvasRenderingContext2D,

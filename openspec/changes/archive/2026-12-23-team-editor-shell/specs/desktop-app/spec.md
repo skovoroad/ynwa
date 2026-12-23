@@ -28,19 +28,19 @@ The Home screen SHALL open an Edit Team Selection modal when the user clicks "М
 
 ### Requirement: Team Editor Shell Layout, Splitters, and Collapsible Inspector
 
-The Team Editor screen SHALL render in the green IDE theme with a top toolbar (team `display_name` on the left; "Проверить", "Сохранить", "Отменить", and "Назад" on the right, without skills, tactic/version, or match controls) and a three-column workspace shell (empty left, center, and right pane containers separated by pointer-draggable vertical splitters with clamped widths, where the right inspector panel collapses to a vertical rail and re-expands to its previous width).
+The Team Editor screen SHALL render in the green IDE theme with a top toolbar (team `display_name` on the left; "Проверить", "Сохранить", "Отменить", and "Назад" on the right, without skills, tactic/version, or match controls) and a three-column workspace shell (empty left, center, and right pane containers separated by pointer-draggable vertical splitters with clamped widths, where the right panel has no heading and collapses to a vertical `«` rail and re-expands to its previous width). The "Проверить", "Сохранить", and "Отменить" group SHALL align its right edge to the center pane right edge while the right panel is expanded and preserve its distance from "Назад" while the right panel is collapsed.
 
 #### Scenario: Top toolbar displays team name on the left and action controls with Back on the right
 - **WHEN** the Team Editor screen is rendered for a selected team
-- **THEN** the top toolbar displays the team's `display_name` on the left (with no color swatch, skills button, tactic/version selector, or match button) and places "Проверить", "Сохранить", "Отменить", and "Назад" on the right, and the three workspace panes are present as empty structural containers
+- **THEN** the top toolbar displays the team's `display_name` on the left (with no color swatch, skills button, tactic/version selector, or match button) and places "Проверить", "Сохранить", "Отменить" aligned to the center pane right edge separated from "Назад" at the far right, and the three workspace panes are present as empty structural containers
 
 #### Scenario: Three-column shell supports pointer-draggable splitters with clamped bounds
 - **WHEN** the user drags the left-center or center-right vertical splitter horizontally across the workspace, including past minimum and maximum width limits
 - **THEN** the corresponding pane width updates smoothly during the drag and clamps strictly within its configured minimum and maximum bounds while the center pane retains usable width
 
 #### Scenario: Right inspector panel collapses to a vertical rail and re-expands to its previous width
-- **WHEN** the user clicks the right inspector collapse button (`»`) and then clicks the collapsed vertical rail (`« Инспектор`)
-- **THEN** collapsing hides the center-right splitter and expanded inspector body and shows the collapsed rail, and re-expanding restores the inspector panel to its previous width and shows the center-right splitter again
+- **WHEN** the user clicks the right panel collapse button (`»`) and then clicks the collapsed vertical rail (`«`)
+- **THEN** collapsing hides the center-right splitter and expanded panel body, shows the collapsed `«` rail without any "Инспектор" heading or label, and keeps the action buttons at the same distance from "Назад", and re-expanding restores the right panel to its previous width and shows the center-right splitter again
 
 ### Requirement: Team Editor Lifecycle, Button-Indicators, and Confirmation Modals
 

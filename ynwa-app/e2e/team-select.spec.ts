@@ -171,25 +171,60 @@ test('filters teams and follows selection to the first visible match', async ({
   await expect(dialog.getByTestId('team-select-confirm-btn')).toBeEnabled();
 });
 
-test('keeps confirmation as a no-op via button, double-click, and Enter', async ({
+test('confirming via button, double-click, and Enter navigates to the Team Editor', async ({
   page,
 }) => {
   await mockTauriTeams(page, { teams });
   await page.goto('/');
-  const dialog = await openTeamSelect(page);
-  const list = dialog.getByTestId('team-select-list');
-  const search = dialog.getByTestId('team-select-search');
 
-  await dialog.getByTestId('team-select-confirm-btn').click();
-  await expect(dialog).toBeVisible();
+  const confirmViaButton = async (expectedName: string) => {
+    const dialog = await openTeamSelect(page);
+    await expect(dialog.getByTestId('team-select-confirm-btn')).toBeEnabled();
+    await dialog.getByTestId('team-select-confirm-btn').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('editor-screen')).toBeVisible();
+    await expect(page.getByTestId('editor-team-name')).toHaveText(expectedName);
+    await page.getByTestId('editor-back-btn').click();
+    await expect(page.getByTestId('editor-screen')).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Football::Code' }),
+    ).toBeVisible();
+  };
 
-  await list.getByRole('button', { name: 'Chelsea' }).dblclick();
-  await expect(dialog).toBeVisible();
+  const confirmViaDoubleClick = async (name: string) => {
+    const dialog = await openTeamSelect(page);
+    const list = dialog.getByTestId('team-select-list');
+    await expect(list.getByRole('button', { name })).toBeVisible();
+    await list.getByRole('button', { name }).dblclick();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('editor-screen')).toBeVisible();
+    await expect(page.getByTestId('editor-team-name')).toHaveText(name);
+    await page.getByTestId('editor-back-btn').click();
+    await expect(
+      page.getByRole('heading', { name: 'Football::Code' }),
+    ).toBeVisible();
+  };
 
-  await list.getByRole('button', { name: 'Liverpool' }).click();
-  await search.focus();
-  await search.press('Enter');
-  await expect(dialog).toBeVisible();
+  const confirmViaEnter = async (name: string) => {
+    const dialog = await openTeamSelect(page);
+    const list = dialog.getByTestId('team-select-list');
+    const search = dialog.getByTestId('team-select-search');
+    await expect(list.getByRole('button', { name })).toBeVisible();
+    await list.getByRole('button', { name }).click();
+    await search.focus();
+    await search.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('editor-screen')).toBeVisible();
+    await expect(page.getByTestId('editor-team-name')).toHaveText(name);
+    await page.getByTestId('editor-back-btn').click();
+    await expect(
+      page.getByRole('heading', { name: 'Football::Code' }),
+    ).toBeVisible();
+  };
+
+  await confirmViaButton('Arsenal');
+  await confirmViaDoubleClick('Chelsea');
+  await confirmViaEnter('Liverpool');
 });
 
 test('shows empty state when backend returns no teams', async ({ page }) => {

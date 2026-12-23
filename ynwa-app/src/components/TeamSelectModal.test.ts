@@ -50,7 +50,7 @@ function selectedNames() {
 
 async function renderLoaded(initialTeams: TeamSummary[] = teams) {
   listTeamsMock.mockResolvedValue(initialTeams);
-  const result = render(TeamSelectModal, { open: true });
+  const result = render(TeamSelectModal, { open: true, onselect: vi.fn() });
   await waitFor(() => {
     expect(listTeamsMock).toHaveBeenCalledTimes(1);
   });
@@ -79,7 +79,7 @@ describe('TeamSelectModal', () => {
     const pending = deferred<TeamSummary[]>();
     listTeamsMock.mockReturnValue(pending.promise);
 
-    render(TeamSelectModal, { open: true });
+    render(TeamSelectModal, { open: true, onselect: vi.fn() });
 
     await waitFor(() => {
       expect(listTeamsMock).toHaveBeenCalledTimes(1);
@@ -109,13 +109,14 @@ describe('TeamSelectModal', () => {
     listTeamsMock.mockReturnValueOnce(first.promise);
     listTeamsMock.mockReturnValueOnce(second.promise);
 
-    const { rerender } = render(TeamSelectModal, { open: true });
+    const onselect = vi.fn();
+    const { rerender } = render(TeamSelectModal, { open: true, onselect });
     await waitFor(() => {
       expect(listTeamsMock).toHaveBeenCalledTimes(1);
     });
 
-    await rerender({ open: false });
-    await rerender({ open: true });
+    await rerender({ open: false, onselect });
+    await rerender({ open: true, onselect });
     await waitFor(() => {
       expect(listTeamsMock).toHaveBeenCalledTimes(2);
     });
@@ -190,7 +191,8 @@ describe('TeamSelectModal', () => {
 
   it('resets search and refetches teams on reopen while keeping valid selection', async () => {
     listTeamsMock.mockResolvedValue(teams);
-    const { rerender } = render(TeamSelectModal, { open: true });
+    const onselect = vi.fn();
+    const { rerender } = render(TeamSelectModal, { open: true, onselect });
     await waitFor(() => {
       expect(screen.getByText('Arsenal')).toBeTruthy();
     });
@@ -199,8 +201,8 @@ describe('TeamSelectModal', () => {
     await fireEvent.input(searchInput(), { target: { value: 'Liv' } });
     expect(searchInput().value).toBe('Liv');
 
-    await rerender({ open: false });
-    await rerender({ open: true });
+    await rerender({ open: false, onselect });
+    await rerender({ open: true, onselect });
 
     await waitFor(() => {
       expect(listTeamsMock).toHaveBeenCalledTimes(2);
@@ -234,7 +236,10 @@ describe('TeamSelectModal', () => {
       listTeamsMock.mockReset();
       listTeamsMock.mockRejectedValue({ code, message: 'backend detail' });
 
-      const { unmount } = render(TeamSelectModal, { open: true });
+      const { unmount } = render(TeamSelectModal, {
+        open: true,
+        onselect: vi.fn(),
+      });
 
       await waitFor(() => {
         expect(screen.getByTestId('team-select-error').textContent?.trim()).toBe(
@@ -256,7 +261,10 @@ describe('TeamSelectModal', () => {
       listTeamsMock.mockReset();
       listTeamsMock.mockRejectedValue(failure);
 
-      const { unmount } = render(TeamSelectModal, { open: true });
+      const { unmount } = render(TeamSelectModal, {
+        open: true,
+        onselect: vi.fn(),
+      });
 
       await waitFor(() => {
         expect(screen.getByTestId('team-select-error').textContent?.trim()).toBe(
@@ -297,26 +305,6 @@ describe('TeamSelectModal', () => {
     expect(onclose).not.toHaveBeenCalled();
   });
 
-  it('keeps confirmation as a no-op when onselect is omitted', async () => {
-    const onclose = vi.fn();
-    listTeamsMock.mockResolvedValue(teams);
-    render(TeamSelectModal, { open: true, onclose });
-    await waitFor(() => {
-      expect(screen.getByText('Arsenal')).toBeTruthy();
-    });
-
-    await fireEvent.click(confirmButton());
-    await fireEvent.dblClick(
-      within(screen.getByTestId('team-select-list')).getByRole('button', {
-        name: 'Chelsea',
-      }),
-    );
-    await fireEvent.keyDown(searchInput(), { key: 'Enter' });
-
-    expect(screen.getByTestId('team-select-dialog')).toBeTruthy();
-    expect(onclose).not.toHaveBeenCalled();
-  });
-
   it('ignores Enter while loading or when no team matches the filter', async () => {
     const pending = deferred<TeamSummary[]>();
     listTeamsMock.mockReturnValue(pending.promise);
@@ -350,7 +338,11 @@ describe('TeamSelectModal', () => {
     for (const close of closeActions) {
       listTeamsMock.mockResolvedValue(teams);
       const onclose = vi.fn();
-      const { unmount } = render(TeamSelectModal, { open: true, onclose });
+      const { unmount } = render(TeamSelectModal, {
+        open: true,
+        onselect: vi.fn(),
+        onclose,
+      });
       await waitFor(() => {
         expect(screen.getByTestId('team-select-dialog')).toBeTruthy();
       });

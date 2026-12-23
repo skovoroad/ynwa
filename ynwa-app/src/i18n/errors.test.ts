@@ -55,3 +55,42 @@ describe('formatApiError', () => {
     },
   );
 });
+
+describe('editor API error dictionaries', () => {
+  const dictionaries = [
+    ['loadErrors', ru.editor.loadErrors],
+    ['checkErrors', ru.editor.checkErrors],
+    ['saveErrors', ru.editor.saveErrors],
+  ] as const;
+
+  const codes: ApiErrorCode[] = [
+    'INVALID_INPUT',
+    'STORAGE_ERROR',
+    'SIMULATION_ERROR',
+    'NOT_IMPLEMENTED',
+  ];
+
+  it.each(dictionaries)(
+    'localizes every known API error code and falls back to unknown for %s',
+    (_name, dictionary) => {
+      expect(dictionary.unknown).toBeTruthy();
+
+      for (const code of codes) {
+        const localized = dictionary[code];
+
+        expect(localized).toBeTruthy();
+        expect(localized).not.toBe(dictionary.unknown);
+        expect(
+          formatApiError({ code, message: 'backend detail' }, dictionary),
+        ).toBe(localized);
+      }
+
+      expect(
+        formatApiError({ code: 'SOMETHING_NEW', message: 'detail' }, dictionary),
+      ).toBe(dictionary.unknown);
+      expect(formatApiError(new Error('transport failed'), dictionary)).toBe(
+        dictionary.unknown,
+      );
+    },
+  );
+});

@@ -73,4 +73,67 @@ describe('HomeScreen', () => {
     });
     expect(screen.getByTestId('match-setup-dialog')).toBeTruthy();
   });
+
+  it.each<[string, (list: HTMLElement) => Promise<void>]>([
+    [
+      'confirm button',
+      async () => {
+        await fireEvent.click(screen.getByTestId('team-select-confirm-btn'));
+      },
+    ],
+    [
+      'row double-click',
+      async (list) => {
+        const row = Array.from(list.querySelectorAll('button')).find(
+          (button) => button.textContent?.trim() === 'Chelsea',
+        );
+        await fireEvent.dblClick(row!);
+      },
+    ],
+    [
+      'Enter in search input',
+      async (list) => {
+        const row = Array.from(list.querySelectorAll('button')).find(
+          (button) => button.textContent?.trim() === 'Liverpool',
+        );
+        await fireEvent.click(row!);
+        await fireEvent.keyDown(screen.getByTestId('team-select-search'), {
+          key: 'Enter',
+        });
+      },
+    ],
+  ])(
+    'closes the TeamSelectModal and invokes onedit via %s',
+    async (_label, confirm) => {
+      const teams = [
+        { team_id: 'arsenal', display_name: 'Arsenal' },
+        { team_id: 'chelsea', display_name: 'Chelsea' },
+        { team_id: 'liverpool', display_name: 'Liverpool' },
+      ];
+      listTeamsMock.mockResolvedValue(teams);
+      const onedit = vi.fn();
+      render(HomeScreen, { onedit });
+
+      await fireEvent.click(screen.getByTestId('home-my-teams-btn'));
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('team-select-list').querySelectorAll('button'),
+        ).toHaveLength(teams.length);
+      });
+      const list = screen.getByTestId('team-select-list');
+      await confirm(list);
+
+      const expectedName =
+        _label === 'row double-click'
+          ? 'Chelsea'
+          : _label === 'Enter in search input'
+            ? 'Liverpool'
+            : 'Arsenal';
+      expect(onedit).toHaveBeenCalledTimes(1);
+      expect(onedit.mock.calls[0][0]).toEqual(
+        teams.find((team) => team.display_name === expectedName),
+      );
+      expect(screen.queryByTestId('team-select-dialog')).toBeNull();
+    },
+  );
 });

@@ -9,9 +9,10 @@
 
   interface Props {
     onstart?: (selection: { homeTeam: TeamSummary; awayTeam: TeamSummary }) => void;
+    onedit?: (team: TeamSummary) => void;
   }
 
-  let { onstart }: Props = $props();
+  let { onstart, onedit }: Props = $props();
 
   let showHowToPlay = $state(false);
   let showMatchSetup = $state(false);
@@ -34,6 +35,11 @@
   function handleMatchStart(selection: { homeTeam: TeamSummary; awayTeam: TeamSummary }) {
     showMatchSetup = false;
     onstart?.(selection);
+  }
+
+  function handleTeamSelect(team: TeamSummary) {
+    showTeamSelect = false;
+    onedit?.(team);
   }
 </script>
 
@@ -90,5 +96,9 @@
     onclose={closeMatchSetup}
     onstart={handleMatchStart}
   />
-  <TeamSelectModal open={showTeamSelect} onclose={closeTeamSelect} />
+  <TeamSelectModal
+    open={showTeamSelect}
+    onclose={closeTeamSelect}
+    onselect={handleTeamSelect}
+  />
 </main>

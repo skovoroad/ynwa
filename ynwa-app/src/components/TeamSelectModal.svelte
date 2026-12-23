@@ -8,7 +8,7 @@
   interface Props {
     open: boolean;
     onclose?: () => void;
-    onselect?: (team: TeamSummary) => void;
+    onselect: (team: TeamSummary) => void;
   }
 
   let { open, onclose, onselect }: Props = $props();
@@ -88,7 +88,7 @@
     if (!canConfirm || !selectedTeam) {
       return;
     }
-    onselect?.(selectedTeam);
+    onselect(selectedTeam);
   }
 
   function confirmTeam(teamId: string) {
@@ -97,7 +97,7 @@
       return;
     }
     selectedTeamId = teamId;
-    onselect?.(team);
+    onselect(team);
   }
 
   function handleKeydown(event: KeyboardEvent) {
