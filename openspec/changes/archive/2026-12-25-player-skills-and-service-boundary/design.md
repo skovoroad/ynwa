@@ -52,7 +52,7 @@ pub struct FsPlayerStaticUpdate {
     pub skills: PlayerSkills,
 }
 ```
-Simplify `validate_static`, `validate_rates`, and `validate_discrete_rates` to accept `(number: u32, skills: &PlayerSkills)` instead of 6 positional `u32` parameters.
+Simplify `validate_rates` and `validate_discrete_rates` to accept `(number: u32, skills: &PlayerSkills)` instead of 6 positional `u32` parameters; keep `validate_static(data: &PlayerStatic, number: u32)` as a thin wrapper delegating to `validate_rates(number, &data.skills)`.
 
 Introduce a minimal typed error in `ynwa-repository`:
 ```rust
@@ -85,10 +85,12 @@ pub struct SkillCostEntry {
 - Update `FsTeamService::save_team` and `save_team_skills` to map `PlayerStaticAttributes` directly to `ynwa_core::PlayerSkills` for `validate_team_budget` and `FsPlayerStaticUpdate`.
 - Remove the duplicate `skill_budget` immutability check and the redundant `10..=100` rate loop in `validate_team_for_save` from `FsTeamService::save_team`, delegating immutability to `FsTeamStorage::save_team` (mapped via `FsStorageError -> ServiceError`) and discrete skill/budget validation to `validate_team_budget`.
 - Keep `PlayerStaticAttributes` strictly service-owned.
-- Split `ynwa-app-service/src/lib.rs` into three internal modules behind a thin `lib.rs` facade (preserving all existing `ynwa_app_service::*` public paths):
+- Split `ynwa-app-service/src/lib.rs` into internal modules behind a thin `lib.rs` facade (preserving all existing `ynwa_app_service::*` public paths):
   - `src/contracts.rs`: all service traits, request/response structs, `ALLOWED_SKILL_BUDGETS`, `SkillCostEntry`, `SkillBudgetRules`, and `ServiceError`, importing only `std`, `async_trait`, and `ynwa_replay_format::MatchReplay` (zero engine/storage/recording/compiler imports).
-  - `src/fs_team_service.rs`: `FsTeamService`, internal mappers, and `fs_team_service_tests.rs`.
+  - `src/fs_team_service.rs`: `FsTeamService`, `player_handlers_from_source`, FS-to-contract conversions, and `fs_team_service_tests.rs`.
   - `src/local_simulation_service.rs`: `LocalSimulationConfig`, `LocalSimulationService`, local runner/compiler wiring, and `simulation_service_tests.rs`.
+  - `src/handlers.rs`: shared private `player_source_from_handlers` conversion so `fs_team_service` and `local_simulation_service` do not import each other.
+  - `src/roster_validation.rs`: shared private `validate_roster_numbers` used by `FsTeamService::save_team_skills` (which requires exactly 11 players) and `LocalSimulationService::check_team` (which must reject malformed rosters upfront even when the preamble has syntax errors, before `assemble_team` fail-fast preamble handling).
 
 **Rationale:** Preserves binary/source independence of `ynwa-app-service`'s public contract from `ynwa-core` and makes the contract boundary structurally visible in `contracts.rs` ahead of Stage 2 distributed deployments where clients or web backends run on machines without engine crates. `ynwa-app/src-tauri/src/dto.rs` already references `ynwa_app_service::SkillCostEntry`, so IPC serialization stays unchanged.
 
