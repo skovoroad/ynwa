@@ -17,11 +17,11 @@ block press_or_defend
     decision: run_to defence_position
 end block
 
-block take_or_hold_attack
+block take_or_hold_basic
     if is_among_closest_to_ball(count = 1) then
         decision: run_to ball_position because "take set piece"
     end if
-    decision: run_to attack_position because "set-piece shape"
+    decision: run_to basic_position because "set-piece shape"
 end block
 
 block defender_with_ball

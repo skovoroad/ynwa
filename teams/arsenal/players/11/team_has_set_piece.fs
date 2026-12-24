@@ -1,1 +1,1 @@
-use take_or_hold_attack
+use take_or_hold_basic

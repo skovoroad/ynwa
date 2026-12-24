@@ -1,16 +1,16 @@
 number = 8
 
 [play_positions]
-basic   = "O17"
-attack  = "O25"
-defence = "O9"
+defence = "P10"
+attack = "N23"
+basic = "P16"
 
 [set_piece_positions]
-"kick off own"                = "O13"
-"kick off opp"                = "O13"
-"goal kick own"               = "O13"
-"goal kick opp"               = "O27"
-"corner own left"             = "O32"
-"corner own right"            = "S34"
-"corner opp left"             = "O13"
-"corner opp right"            = "O13"
+"kick off own" = "M16"
+"kick off opp" = "Q13"
+"corner own left" = "N23"
+"corner own right" = "N23"
+"corner opp left" = "P8"
+"corner opp right" = "P9"
+"goal kick opp" = "O19"
+"goal kick own" = "K19"

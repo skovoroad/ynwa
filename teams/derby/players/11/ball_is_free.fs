@@ -1,1 +1,1 @@
-use press_or_defend
+use press_or_attack
