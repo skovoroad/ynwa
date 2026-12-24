@@ -11,6 +11,7 @@ pub mod region;
 pub mod replay;
 pub mod repository;
 pub mod rng;
+pub mod skill_budget;
 pub(crate) mod sorted_collections;
 pub mod state_spec;
 pub mod system;
@@ -48,6 +49,10 @@ pub use region::{GridCell, GridDimensions, Region, RegionError};
 pub use replay::ReplayDriver;
 pub use repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord, TeamRepository};
 pub use rng::{DefaultRngManager, RngConfig, RngManager};
+pub use skill_budget::{
+    player_cost, skill_cost, skill_cost_table, team_cost, validate_team_budget, SkillBudgetError,
+    SkillCostEntry,
+};
 pub use state_spec::{
     PartialBallSpec, PartialPlayerSpec, PartialSetupSpec, PartialStateSpec, Score,
 };
