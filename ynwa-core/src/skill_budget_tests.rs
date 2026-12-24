@@ -50,9 +50,8 @@ fn skill_cost_table_is_consistent() {
     }
 }
 
-fn player(values: [u32; 5]) -> PlayerStatic {
-    PlayerStatic {
-        name: "player".to_string(),
+fn player(values: [u32; 5]) -> PlayerSkills {
+    PlayerSkills {
         reaction_rate: values[0],
         speed_rate: values[1],
         tackle_rate: values[2],
@@ -61,13 +60,8 @@ fn player(values: [u32; 5]) -> PlayerStatic {
     }
 }
 
-fn roster(count: usize, values: [u32; 5]) -> Vec<PlayerStatic> {
-    (0..count)
-        .map(|index| PlayerStatic {
-            name: format!("player-{index}"),
-            ..player(values)
-        })
-        .collect()
+fn roster(count: usize, values: [u32; 5]) -> Vec<PlayerSkills> {
+    (0..count).map(|_| player(values)).collect()
 }
 
 #[test]

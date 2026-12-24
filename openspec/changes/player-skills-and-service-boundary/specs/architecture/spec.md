@@ -2,7 +2,7 @@
 
 ### Requirement: Service-Owned Application Service Boundary
 
-`ynwa-app-service` SHALL own every type exposed in its public API (traits, parameters, return types, errors), with `ynwa_replay_format::MatchReplay` as the sole shared presentation contract. It MUST NOT publicly re-export (`pub use`) or expose types from `ynwa-core`, `ynwa-football`, `ynwa-repository`, `ynwa-recording`, `ynwa-decisions`, or `ynwa-fs-compiler`, enabling distributed deployments on hosts without engine crates.
+`ynwa-app-service` SHALL own async application use-case contracts (`TeamService`, `SimulationService`) and all public API types (except `ynwa_replay_format::MatchReplay`), delegating domain math to `ynwa-core`/`ynwa-football`, persistence invariants to `ynwa-repository`, and transport DTOs to client shells. It MUST NOT publicly re-export (`pub use`) or expose types from engine, storage, recording, or compiler crates, enabling deployments without engine crates.
 
 #### Scenario: Application service public API exposes only service-owned types and MatchReplay
 - **WHEN** the public surface of `ynwa-app-service` (re-exports, trait signatures, and public data types) is inspected

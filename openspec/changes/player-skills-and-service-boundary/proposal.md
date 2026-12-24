@@ -22,7 +22,7 @@ Two architectural issues and one storage-boundary gap surfaced during the `team-
   - Split `ynwa-app-service/src/lib.rs` into `contracts.rs` (zero imports from engine, storage, recording, or compiler crates), `fs_team_service.rs`, and `local_simulation_service.rs`, keeping `lib.rs` as a thin re-export facade with unchanged public paths.
 - **Architecture Specifications & Project Documentation (`openspec/specs/architecture/spec.md`, `openspec/config.yaml`):**
   - Strengthen `architecture` spec with an explicit requirement prohibiting `ynwa-app-service` from publicly re-exporting or exposing types from engine, storage, recording, or compiler crates (`ynwa-core`, `ynwa-football`, `ynwa-repository`, `ynwa-recording`, `ynwa-decisions`, `ynwa-fs-compiler`) in its public API.
-  - Tighten rule #12 in `openspec/config.yaml` to explicitly document this `ynwa-app-service` isolation invariant for future changes and distributed deployment readiness.
+  - Generalize rule #12 in `openspec/config.yaml` to reference `openspec/specs/architecture/spec.md` as the authoritative source of crate responsibilities and boundaries, and require explicit boundary verification during both planning (`proposal`/`design`) and implementation (`apply`/`verify`).
 
 ## Capabilities
 

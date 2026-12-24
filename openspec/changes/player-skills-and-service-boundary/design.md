@@ -94,7 +94,7 @@ pub struct SkillCostEntry {
 
 ### 4. Strengthen documentation and project rules
 - Add the `Service-Owned Application Service Boundary` requirement to `openspec/specs/architecture/spec.md` (via delta spec in this change).
-- Update rule #12 in `openspec/config.yaml` to state explicitly that `ynwa-app-service`'s public API must own all of its exposed types (except `ynwa_replay_format::MatchReplay`) and never `pub use` or expose types from `ynwa-core`, `ynwa-football`, `ynwa-repository`, `ynwa-recording`, `ynwa-decisions`, or `ynwa-fs-compiler`.
+- Update rule #12 in `openspec/config.yaml` to remain a general architectural rule referencing `openspec/specs/architecture/spec.md` for crate responsibilities and boundaries, prohibiting public API / `pub use` leaks across layers, and requiring explicit boundary checks during both planning (`proposal`/`design`) and implementation (`apply`/`verify`).
 
 ## Risks / Trade-offs
 

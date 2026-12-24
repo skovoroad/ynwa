@@ -1,4 +1,4 @@
-use ynwa_core::repository::{PlayerStatic, PlayerTactical, TeamRepository};
+use ynwa_core::repository::{PlayerSkills, PlayerStatic, PlayerTactical, TeamRepository};
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::registry::StdlibRegistry;
 use ynwa_fs_compiler::sema::{AnalysisConfig, GridDimensions};
@@ -21,11 +21,13 @@ fn player(number: u32, handler: &str) -> FsPlayerData {
     FsPlayerData {
         static_data: PlayerStatic {
             name: format!("Player {number}"),
-            reaction_rate: 50,
-            speed_rate: 50,
-            tackle_rate: 50,
-            shot_power: 50,
-            shot_accuracy: 50,
+            skills: PlayerSkills {
+                reaction_rate: 50,
+                speed_rate: 50,
+                tackle_rate: 50,
+                shot_power: 50,
+                shot_accuracy: 50,
+            },
         },
         tactical: PlayerTactical {
             number,

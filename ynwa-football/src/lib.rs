@@ -119,11 +119,11 @@ fn build_player_defs(
                 script,
                 tactical_positions,
             )
-            .with_reaction_rate(p.static_data.reaction_rate)
-            .with_speed_rate(p.static_data.speed_rate)
-            .with_tackle_rate(p.static_data.tackle_rate)
-            .with_shot_power(p.static_data.shot_power)
-            .with_shot_accuracy(p.static_data.shot_accuracy)
+            .with_reaction_rate(p.static_data.skills.reaction_rate)
+            .with_speed_rate(p.static_data.skills.speed_rate)
+            .with_tackle_rate(p.static_data.skills.tackle_rate)
+            .with_shot_power(p.static_data.skills.shot_power)
+            .with_shot_accuracy(p.static_data.skills.shot_accuracy)
             .with_set_piece_roles(set_piece_roles);
 
             Ok(def)
@@ -524,7 +524,9 @@ mod tests {
 
     #[test]
     fn build_player_defs_registers_play_and_set_piece_positions() {
-        use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
+        use ynwa_core::repository::{
+            PlayerRecord, PlayerSkills, PlayerStatic, PlayerTactical, TeamRecord,
+        };
 
         let field = create_football_field();
         let grid_dims = field.grid_dimensions();
@@ -551,11 +553,13 @@ mod tests {
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
-                    reaction_rate: 50,
-                    speed_rate: 50,
-                    tackle_rate: 50,
-                    shot_power: 50,
-                    shot_accuracy: 50,
+                    skills: PlayerSkills {
+                        reaction_rate: 50,
+                        speed_rate: 50,
+                        tackle_rate: 50,
+                        shot_power: 50,
+                        shot_accuracy: 50,
+                    },
                 },
                 tactical,
                 script: String::new(),
@@ -604,7 +608,9 @@ mod tests {
 
     #[test]
     fn build_player_defs_on_ball_goes_to_roles_not_positions() {
-        use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
+        use ynwa_core::repository::{
+            PlayerRecord, PlayerSkills, PlayerStatic, PlayerTactical, TeamRecord,
+        };
 
         let field = create_football_field();
         let grid_dims = field.grid_dimensions();
@@ -630,11 +636,13 @@ mod tests {
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
-                    reaction_rate: 50,
-                    speed_rate: 50,
-                    tackle_rate: 50,
-                    shot_power: 50,
-                    shot_accuracy: 50,
+                    skills: PlayerSkills {
+                        reaction_rate: 50,
+                        speed_rate: 50,
+                        tackle_rate: 50,
+                        shot_power: 50,
+                        shot_accuracy: 50,
+                    },
                 },
                 tactical,
                 script: String::new(),
@@ -657,7 +665,9 @@ mod tests {
 
     #[test]
     fn build_player_defs_positions_flipped_for_team_b() {
-        use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
+        use ynwa_core::repository::{
+            PlayerRecord, PlayerSkills, PlayerStatic, PlayerTactical, TeamRecord,
+        };
 
         let field = create_football_field();
         let grid_dims = field.grid_dimensions();
@@ -682,11 +692,13 @@ mod tests {
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
-                    reaction_rate: 50,
-                    speed_rate: 50,
-                    tackle_rate: 50,
-                    shot_power: 50,
-                    shot_accuracy: 50,
+                    skills: PlayerSkills {
+                        reaction_rate: 50,
+                        speed_rate: 50,
+                        tackle_rate: 50,
+                        shot_power: 50,
+                        shot_accuracy: 50,
+                    },
                 },
                 tactical,
                 script: String::new(),
@@ -711,18 +723,22 @@ mod tests {
         play_positions: &[(&str, &str)],
         set_piece_positions: &[(&str, &str)],
     ) -> TeamRecord {
-        use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
+        use ynwa_core::repository::{
+            PlayerRecord, PlayerSkills, PlayerStatic, PlayerTactical, TeamRecord,
+        };
         TeamRecord {
             display_name: String::new(),
             preamble: String::new(),
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
-                    reaction_rate: 50,
-                    speed_rate: 50,
-                    tackle_rate: 50,
-                    shot_power: 50,
-                    shot_accuracy: 50,
+                    skills: PlayerSkills {
+                        reaction_rate: 50,
+                        speed_rate: 50,
+                        tackle_rate: 50,
+                        shot_power: 50,
+                        shot_accuracy: 50,
+                    },
                 },
                 tactical: PlayerTactical {
                     number: 1,
@@ -835,7 +851,9 @@ mod tests {
     }
 
     fn make_team_record(players_positions: &[&[(&str, &str)]]) -> TeamRecord {
-        use ynwa_core::repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord};
+        use ynwa_core::repository::{
+            PlayerRecord, PlayerSkills, PlayerStatic, PlayerTactical, TeamRecord,
+        };
         TeamRecord {
             display_name: String::new(),
             preamble: String::new(),
@@ -845,11 +863,13 @@ mod tests {
                 .map(|(i, positions)| PlayerRecord {
                     static_data: PlayerStatic {
                         name: "P".to_string(),
-                        reaction_rate: 50,
-                        speed_rate: 50,
-                        tackle_rate: 50,
-                        shot_power: 50,
-                        shot_accuracy: 50,
+                        skills: PlayerSkills {
+                            reaction_rate: 50,
+                            speed_rate: 50,
+                            tackle_rate: 50,
+                            shot_power: 50,
+                            shot_accuracy: 50,
+                        },
                     },
                     tactical: PlayerTactical {
                         number: i as u32 + 1,

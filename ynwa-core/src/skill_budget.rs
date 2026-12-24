@@ -1,6 +1,6 @@
 //! Progressive skill pricing and standalone team budget validation.
 
-use crate::repository::PlayerStatic;
+use crate::repository::PlayerSkills;
 use std::fmt;
 
 /// Progressive skill cost table indexed by discrete skill values (`10..=100` step `10`).
@@ -102,29 +102,28 @@ pub fn skill_cost(value: u32) -> Result<u32, SkillBudgetError> {
 }
 
 /// Computes the total cost of a player's five static skills.
-pub fn player_cost(player: &PlayerStatic) -> Result<u32, SkillBudgetError> {
-    let skills = [
-        player.reaction_rate,
-        player.speed_rate,
-        player.tackle_rate,
-        player.shot_power,
-        player.shot_accuracy,
-    ];
-    skills
-        .into_iter()
-        .try_fold(0u32, |sum, value| skill_cost(value).map(|cost| sum + cost))
+pub fn player_cost(skills: &PlayerSkills) -> Result<u32, SkillBudgetError> {
+    [
+        skills.reaction_rate,
+        skills.speed_rate,
+        skills.tackle_rate,
+        skills.shot_power,
+        skills.shot_accuracy,
+    ]
+    .into_iter()
+    .try_fold(0u32, |sum, value| skill_cost(value).map(|cost| sum + cost))
 }
 
 /// Computes the total cost of every player in the roster.
-pub fn team_cost(players: &[PlayerStatic]) -> Result<u32, SkillBudgetError> {
-    players.iter().try_fold(0u32, |sum, player| {
-        player_cost(player).map(|cost| sum + cost)
+pub fn team_cost(players: &[PlayerSkills]) -> Result<u32, SkillBudgetError> {
+    players.iter().try_fold(0u32, |sum, skills| {
+        player_cost(skills).map(|cost| sum + cost)
     })
 }
 
 /// Validates a roster against an optional numeric budget limit.
 pub fn validate_team_budget(
-    players: &[PlayerStatic],
+    players: &[PlayerSkills],
     limit: Option<u32>,
 ) -> Result<u32, SkillBudgetError> {
     let spent = team_cost(players)?;

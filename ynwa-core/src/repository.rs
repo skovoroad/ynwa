@@ -1,14 +1,20 @@
 //! Abstraction layer for loading team and player data.
 //! `TeamRepository` decouples the rest of the codebase from the concrete storage backend.
 
-/// Immutable player attributes — independent of tactics or formation.
-pub struct PlayerStatic {
-    pub name: String,
+/// Five discrete player skill rates (`10..=100`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayerSkills {
     pub reaction_rate: u32,
     pub speed_rate: u32,
     pub tackle_rate: u32,
     pub shot_power: u32,
     pub shot_accuracy: u32,
+}
+
+/// Immutable player attributes — independent of tactics or formation.
+pub struct PlayerStatic {
+    pub name: String,
+    pub skills: PlayerSkills,
 }
 
 /// Tactical player attributes — position within a specific formation.

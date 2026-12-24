@@ -22,7 +22,7 @@ use crate::dto::{
     CheckDiagnosticDto, CheckDiagnosticLocationDto, CheckPlayerSourceDto, CheckTeamRequestDto,
     CheckTeamResultDto, DiagnosticSeverityDto, HandlerIdDto, PlayerHandlersDto,
     PlayerSkillsUpdateDto, PlayerStaticAttributesDto, RunMatchRequestDto, SaveTeamRequestDto,
-    SaveTeamSkillsRequestDto, SkillBudgetRulesDto, SkillCostEntryDto, TeamDetailsDto,
+    SaveTeamSkillsRequestDto, SkillBudgetRulesDto, TeamDetailsDto,
     TeamPlayerDto,
 };
 

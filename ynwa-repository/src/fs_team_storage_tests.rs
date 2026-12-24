@@ -1,11 +1,11 @@
 use std::fs;
 
-use ynwa_core::repository::{PlayerStatic, PlayerTactical};
+use ynwa_core::repository::{PlayerSkills, PlayerStatic, PlayerTactical};
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::team::PlayerSource;
 
 use crate::fs_team_storage::{
-    FsPlayerData, FsPlayerStaticUpdate, FsTeamData, FsTeamEntry, FsTeamStorage,
+    FsPlayerData, FsPlayerStaticUpdate, FsStorageError, FsTeamData, FsTeamEntry, FsTeamStorage,
 };
 
 fn static_data(
@@ -18,22 +18,24 @@ fn static_data(
 ) -> PlayerStatic {
     PlayerStatic {
         name: name.to_string(),
-        reaction_rate,
-        speed_rate,
-        tackle_rate,
-        shot_power,
-        shot_accuracy,
+        skills: PlayerSkills {
+            reaction_rate,
+            speed_rate,
+            tackle_rate,
+            shot_power,
+            shot_accuracy,
+        },
     }
 }
 
 fn static_with_rate(field: usize, rate: u32) -> PlayerStatic {
     let mut data = static_data("Player", 50, 50, 50, 50, 50);
     match field {
-        0 => data.reaction_rate = rate,
-        1 => data.speed_rate = rate,
-        2 => data.tackle_rate = rate,
-        3 => data.shot_power = rate,
-        4 => data.shot_accuracy = rate,
+        0 => data.skills.reaction_rate = rate,
+        1 => data.skills.speed_rate = rate,
+        2 => data.skills.tackle_rate = rate,
+        3 => data.skills.shot_power = rate,
+        4 => data.skills.shot_accuracy = rate,
         _ => unreachable!("five static rates"),
     }
     data
@@ -87,23 +89,28 @@ fn assert_team_eq(actual: &FsTeamData, expected: &FsTeamData) {
             "{label}: name"
         );
         assert_eq!(
-            actual_player.static_data.reaction_rate, expected_player.static_data.reaction_rate,
+            actual_player.static_data.skills.reaction_rate,
+            expected_player.static_data.skills.reaction_rate,
             "{label}: reaction_rate"
         );
         assert_eq!(
-            actual_player.static_data.speed_rate, expected_player.static_data.speed_rate,
+            actual_player.static_data.skills.speed_rate,
+            expected_player.static_data.skills.speed_rate,
             "{label}: speed_rate"
         );
         assert_eq!(
-            actual_player.static_data.tackle_rate, expected_player.static_data.tackle_rate,
+            actual_player.static_data.skills.tackle_rate,
+            expected_player.static_data.skills.tackle_rate,
             "{label}: tackle_rate"
         );
         assert_eq!(
-            actual_player.static_data.shot_power, expected_player.static_data.shot_power,
+            actual_player.static_data.skills.shot_power,
+            expected_player.static_data.skills.shot_power,
             "{label}: shot_power"
         );
         assert_eq!(
-            actual_player.static_data.shot_accuracy, expected_player.static_data.shot_accuracy,
+            actual_player.static_data.skills.shot_accuracy,
+            expected_player.static_data.skills.shot_accuracy,
             "{label}: shot_accuracy"
         );
         assert_eq!(
@@ -745,19 +752,23 @@ fn save_team_skills_updates_only_static_attributes_and_preserves_other_files() {
     let updates = [
         FsPlayerStaticUpdate {
             number: 1,
-            reaction_rate: 70,
-            speed_rate: 60,
-            tackle_rate: 50,
-            shot_power: 40,
-            shot_accuracy: 30,
+            skills: PlayerSkills {
+                reaction_rate: 70,
+                speed_rate: 60,
+                tackle_rate: 50,
+                shot_power: 40,
+                shot_accuracy: 30,
+            },
         },
         FsPlayerStaticUpdate {
             number: 9,
-            reaction_rate: 80,
-            speed_rate: 90,
-            tackle_rate: 60,
-            shot_power: 100,
-            shot_accuracy: 70,
+            skills: PlayerSkills {
+                reaction_rate: 80,
+                speed_rate: 90,
+                tackle_rate: 60,
+                shot_power: 100,
+                shot_accuracy: 70,
+            },
         },
     ];
     storage.save_team_skills("t", &updates).unwrap();
@@ -775,18 +786,18 @@ fn save_team_skills_updates_only_static_attributes_and_preserves_other_files() {
     assert_eq!(loaded.display_name, "Team Name");
     assert_eq!(loaded.preamble, "let preamble = 1");
     assert_eq!(loaded.players[0].static_data.name, "Goalkeeper");
-    assert_eq!(loaded.players[0].static_data.reaction_rate, 70);
-    assert_eq!(loaded.players[0].static_data.speed_rate, 60);
-    assert_eq!(loaded.players[0].static_data.tackle_rate, 50);
-    assert_eq!(loaded.players[0].static_data.shot_power, 40);
-    assert_eq!(loaded.players[0].static_data.shot_accuracy, 30);
+    assert_eq!(loaded.players[0].static_data.skills.reaction_rate, 70);
+    assert_eq!(loaded.players[0].static_data.skills.speed_rate, 60);
+    assert_eq!(loaded.players[0].static_data.skills.tackle_rate, 50);
+    assert_eq!(loaded.players[0].static_data.skills.shot_power, 40);
+    assert_eq!(loaded.players[0].static_data.skills.shot_accuracy, 30);
     assert_eq!(loaded.players[8].static_data.name, "Striker");
-    assert_eq!(loaded.players[8].static_data.reaction_rate, 80);
-    assert_eq!(loaded.players[8].static_data.speed_rate, 90);
-    assert_eq!(loaded.players[8].static_data.tackle_rate, 60);
-    assert_eq!(loaded.players[8].static_data.shot_power, 100);
-    assert_eq!(loaded.players[8].static_data.shot_accuracy, 70);
-    assert_eq!(loaded.players[1].static_data.reaction_rate, 50);
+    assert_eq!(loaded.players[8].static_data.skills.reaction_rate, 80);
+    assert_eq!(loaded.players[8].static_data.skills.speed_rate, 90);
+    assert_eq!(loaded.players[8].static_data.skills.tackle_rate, 60);
+    assert_eq!(loaded.players[8].static_data.skills.shot_power, 100);
+    assert_eq!(loaded.players[8].static_data.skills.shot_accuracy, 70);
+    assert_eq!(loaded.players[1].static_data.skills.reaction_rate, 50);
 }
 
 #[test]
@@ -797,11 +808,13 @@ fn save_team_skills_rejects_invalid_inputs() {
 
     let valid_update = FsPlayerStaticUpdate {
         number: 1,
-        reaction_rate: 50,
-        speed_rate: 50,
-        tackle_rate: 50,
-        shot_power: 50,
-        shot_accuracy: 50,
+        skills: PlayerSkills {
+            reaction_rate: 50,
+            speed_rate: 50,
+            tackle_rate: 50,
+            shot_power: 50,
+            shot_accuracy: 50,
+        },
     };
 
     assert!(storage
@@ -820,20 +833,27 @@ fn save_team_skills_rejects_invalid_inputs() {
     let duplicate = [
         FsPlayerStaticUpdate {
             number: 1,
-            reaction_rate: 60,
-            ..valid_update.clone()
+            skills: PlayerSkills {
+                reaction_rate: 60,
+                ..valid_update.skills
+            },
         },
         FsPlayerStaticUpdate {
             number: 1,
-            reaction_rate: 70,
-            ..valid_update.clone()
+            skills: PlayerSkills {
+                reaction_rate: 70,
+                ..valid_update.skills
+            },
         },
     ];
     assert!(storage.save_team_skills("t", &duplicate).is_err());
     for rate in [0u32, 9, 101, 55] {
         let update = FsPlayerStaticUpdate {
-            reaction_rate: rate,
-            ..valid_update.clone()
+            number: 1,
+            skills: PlayerSkills {
+                reaction_rate: rate,
+                ..valid_update.skills
+            },
         };
         assert!(
             storage.save_team_skills("t", &[update]).is_err(),
@@ -876,11 +896,11 @@ fn built_in_teams_load_with_valid_budgets_and_discrete_step_10_skills() {
         for player in &team.players {
             let number = player.tactical.number;
             for (label, rate) in [
-                ("reaction_rate", player.static_data.reaction_rate),
-                ("speed_rate", player.static_data.speed_rate),
-                ("tackle_rate", player.static_data.tackle_rate),
-                ("shot_power", player.static_data.shot_power),
-                ("shot_accuracy", player.static_data.shot_accuracy),
+                ("reaction_rate", player.static_data.skills.reaction_rate),
+                ("speed_rate", player.static_data.skills.speed_rate),
+                ("tackle_rate", player.static_data.skills.tackle_rate),
+                ("shot_power", player.static_data.skills.shot_power),
+                ("shot_accuracy", player.static_data.skills.shot_accuracy),
             ] {
                 assert!(
                     (10..=100).contains(&rate) && rate % 10 == 0,
@@ -890,4 +910,50 @@ fn built_in_teams_load_with_valid_budgets_and_discrete_step_10_skills() {
             }
         }
     }
+}
+
+#[test]
+fn save_team_rejects_skill_budget_change_on_existing_team() {
+    let cases = [
+        (Some(500u32), Some(300u32)),
+        (Some(500), None),
+        (None, Some(500)),
+    ];
+
+    for (persisted, attempted) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new(tmp.path());
+        let mut original = team("Team", "");
+        original.skill_budget = persisted;
+        storage.save_team("t", &original).unwrap();
+        let meta_before = fs::read(tmp.path().join("t/meta.toml")).unwrap();
+
+        let mut changed = original;
+        changed.skill_budget = attempted;
+        let error = storage.save_team("t", &changed).unwrap_err();
+
+        assert!(
+            matches!(error, FsStorageError::InvalidInput(_)),
+            "persisted {persisted:?} -> attempted {attempted:?}: expected InvalidInput, got {error:?}"
+        );
+        assert_eq!(
+            fs::read(tmp.path().join("t/meta.toml")).unwrap(),
+            meta_before,
+            "persisted {persisted:?} -> attempted {attempted:?}: meta.toml must not change"
+        );
+    }
+}
+
+#[test]
+fn save_team_reports_corrupted_meta_toml_as_storage_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new(tmp.path());
+    storage.save_team("t", &team("Team", "")).unwrap();
+    fs::write(tmp.path().join("t/meta.toml"), "not valid toml ][").unwrap();
+
+    let error = storage.save_team("t", &team("Team", "")).unwrap_err();
+    assert!(
+        matches!(error, FsStorageError::Storage(_)),
+        "expected Storage error, got {error:?}"
+    );
 }

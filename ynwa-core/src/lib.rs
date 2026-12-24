@@ -47,7 +47,9 @@ pub use orientation::{
 pub use physics_util::{distance, distance_length};
 pub use region::{GridCell, GridDimensions, Region, RegionError};
 pub use replay::ReplayDriver;
-pub use repository::{PlayerRecord, PlayerStatic, PlayerTactical, TeamRecord, TeamRepository};
+pub use repository::{
+    PlayerRecord, PlayerSkills, PlayerStatic, PlayerTactical, TeamRecord, TeamRepository,
+};
 pub use rng::{DefaultRngManager, RngConfig, RngManager};
 pub use skill_budget::{
     player_cost, skill_cost, skill_cost_table, team_cost, validate_team_budget, SkillBudgetError,

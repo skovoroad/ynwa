@@ -4,7 +4,8 @@ use std::path::Path;
 
 use crate::{
     FsTeamService, PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes, ServiceError,
-    SkillBudgetRules, TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
+    SkillBudgetRules, SkillCostEntry, TeamDetails, TeamPlayer, TeamService, TeamSummary,
+    ALLOWED_SKILL_BUDGETS,
 };
 
 #[test]
@@ -567,19 +568,38 @@ fn save_team_rejects_invalid_request_payloads() {
 }
 
 #[test]
-fn get_skill_budget_rules_returns_preset_budgets_and_core_cost_table() {
+fn get_skill_budget_rules_returns_preset_budgets_and_service_owned_cost_table() {
     let tmp = tempfile::tempdir().unwrap();
     let service = FsTeamService::new(tmp.path());
 
     let rules = get_skill_budget_rules(&service).unwrap();
+    let cost_table: &[SkillCostEntry] = &rules.cost_table;
 
     assert_eq!(
         ALLOWED_SKILL_BUDGETS,
         &[Some(300), Some(500), Some(750), Some(1000), None]
     );
     assert_eq!(rules.preset_budgets, ALLOWED_SKILL_BUDGETS.to_vec());
-    assert_eq!(rules.cost_table, ynwa_core::skill_cost_table().to_vec());
-    assert_eq!(rules.cost_table.len(), 10);
+    assert_eq!(
+        cost_table,
+        [
+            (10, 0, 0),
+            (20, 1, 1),
+            (30, 1, 2),
+            (40, 1, 3),
+            (50, 2, 5),
+            (60, 2, 7),
+            (70, 4, 11),
+            (80, 4, 15),
+            (90, 8, 23),
+            (100, 8, 31),
+        ]
+        .map(|(value, step_cost, cumulative_cost)| SkillCostEntry {
+            value,
+            step_cost,
+            cumulative_cost,
+        })
+    );
 }
 
 #[test]

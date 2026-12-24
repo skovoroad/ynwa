@@ -949,7 +949,7 @@ fn check_team_runs_off_the_async_runtime_thread() {
 
 #[test]
 fn map_team_diagnostics_turns_roster_diagnostic_into_invalid_input() {
-    let result = crate::map_team_diagnostics(vec![TeamDiagnostic::Roster(RosterError::Empty)]);
+    let result = super::map_team_diagnostics(vec![TeamDiagnostic::Roster(RosterError::Empty)]);
 
     match result {
         Err(ServiceError::InvalidInput(message)) => {

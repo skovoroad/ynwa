@@ -17,6 +17,6 @@ mod team_id_tests;
 
 pub use fs_compiled_team_repository::{analysis_config, FsCompiledTeamRepository};
 pub use fs_team_storage::{
-    FsPlayerData, FsPlayerStaticUpdate, FsTeamData, FsTeamEntry, FsTeamStorage,
+    FsPlayerData, FsPlayerStaticUpdate, FsStorageError, FsTeamData, FsTeamEntry, FsTeamStorage,
 };
 pub use team_id::validate_team_id;
