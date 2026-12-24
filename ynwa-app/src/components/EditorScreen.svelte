@@ -28,6 +28,7 @@
     type EditorPaneContext,
     type EditorSessionState,
   } from '../editor/session';
+  import CodeEditorPane from './CodeEditorPane.svelte';
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
   import TacticalPitchPane from './TacticalPitchPane.svelte';
@@ -44,7 +45,7 @@
 
   let loading = $state(true);
   let saving = $state(false);
-  let session = $state<EditorSessionState | null>(null);
+  let session = $state.raw<EditorSessionState | null>(null);
   let selectedPlayerNumber = $state(1);
   let leftWidth = $state(LEFT_PANE_DEFAULT_WIDTH);
   let rightWidth = $state(RIGHT_PANE_DEFAULT_WIDTH);
@@ -97,6 +98,8 @@
           team: session.draftTeam,
           selectedPlayerNumber,
           errorPlayerNumbers,
+          diagnostics: session.diagnostics,
+          checkState: session.checkState,
           onSelectPlayer: handleSelectPlayer,
           onPositionsChange: handlePositionsChange,
           onCodeChange: handleCodeChange,
@@ -497,6 +500,14 @@
     >
       {#if centerPane && paneContext}
         {@render centerPane(paneContext)}
+      {:else if paneContext}
+        <CodeEditorPane
+          team={paneContext.team}
+          selectedPlayerNumber={paneContext.selectedPlayerNumber}
+          diagnostics={paneContext.diagnostics}
+          checkState={paneContext.checkState}
+          onCodeChange={paneContext.onCodeChange}
+        />
       {/if}
     </div>
     {#if rightPanelOpen}

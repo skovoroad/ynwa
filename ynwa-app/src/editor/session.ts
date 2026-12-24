@@ -25,6 +25,8 @@ export interface EditorPaneContext {
   team: TeamDetails;
   selectedPlayerNumber: number;
   errorPlayerNumbers: ReadonlySet<number>;
+  diagnostics: CheckTeamResult | null;
+  checkState: CheckButtonState;
   onSelectPlayer: (playerNumber: number) => void;
   onPositionsChange: (team: TeamDetails) => void;
   onCodeChange: (team: TeamDetails) => void;

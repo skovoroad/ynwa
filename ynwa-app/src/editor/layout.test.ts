@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   CENTER_PANE_MIN_WIDTH,
+  CODE_AREA_MIN_HEIGHT,
   COLLAPSED_RAIL_WIDTH,
+  ERRORS_PANE_DEFAULT_HEIGHT,
+  ERRORS_PANE_MAX_HEIGHT,
+  ERRORS_PANE_MIN_HEIGHT,
+  HORIZONTAL_SPLITTER_HEIGHT,
   LEFT_PANE_MIN_WIDTH,
   RIGHT_PANE_MIN_WIDTH,
   SPLITTER_WIDTH,
+  clampErrorsPaneHeight,
   clampLeftPaneWidth,
   clampPaneWidthsForViewport,
   clampRightPaneWidth,
@@ -90,6 +96,69 @@ describe('clampRightPaneWidth', () => {
 
     expect(Number.isFinite(result)).toBe(true);
     expect(result).toBeGreaterThanOrEqual(RIGHT_PANE_MIN_WIDTH);
+  });
+});
+
+describe('clampErrorsPaneHeight', () => {
+  it('uses the documented default, minimum, and maximum heights', () => {
+    expect(ERRORS_PANE_DEFAULT_HEIGHT).toBe(150);
+    expect(ERRORS_PANE_MIN_HEIGHT).toBe(90);
+    expect(ERRORS_PANE_MAX_HEIGHT).toBe(320);
+    expect(CODE_AREA_MIN_HEIGHT).toBe(120);
+  });
+
+  it.each<[string, number, number, number]>([
+    ['tall center keeps desired height', 900, 150, 150],
+    ['tall center clamps to maximum', 900, 1000, 320],
+    ['tall center clamps to minimum', 900, 10, 90],
+    ['medium center preserves code area minimum', 400, 320, 274],
+    ['exact minimum center fits minimum errors height', 216, 200, 90],
+    ['short center preserves code area minimum', 250, 150, 124],
+    ['very short center clamps below minimum preserving code area', 180, 150, 54],
+    ['tiny center returns zero when code area cannot fit', 100, 150, 0],
+    ['zero center returns zero', 0, 150, 0],
+    ['negative center returns zero', -50, 150, 0],
+    ['NaN center returns zero', Number.NaN, 150, 0],
+  ])(
+    '%s',
+    (_label, centerHeight, desiredHeight, expected) => {
+      expect(clampErrorsPaneHeight(centerHeight, desiredHeight)).toBe(expected);
+    },
+  );
+
+  it.each<[string, number, number]>([
+    ['tall center', 900, 900],
+    ['medium center', 400, 400],
+    ['short center', 250, 250],
+    ['tiny center', 100, 100],
+  ])(
+    'never produces NaN or negative heights and preserves the code area on %s',
+    (_label, centerHeight, desiredHeight) => {
+      const result = clampErrorsPaneHeight(centerHeight, desiredHeight);
+
+      expect(Number.isFinite(result)).toBe(true);
+      expect(result).toBeGreaterThanOrEqual(0);
+      expect(result).toBeLessThanOrEqual(ERRORS_PANE_MAX_HEIGHT);
+      if (centerHeight >= ERRORS_PANE_MIN_HEIGHT + HORIZONTAL_SPLITTER_HEIGHT + CODE_AREA_MIN_HEIGHT) {
+        expect(result).toBeGreaterThanOrEqual(ERRORS_PANE_MIN_HEIGHT);
+      }
+      const codeArea = centerHeight - HORIZONTAL_SPLITTER_HEIGHT - result;
+      if (centerHeight >= HORIZONTAL_SPLITTER_HEIGHT + CODE_AREA_MIN_HEIGHT) {
+        expect(codeArea).toBeGreaterThanOrEqual(CODE_AREA_MIN_HEIGHT);
+      }
+    },
+  );
+
+  it.each<[string, number, number]>([
+    ['NaN desired', 900, Number.NaN],
+    ['negative desired', 900, -40],
+    ['infinite desired', 900, Number.POSITIVE_INFINITY],
+  ])('sanitizes %s into a finite clamped height', (_label, centerHeight, desiredHeight) => {
+    const result = clampErrorsPaneHeight(centerHeight, desiredHeight);
+
+    expect(Number.isFinite(result)).toBe(true);
+    expect(result).toBeGreaterThanOrEqual(ERRORS_PANE_MIN_HEIGHT);
+    expect(result).toBeLessThanOrEqual(ERRORS_PANE_MAX_HEIGHT);
   });
 });
 

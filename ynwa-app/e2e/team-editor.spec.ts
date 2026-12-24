@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { messages } from '../src/i18n';
 import type { TeamDetails } from '../src/api/types';
 import {
+  formatDiagnosticText,
+  type DiagnosticLabels,
+} from '../src/editor/codeModel';
+import {
   createMockTeamDetails,
   getCheckTeamCalls,
   getGetTeamCalls,
@@ -114,6 +118,36 @@ async function dragPitchMarker(
   await page.mouse.down();
   await page.mouse.move(end.x, end.y, { steps: 6 });
   await page.mouse.up();
+}
+
+async function clickPitchCell(page: Page, cell: { c: number; r: number }) {
+  const point = await pitchCellPoint(page, cell);
+  await page.mouse.click(point.x, point.y);
+}
+
+async function dragHorizontalSplitter(
+  page: Page,
+  splitterTestId: string,
+  targetY: number,
+) {
+  const splitter = page.getByTestId(splitterTestId);
+  const box = await splitter.boundingBox();
+  expect(box).not.toBeNull();
+  const startX = box!.x + box!.width / 2;
+  const startY = box!.y + box!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX, targetY, { steps: 6 });
+  await page.mouse.up();
+}
+
+function codeDiagnosticLabels(): DiagnosticLabels {
+  return {
+    preamble: messages.editor.code.diagnostic.preamble,
+    line: messages.editor.code.diagnostic.line,
+    player: messages.editor.code.diagnostic.player,
+    handlers: messages.editor.code.handlers,
+  };
 }
 
 test('deferred loading runs the initial check and shows a clean muted indicator', async ({
@@ -592,6 +626,210 @@ test('reassigning the on_ball set-piece taker via the bottom bar swaps roles and
   expect(playerOne?.set_piece_positions['kick off own']).toBe('on_ball');
   expect(playerTen?.set_piece_positions['kick off own']).toBe('B5');
   expect(await getCheckTeamCalls(page)).toHaveLength(1);
+});
+
+test('selecting a player, editing handler and preamble code, checking errors, fixing, dragging the errors splitter, and reverting', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  const playerNine = teamDetails.players.find((player) => player.number === 9)!;
+  playerNine.play_positions.basic = 'J30';
+  playerNine.handlers.i_have_ball = 'decision: pass_to teammate 7';
+  const handlerAndPreambleErrors = {
+    errors: [
+      {
+        location: { scope: 'preamble' as const },
+        severity: 'error' as const,
+        line: 1,
+        col: 1,
+        message: 'preamble boom',
+      },
+      {
+        location: {
+          scope: 'handler' as const,
+          player: 9,
+          handler: 'i_have_ball' as const,
+        },
+        severity: 'error' as const,
+        line: 2,
+        col: 3,
+        message: 'handler boom',
+      },
+    ],
+    warnings: [],
+  };
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [
+      { result: cleanCheckResult },
+      { result: handlerAndPreambleErrors },
+      { result: cleanCheckResult },
+    ],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  await waitForPitchCanvas(page);
+  const checkButton = page.getByTestId('editor-check-btn');
+  const saveButton = page.getByTestId('editor-save-btn');
+  const revertButton = page.getByTestId('editor-revert-btn');
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+
+  await clickPitchCell(page, { c: 10, r: 30 });
+  await expect(page.getByTestId('tactical-pitch-canvas')).toHaveAttribute(
+    'data-selected-player',
+    '9',
+  );
+  await expect(page.getByTestId('code-player-pill')).toHaveText('#09');
+  const handlerTextarea = page.getByTestId('handler-textarea-i_have_ball');
+  await expect(handlerTextarea).toHaveValue('decision: pass_to teammate 7');
+  await expect(saveButton).toBeDisabled();
+
+  await handlerTextarea.fill('decision: pass_to teammate 11');
+  await expect(checkButton).toHaveAttribute('data-check-state', 'stale');
+  await expect(checkButton).toBeEnabled();
+  await expect(saveButton).toBeEnabled();
+  await expect(revertButton).toBeEnabled();
+
+  await page.getByTestId('code-tab-preamble').click();
+  const preambleTextarea = page.getByTestId('preamble-textarea');
+  await expect(preambleTextarea).toHaveValue(teamDetails.preamble);
+  await preambleTextarea.fill('let press_distance = 20');
+  await expect(preambleTextarea).toHaveValue('let press_distance = 20');
+
+  await checkButton.click();
+  await expect(checkButton).toHaveAttribute('data-check-state', 'error');
+  await expect(page.getByTestId('editor-check-error-dot')).toBeVisible();
+  const errorsPanel = page.getByTestId('code-errors-panel');
+  await expect(errorsPanel).toHaveAttribute('data-errors-open', 'true');
+  const labels = codeDiagnosticLabels();
+  const errorItems = page.getByTestId('code-error-item');
+  await expect(errorItems).toHaveCount(2);
+  await expect(errorItems.nth(0)).toHaveText(
+    formatDiagnosticText(handlerAndPreambleErrors.errors[0], labels),
+  );
+  await expect(errorItems.nth(1)).toHaveText(
+    formatDiagnosticText(handlerAndPreambleErrors.errors[1], labels),
+  );
+
+  await page.getByTestId('code-tab-handlers').click();
+  await expect(
+    page.getByTestId('handler-error-badge-i_have_ball'),
+  ).toHaveText('!');
+
+  const initialPanelBox = await errorsPanel.boundingBox();
+  expect(initialPanelBox).not.toBeNull();
+  expect(initialPanelBox!.height).toBeCloseTo(150, 0);
+  const splitterBox = await page
+    .getByTestId('code-errors-splitter')
+    .boundingBox();
+  expect(splitterBox).not.toBeNull();
+  await dragHorizontalSplitter(
+    page,
+    'code-errors-splitter',
+    splitterBox!.y + splitterBox!.height / 2 - 300,
+  );
+  const expandedBox = await errorsPanel.boundingBox();
+  expect(expandedBox).not.toBeNull();
+  expect(expandedBox!.height).toBeCloseTo(320, 0);
+  const splitterBox2 = await page
+    .getByTestId('code-errors-splitter')
+    .boundingBox();
+  expect(splitterBox2).not.toBeNull();
+  await dragHorizontalSplitter(
+    page,
+    'code-errors-splitter',
+    splitterBox2!.y + splitterBox2!.height / 2 + 500,
+  );
+  const collapsedHeightBox = await errorsPanel.boundingBox();
+  expect(collapsedHeightBox).not.toBeNull();
+  expect(collapsedHeightBox!.height).toBeCloseTo(90, 0);
+
+  const fixedHandlerTextarea = page.getByTestId(
+    'handler-textarea-i_have_ball',
+  );
+  await fixedHandlerTextarea.fill('decision: shoot_to_goal');
+  await expect(checkButton).toHaveAttribute('data-check-state', 'stale');
+  await expect(page.getByTestId('editor-check-error-dot')).toHaveCount(0);
+  await checkButton.click();
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+  await expect(page.getByTestId('editor-check-error-dot')).toHaveCount(0);
+  await expect(page.getByTestId('code-error-item')).toHaveCount(0);
+  await expect(
+    page.getByTestId('handler-error-badge-i_have_ball'),
+  ).toHaveCount(0);
+  await page.getByTestId('code-tab-preamble').click();
+  await expect(page.getByTestId('code-errors-clean')).toHaveText(
+    messages.editor.code.cleanStatus,
+  );
+
+  const checksBeforeRevert = await getCheckTeamCalls(page);
+  expect(checksBeforeRevert).toHaveLength(3);
+  await revertButton.click();
+  await page.getByTestId('editor-revert-confirm-btn').click();
+  await expect
+    .poll(async () => (await getCheckTeamCalls(page)).length)
+    .toBe(4);
+  const checkCalls = await getCheckTeamCalls(page);
+  const lastCheckRequest = checkCalls[3] as {
+    request: {
+      preamble: string;
+      players: Array<{ number: number; handlers: Record<string, string> }>;
+    };
+  };
+  expect(lastCheckRequest.request.preamble).toBe(teamDetails.preamble);
+  expect(
+    lastCheckRequest.request.players.find((player) => player.number === 9)
+      ?.handlers.i_have_ball,
+  ).toBe('decision: pass_to teammate 7');
+  await expect(preambleTextarea).toHaveValue(teamDetails.preamble);
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+});
+
+test('saving edited handler and preamble code sends save_team without re-checking', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+    saveTeam: [{}],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  const checkButton = page.getByTestId('editor-check-btn');
+  await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
+
+  await page
+    .getByTestId('handler-textarea-i_have_ball')
+    .fill('decision: shoot_to_goal');
+  await page.getByTestId('code-tab-preamble').click();
+  await page
+    .getByTestId('preamble-textarea')
+    .fill('let press_distance = 21');
+  await page.getByTestId('editor-save-btn').click();
+
+  await expect
+    .poll(async () => (await getSaveTeamCalls(page)).length)
+    .toBe(1);
+  const saveCalls = await getSaveTeamCalls(page);
+  const request = (
+    saveCalls[0] as {
+      request: { team_id: string; team: TeamDetailsLike };
+    }
+  ).request;
+  expect(request.team_id).toBe('arsenal');
+  expect(request.team.preamble).toBe('let press_distance = 21');
+  expect(
+    request.team.players.find((player) => player.number === 1)?.handlers
+      .i_have_ball,
+  ).toBe('decision: shoot_to_goal');
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+  await expect(page.getByTestId('editor-save-btn')).toBeDisabled();
+  await expect(page.getByTestId('editor-revert-btn')).toBeDisabled();
 });
 
 test('save_team error injection shows a localized modal and preserves the draft for retry', async ({

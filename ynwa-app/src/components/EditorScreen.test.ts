@@ -21,6 +21,10 @@ import { formatApiError } from '../i18n/errors';
 import { messages } from '../i18n';
 import { cellToPx, computePitchMetrics } from '../editor/pitchRenderer';
 import {
+  formatDiagnosticText,
+  type DiagnosticLabels,
+} from '../editor/codeModel';
+import {
   cloneTeam,
   toCheckTeamRequest,
   type EditorPaneContext,
@@ -1352,8 +1356,8 @@ describe('EditorScreen tactical pitch integration', () => {
       ),
     ).toBe('1');
     const centerPane = screen.getByTestId('editor-center-pane');
-    expect(centerPane.children).toHaveLength(0);
-    expect(centerPane.textContent?.trim()).toBe('');
+    expect(centerPane.children).toHaveLength(1);
+    expect(within(centerPane).getByTestId('code-editor-pane')).toBeTruthy();
     expect(screen.getByTestId('editor-right-body').children).toHaveLength(0);
     view.unmount();
   });
@@ -1453,6 +1457,197 @@ describe('EditorScreen tactical pitch integration', () => {
       expect(saveButton().disabled).toBe(true);
       expect(revertButton().disabled).toBe(true);
     });
+    view.unmount();
+  });
+});
+
+describe('EditorScreen code editor integration', () => {
+  beforeEach(() => {
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
+    checkTeamMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function diagnosticLabels(): DiagnosticLabels {
+    return {
+      preamble: messages.editor.code.diagnostic.preamble,
+      line: messages.editor.code.diagnostic.line,
+      player: messages.editor.code.diagnostic.player,
+      handlers: messages.editor.code.handlers,
+    };
+  }
+
+  it('renders CodeEditorPane in the center pane by default while the right body stays empty', async () => {
+    const view = await renderLoaded();
+    const centerPane = screen.getByTestId('editor-center-pane');
+
+    expect(centerPane.children).toHaveLength(1);
+    expect(within(centerPane).getByTestId('code-editor-pane')).toBeTruthy();
+    expect(screen.getByTestId('editor-right-body').children).toHaveLength(0);
+    view.unmount();
+  });
+
+  it.each<[string, 'handler' | 'preamble']>([
+    ['handler', 'handler'],
+    ['preamble', 'preamble'],
+  ])(
+    'editing %s code enables actions and clears the red error dot',
+    async (_label, target) => {
+      const view = await renderLoaded({ initialCheck: errorResult() });
+      expect(checkButton().dataset.checkState).toBe('error');
+      expect(screen.getByTestId('editor-check-error-dot')).toBeTruthy();
+
+      if (target === 'handler') {
+        await fireEvent.input(
+          screen.getByTestId('handler-textarea-i_have_ball'),
+          { target: { value: 'decision: stop' } },
+        );
+      } else {
+        await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+        await fireEvent.input(screen.getByTestId('preamble-textarea'), {
+          target: { value: 'let attack_speed = 3' },
+        });
+      }
+
+      expect(checkButton().dataset.checkState).toBe('stale');
+      expect(checkButton().disabled).toBe(false);
+      expect(screen.queryByTestId('editor-check-error-dot')).toBeNull();
+      expect(saveButton().disabled).toBe(false);
+      expect(revertButton().disabled).toBe(false);
+      view.unmount();
+    },
+  );
+
+  it('manual check updates the errors panel and handler and pitch error badges', async () => {
+    const handlerError: CheckTeamResult = {
+      errors: [
+        {
+          location: { scope: 'handler', player: 1, handler: 'i_have_ball' },
+          severity: 'error',
+          line: 1,
+          col: 1,
+          message: 'handler error',
+        },
+      ],
+      warnings: [],
+    };
+    getTeamMock.mockResolvedValue(makeTeam());
+    checkTeamMock
+      .mockResolvedValueOnce(cleanResult())
+      .mockResolvedValueOnce(handlerError);
+    const view = renderEditor();
+    await waitFor(() => {
+      expect(checkButton().dataset.checkState).toBe('ok');
+    });
+    expect(screen.getByTestId('code-errors-panel').dataset.errorsOpen).toBe(
+      'false',
+    );
+    expect(screen.getByTestId('code-errors-status').textContent).toBe('✓');
+
+    await fireEvent.input(
+      screen.getByTestId('handler-textarea-i_have_ball'),
+      { target: { value: 'decision: stop' } },
+    );
+    await fireEvent.click(checkButton());
+    await waitFor(() => {
+      expect(checkButton().dataset.checkState).toBe('error');
+    });
+
+    expect(screen.getByTestId('code-errors-panel').dataset.errorsOpen).toBe(
+      'true',
+    );
+    expect(screen.getByTestId('code-errors-status').textContent).toBe('!');
+    const items = screen.getAllByTestId('code-error-item');
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toBe(
+      formatDiagnosticText(handlerError.errors[0], diagnosticLabels()),
+    );
+    expect(screen.getByTestId('handler-error-badge-i_have_ball')).toBeTruthy();
+
+    await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
+    expect(screen.getByTestId('pitch-taker-error-dot')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('saving edited handler and preamble code persists it without re-checking', async () => {
+    getTeamMock.mockResolvedValue(makeTeam());
+    checkTeamMock.mockResolvedValue(cleanResult());
+    saveTeamMock.mockResolvedValue(undefined);
+    const view = renderEditor();
+    await waitFor(() => {
+      expect(checkButton().dataset.checkState).toBe('ok');
+    });
+
+    await fireEvent.input(
+      screen.getByTestId('handler-textarea-i_have_ball'),
+      { target: { value: 'decision: pass_to teammate 7' } },
+    );
+    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
+      target: { value: 'let attack_speed = 9' },
+    });
+    await fireEvent.click(saveButton());
+    await waitFor(() => {
+      expect(saveTeamMock).toHaveBeenCalledTimes(1);
+    });
+
+    const savedTeam = saveTeamMock.mock.calls[0][1];
+    expect(savedTeam.preamble).toBe('let attack_speed = 9');
+    expect(savedTeam.players[0].handlers.i_have_ball).toBe(
+      'decision: pass_to teammate 7',
+    );
+    expect(checkTeamMock).toHaveBeenCalledTimes(1);
+    expect(saveButton().disabled).toBe(true);
+    expect(revertButton().disabled).toBe(true);
+    view.unmount();
+  });
+
+  it('confirming revert restores saved handler and preamble code and re-runs checkTeam', async () => {
+    getTeamMock.mockResolvedValue(makeTeam());
+    checkTeamMock.mockResolvedValue(cleanResult());
+    const view = renderEditor();
+    await waitFor(() => {
+      expect(checkButton().dataset.checkState).toBe('ok');
+    });
+
+    await fireEvent.input(
+      screen.getByTestId('handler-textarea-i_have_ball'),
+      { target: { value: 'decision: stop' } },
+    );
+    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
+      target: { value: 'let attack_speed = 9' },
+    });
+    expect((screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value).toBe(
+      'let attack_speed = 9',
+    );
+
+    await fireEvent.click(revertButton());
+    await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
+    await waitFor(() => {
+      expect(checkTeamMock).toHaveBeenCalledTimes(2);
+    });
+    expect(checkTeamMock.mock.calls[1][0]).toEqual(
+      toCheckTeamRequest(makeTeam()),
+    );
+    expect((screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value).toBe(
+      'let attack_speed = 2',
+    );
+    await fireEvent.click(screen.getByTestId('code-tab-handlers'));
+    expect(
+      (screen.getByTestId('handler-textarea-i_have_ball') as HTMLTextAreaElement)
+        .value,
+    ).toBe('decision: shoot_to_goal');
+    await waitFor(() => {
+      expect(checkButton().dataset.checkState).toBe('ok');
+    });
+    expect(screen.getByTestId('code-errors-status').textContent).toBe('✓');
+    expect(saveButton().disabled).toBe(true);
+    expect(revertButton().disabled).toBe(true);
     view.unmount();
   });
 });

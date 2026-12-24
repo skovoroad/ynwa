@@ -7,6 +7,11 @@ export const LEFT_PANE_MAX_RATIO = 0.54;
 export const RIGHT_PANE_MAX_RATIO = 0.44;
 export const SPLITTER_WIDTH = 5;
 export const COLLAPSED_RAIL_WIDTH = 34;
+export const ERRORS_PANE_DEFAULT_HEIGHT = 150;
+export const ERRORS_PANE_MIN_HEIGHT = 90;
+export const ERRORS_PANE_MAX_HEIGHT = 320;
+export const CODE_AREA_MIN_HEIGHT = 120;
+export const HORIZONTAL_SPLITTER_HEIGHT = 6;
 
 export interface PaneWidths {
   leftWidth: number;
@@ -66,6 +71,23 @@ export function clampRightPaneWidth(
   );
   const lower = Math.min(RIGHT_PANE_MIN_WIDTH, upper);
   return clamp(sanitizeNonNegative(rightWidth), lower, upper);
+}
+
+export function clampErrorsPaneHeight(
+  centerHeight: number,
+  desiredHeight: number,
+): number {
+  if (!Number.isFinite(centerHeight) || centerHeight <= 0) {
+    return 0;
+  }
+  const available =
+    centerHeight - HORIZONTAL_SPLITTER_HEIGHT - CODE_AREA_MIN_HEIGHT;
+  const upper = Math.max(0, Math.min(ERRORS_PANE_MAX_HEIGHT, available));
+  const lower = Math.min(ERRORS_PANE_MIN_HEIGHT, upper);
+  const desired = Number.isNaN(desiredHeight)
+    ? lower
+    : Math.max(0, desiredHeight);
+  return clamp(desired, lower, upper);
 }
 
 export function clampPaneWidthsForViewport(
