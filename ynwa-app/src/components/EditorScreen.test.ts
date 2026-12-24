@@ -8,7 +8,12 @@ import {
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EditorScreen from './EditorScreen.svelte';
-import { getTeam, saveTeam } from '../api/teams';
+import {
+  getSkillBudgetRules,
+  getTeam,
+  saveTeam,
+  saveTeamSkills,
+} from '../api/teams';
 import { checkTeam } from '../api/simulation';
 import type {
   CheckDiagnostic,
@@ -30,10 +35,13 @@ import {
   type EditorPaneContext,
 } from '../editor/session';
 import { SKILL_IDS } from '../editor/skillsModel';
+import { formatGridCell } from '../editor/pitchModel';
 
 vi.mock('../api/teams', () => ({
   getTeam: vi.fn(),
   saveTeam: vi.fn(),
+  getSkillBudgetRules: vi.fn(),
+  saveTeamSkills: vi.fn(),
 }));
 
 vi.mock('../api/simulation', () => ({
@@ -42,6 +50,8 @@ vi.mock('../api/simulation', () => ({
 
 const getTeamMock = vi.mocked(getTeam);
 const saveTeamMock = vi.mocked(saveTeam);
+const getSkillBudgetRulesMock = vi.mocked(getSkillBudgetRules);
+const saveTeamSkillsMock = vi.mocked(saveTeamSkills);
 const checkTeamMock = vi.mocked(checkTeam);
 
 const teamSummary: TeamSummary = {
@@ -65,6 +75,7 @@ function makeTeam(): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
+    skill_budget: 500,
     preamble: 'let attack_speed = 2',
     players: [
       {
@@ -102,6 +113,62 @@ function makeTeam(): TeamDetails {
         },
       },
     ],
+  };
+}
+
+function skillRulesFixture(): SkillBudgetRules {
+  const rows = [
+    [10, 0, 0],
+    [20, 1, 1],
+    [30, 1, 2],
+    [40, 1, 3],
+    [50, 2, 5],
+    [60, 2, 7],
+    [70, 4, 11],
+    [80, 4, 15],
+    [90, 8, 23],
+    [100, 8, 31],
+  ] as const;
+  return {
+    preset_budgets: [300, 500, 750, 1000, null],
+    cost_table: rows.map(([value, step_cost, cumulative_cost]) => ({
+      value,
+      step_cost,
+      cumulative_cost,
+    })),
+  };
+}
+
+function makeFullTeam(): TeamDetails {
+  return {
+    team_id: 'arsenal',
+    display_name: 'Arsenal',
+    skill_budget: 500,
+    preamble: 'let attack_speed = 2',
+    players: Array.from({ length: 11 }, (_, index) => {
+      const number = index + 1;
+      return {
+        number,
+        name: `Player ${number}`,
+        static_attributes: {
+          speed_rate: 50,
+          reaction_rate: 50,
+          tackle_rate: 50,
+          shot_power: 50,
+          shot_accuracy: 50,
+        },
+        play_positions: {
+          basic: formatGridCell({ c: number, r: number + 2 }),
+          attack: formatGridCell({ c: number + 11, r: number + 20 }),
+          defence: formatGridCell({ c: number, r: number }),
+        },
+        set_piece_positions: {
+          'kick off own':
+            number === 1 ? 'on_ball' : formatGridCell({ c: number, r: number + 10 }),
+        },
+        handlers: makeHandlers(),
+      };
+    }),
   };
 }
 
@@ -378,9 +445,11 @@ async function renderLoaded(
     withSnippets?: boolean;
     initialCheck?: CheckTeamResult;
     centerPane?: ReturnType<typeof createTeamProbe>;
+    team?: TeamDetails;
   } = {},
 ) {
-  getTeamMock.mockResolvedValue(makeTeam());
+  getTeamMock.mockResolvedValue(options.team ?? makeTeam());
+  getSkillBudgetRulesMock.mockResolvedValue(skillRulesFixture());
   checkTeamMock.mockResolvedValue(options.initialCheck ?? cleanResult());
   const view = renderEditor({
     withSnippets: options.withSnippets,
@@ -423,17 +492,23 @@ describe('EditorScreen shell layout', () => {
     ).toBeTruthy();
 
     const toolbarButtons = within(toolbar).getAllByRole('button');
-    expect(toolbarButtons).toHaveLength(4);
+    expect(toolbarButtons).toHaveLength(5);
     expect(toolbarButtons.map((button) => button.textContent?.trim())).toEqual([
+      messages.editor.skills.toolbarButton,
       messages.editor.check,
       messages.editor.save,
       messages.editor.revert,
       messages.editor.back,
     ]);
-    expect(toolbarButtons[0]).toBe(checkButton());
-    expect(toolbarButtons[1]).toBe(saveButton());
-    expect(toolbarButtons[2]).toBe(revertButton());
-    expect(toolbarButtons[3]).toBe(backButton());
+    const skillsButton = screen.getByTestId(
+      'editor-toolbar-skills',
+    ) as HTMLButtonElement;
+    expect(toolbarButtons[0]).toBe(skillsButton);
+    expect(skillsButton.disabled).toBe(true);
+    expect(toolbarButtons[1]).toBe(checkButton());
+    expect(toolbarButtons[2]).toBe(saveButton());
+    expect(toolbarButtons[3]).toBe(revertButton());
+    expect(toolbarButtons[4]).toBe(backButton());
     const actions = within(toolbar).getByTestId('editor-toolbar-actions');
     expect(within(actions).getAllByRole('button')).toEqual([
       checkButton(),
@@ -442,8 +517,9 @@ describe('EditorScreen shell layout', () => {
     ]);
     expect((actions as HTMLElement).style.right).toBe('285px');
     expect(within(right).getByTestId('editor-back-btn')).toBe(backButton());
-    expect(left.children).toHaveLength(1);
+    expect(left.children).toHaveLength(2);
     expect(left.children[0]).toBe(teamName);
+    expect(left.children[1]).toBe(skillsButton);
     expect(toolbar.querySelectorAll('select, input, textarea')).toHaveLength(0);
 
     const workspace = screen.getByTestId('editor-workspace');
@@ -1810,6 +1886,171 @@ describe('EditorScreen skills inspector integration', () => {
     expect(screen.getByTestId('inspector-skills-pane')).toBeTruthy();
     expectInspectorFor(9);
     expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(5);
+    view.unmount();
+  });
+});
+
+describe('EditorScreen skills modal integration', () => {
+  beforeEach(() => {
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
+    getSkillBudgetRulesMock.mockReset();
+    saveTeamSkillsMock.mockReset();
+    checkTeamMock.mockReset();
+    saveTeamSkillsMock.mockResolvedValue(undefined);
+    installPitchLayout();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('opens the modal from the toolbar and inspector buttons with the active player preselected', async () => {
+    const view = await renderLoaded({ team: makeFullTeam() });
+    const skillsButton = screen.getByTestId(
+      'editor-toolbar-skills',
+    ) as HTMLButtonElement;
+    expect(skillsButton.textContent?.trim()).toBe(
+      messages.editor.skills.toolbarButton,
+    );
+    expect(skillsButton.disabled).toBe(false);
+
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+    await pitchPointer(canvas, 'pointerDown', { c: 9, r: 11 });
+    await pitchPointer(canvas, 'pointerUp', { c: 9, r: 11 });
+    expect(canvas.getAttribute('data-selected-player')).toBe('9');
+
+    await fireEvent.click(skillsButton);
+    expect(screen.getByTestId('skills-modal')).toBeTruthy();
+    expect(screen.getByTestId('skills-detail-title').textContent?.trim()).toBe(
+      messages.editor.skills.playerTitle(9, 'Player 9'),
+    );
+    await fireEvent.click(screen.getByTestId('skills-cancel-btn'));
+    expect(screen.queryByTestId('skills-modal')).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('inspector-edit-skills'));
+    expect(screen.getByTestId('skills-modal')).toBeTruthy();
+    expect(screen.getByTestId('skills-detail-title').textContent?.trim()).toBe(
+      messages.editor.skills.playerTitle(9, 'Player 9'),
+    );
+    await fireEvent.click(screen.getByTestId('skills-modal-close'));
+    expect(screen.queryByTestId('skills-modal')).toBeNull();
+    view.unmount();
+  });
+
+  it('saves skills immediately while preserving unsaved position and code edits so main revert keeps the saved skills', async () => {
+    const view = await renderLoaded({ team: makeFullTeam() });
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    await dragPitchMarker(canvas, { c: 9, r: 11 }, { c: 9, r: 20 });
+    expect(canvas.getAttribute('data-selected-player')).toBe('9');
+    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
+      target: { value: 'let draft_preamble = true' },
+    });
+    expect(revertButton().disabled).toBe(false);
+
+    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
+    expect(screen.getByTestId('skills-modal')).toBeTruthy();
+    await fireEvent.click(screen.getByTestId('skill-cube-speed_rate-100'));
+    await fireEvent.click(screen.getByTestId('skills-save-btn'));
+
+    await waitFor(() => {
+      expect(saveTeamSkillsMock).toHaveBeenCalledTimes(1);
+    });
+    const [savedTeamId, savedUpdates] = saveTeamSkillsMock.mock.calls[0];
+    expect(savedTeamId).toBe('arsenal');
+    expect(savedUpdates).toHaveLength(11);
+    expect(
+      savedUpdates.find((update) => update.number === 9)!.static_attributes
+        .speed_rate,
+    ).toBe(100);
+    await waitFor(() => {
+      expect(screen.queryByTestId('skills-modal')).toBeNull();
+    });
+    expect(saveTeamMock).not.toHaveBeenCalled();
+    expect(saveButton().disabled).toBe(false);
+    expect(revertButton().disabled).toBe(false);
+    expect(
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+    ).toBe('100');
+
+    const checkCallsBeforeRevert = checkTeamMock.mock.calls.length;
+    await fireEvent.click(revertButton());
+    await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
+    await waitFor(() => {
+      expect(checkTeamMock.mock.calls.length).toBe(checkCallsBeforeRevert + 1);
+    });
+    expect(saveButton().disabled).toBe(true);
+    expect(revertButton().disabled).toBe(true);
+    expect(
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+    ).toBe('100');
+    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    expect(
+      (screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value,
+    ).toBe('let attack_speed = 2');
+    view.unmount();
+  });
+
+  it('keeps the modal open with the draft on save errors and discards edits on cancel', async () => {
+    const error = { code: 'STORAGE_ERROR', message: 'disk full' };
+    saveTeamSkillsMock.mockRejectedValue(error);
+    const view = await renderLoaded({ team: makeFullTeam() });
+
+    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
+    await fireEvent.click(screen.getByTestId('skill-cube-speed_rate-100'));
+    await fireEvent.click(screen.getByTestId('skills-save-btn'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('skills-validation-msg').textContent?.trim(),
+      ).toBe(formatApiError(error, messages.editor.skills.saveErrors));
+    });
+    expect(screen.getByTestId('skills-modal')).toBeTruthy();
+    expect(
+      screen.getByTestId('skill-value-speed_rate').textContent?.trim(),
+    ).toBe('100');
+    expect(
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+    ).toBe('50');
+
+    await fireEvent.click(screen.getByTestId('skills-cancel-btn'));
+    expect(screen.queryByTestId('skills-modal')).toBeNull();
+    expect(
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+    ).toBe('50');
+
+    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
+    expect(
+      screen.getByTestId('skill-value-speed_rate').textContent?.trim(),
+    ).toBe('50');
+    view.unmount();
+  });
+
+  it('discards a late saveTeamSkills response after exiting while the modal save is in flight', async () => {
+    const pending = deferred<void>();
+    saveTeamSkillsMock.mockReturnValue(pending.promise);
+    const view = await renderLoaded({ team: makeFullTeam() });
+
+    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
+    await fireEvent.click(screen.getByTestId('skill-cube-speed_rate-100'));
+    await fireEvent.click(screen.getByTestId('skills-save-btn'));
+    await waitFor(() => {
+      expect(saveTeamSkillsMock).toHaveBeenCalledTimes(1);
+    });
+
+    await fireEvent.click(screen.getByTestId('editor-back-btn'));
+    expect(view.onexit).toHaveBeenCalledTimes(1);
+    pending.resolve(undefined);
+    await tick();
+    await waitFor(() => {
+      expect(saveTeamSkillsMock).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+    ).toBe('50');
     view.unmount();
   });
 });

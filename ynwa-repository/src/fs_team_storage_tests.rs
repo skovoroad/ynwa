@@ -4,7 +4,9 @@ use ynwa_core::repository::{PlayerStatic, PlayerTactical};
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::team::PlayerSource;
 
-use crate::fs_team_storage::{FsPlayerData, FsTeamData, FsTeamEntry, FsTeamStorage};
+use crate::fs_team_storage::{
+    FsPlayerData, FsPlayerStaticUpdate, FsTeamData, FsTeamEntry, FsTeamStorage,
+};
 
 fn static_data(
     name: &str,
@@ -61,6 +63,7 @@ fn player(number: u32, handler: &str) -> FsPlayerData {
 fn team(display_name: &str, preamble: &str) -> FsTeamData {
     FsTeamData {
         display_name: display_name.to_string(),
+        skill_budget: Some(500),
         preamble: preamble.to_string(),
         players: (1..=11)
             .map(|number| player(number, "decision: stop"))
@@ -70,6 +73,7 @@ fn team(display_name: &str, preamble: &str) -> FsTeamData {
 
 fn assert_team_eq(actual: &FsTeamData, expected: &FsTeamData) {
     assert_eq!(actual.display_name, expected.display_name);
+    assert_eq!(actual.skill_budget, expected.skill_budget);
     assert_eq!(actual.preamble, expected.preamble);
     for (index, (actual_player, expected_player)) in actual
         .players
@@ -171,6 +175,7 @@ fn save_load_round_trip_including_uncompilable_draft() {
 
     let draft = FsTeamData {
         display_name: "Draft Team".to_string(),
+        skill_budget: Some(500),
         preamble: "this is not valid footballscript !!!".to_string(),
         players: (1..=11)
             .map(|number| player(number, "also not valid footballscript"))
@@ -356,6 +361,7 @@ fn load_team_rejects_player_number_mismatch() {
 fn partial_team(display_name: &str, numbers: &[u32], handler: &str) -> FsTeamData {
     FsTeamData {
         display_name: display_name.to_string(),
+        skill_budget: Some(500),
         preamble: String::new(),
         players: numbers
             .iter()
@@ -658,4 +664,230 @@ fn load_team_parses_multiple_set_piece_positions() {
         Some("D4")
     );
     assert!(!positions.contains_key("corner own right"));
+}
+
+#[test]
+fn skill_budget_round_trips_numeric_and_unlimited_values_in_meta_toml() {
+    let cases = [
+        (Some(300u32), "skill_budget = 300"),
+        (Some(500u32), "skill_budget = 500"),
+        (None, "skill_budget = \"unlimited\""),
+    ];
+
+    for (budget, expected_line) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new(tmp.path());
+        let mut data = team("Team", "");
+        data.skill_budget = budget;
+
+        storage.save_team("t", &data).unwrap();
+
+        let meta = fs::read_to_string(tmp.path().join("t/meta.toml")).unwrap();
+        assert!(
+            meta.lines().any(|line| line.trim() == expected_line),
+            "meta.toml must contain {expected_line:?}, got:\n{meta}"
+        );
+        let loaded = storage.load_team("t").unwrap();
+        assert_eq!(loaded.skill_budget, budget);
+        assert_team_eq(&loaded, &data);
+    }
+}
+
+#[test]
+fn load_team_rejects_missing_or_invalid_skill_budget_in_meta_toml() {
+    let invalid_meta_files = [
+        "display_name = \"Team\"\n",
+        "display_name = \"Team\"\nskill_budget = \"unlimited!\"\n",
+        "display_name = \"Team\"\nskill_budget = \"500\"\n",
+        "display_name = \"Team\"\nskill_budget = -1\n",
+        "display_name = \"Team\"\nskill_budget = true\n",
+        "display_name = \"Team\"\nskill_budget = [500]\n",
+    ];
+
+    for meta in invalid_meta_files {
+        let tmp = tempfile::tempdir().unwrap();
+        let storage = FsTeamStorage::new(tmp.path());
+        storage.save_team("t", &team("Team", "")).unwrap();
+        fs::write(tmp.path().join("t/meta.toml"), meta).unwrap();
+
+        let error = storage.load_team("t").err().expect("must reject meta.toml");
+        assert!(
+            error.contains("meta.toml"),
+            "error should name meta.toml for {meta:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn save_team_skills_updates_only_static_attributes_and_preserves_other_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new(tmp.path());
+    let mut data = team("Team Name", "let preamble = 1");
+    data.skill_budget = Some(750);
+    data.players[0].static_data = static_data("Goalkeeper", 90, 50, 50, 50, 50);
+    data.players[8].static_data = static_data("Striker", 50, 70, 40, 80, 60);
+    storage.save_team("t", &data).unwrap();
+
+    let untouched_paths = [
+        "t/meta.toml",
+        "t/preamble.fs",
+        "t/players/02/static.toml",
+        "t/players/01/tactical.toml",
+        "t/players/01/i_have_ball.fs",
+        "t/players/01/opponent_has_set_piece.fs",
+        "t/players/09/tactical.toml",
+    ];
+    let before: Vec<(String, Vec<u8>)> = untouched_paths
+        .iter()
+        .map(|path| (path.to_string(), fs::read(tmp.path().join(path)).unwrap()))
+        .collect();
+
+    let updates = [
+        FsPlayerStaticUpdate {
+            number: 1,
+            reaction_rate: 70,
+            speed_rate: 60,
+            tackle_rate: 50,
+            shot_power: 40,
+            shot_accuracy: 30,
+        },
+        FsPlayerStaticUpdate {
+            number: 9,
+            reaction_rate: 80,
+            speed_rate: 90,
+            tackle_rate: 60,
+            shot_power: 100,
+            shot_accuracy: 70,
+        },
+    ];
+    storage.save_team_skills("t", &updates).unwrap();
+
+    for (path, expected) in &before {
+        assert_eq!(
+            &fs::read(tmp.path().join(path)).unwrap(),
+            expected,
+            "{path} must stay untouched"
+        );
+    }
+
+    let loaded = storage.load_team("t").unwrap();
+    assert_eq!(loaded.skill_budget, Some(750));
+    assert_eq!(loaded.display_name, "Team Name");
+    assert_eq!(loaded.preamble, "let preamble = 1");
+    assert_eq!(loaded.players[0].static_data.name, "Goalkeeper");
+    assert_eq!(loaded.players[0].static_data.reaction_rate, 70);
+    assert_eq!(loaded.players[0].static_data.speed_rate, 60);
+    assert_eq!(loaded.players[0].static_data.tackle_rate, 50);
+    assert_eq!(loaded.players[0].static_data.shot_power, 40);
+    assert_eq!(loaded.players[0].static_data.shot_accuracy, 30);
+    assert_eq!(loaded.players[8].static_data.name, "Striker");
+    assert_eq!(loaded.players[8].static_data.reaction_rate, 80);
+    assert_eq!(loaded.players[8].static_data.speed_rate, 90);
+    assert_eq!(loaded.players[8].static_data.tackle_rate, 60);
+    assert_eq!(loaded.players[8].static_data.shot_power, 100);
+    assert_eq!(loaded.players[8].static_data.shot_accuracy, 70);
+    assert_eq!(loaded.players[1].static_data.reaction_rate, 50);
+}
+
+#[test]
+fn save_team_skills_rejects_invalid_inputs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage = FsTeamStorage::new(tmp.path());
+    storage.save_team("t", &team("Team", "")).unwrap();
+
+    let valid_update = FsPlayerStaticUpdate {
+        number: 1,
+        reaction_rate: 50,
+        speed_rate: 50,
+        tackle_rate: 50,
+        shot_power: 50,
+        shot_accuracy: 50,
+    };
+
+    assert!(storage
+        .save_team_skills("../escape", std::slice::from_ref(&valid_update))
+        .is_err());
+    for number in [0u32, 12] {
+        let update = FsPlayerStaticUpdate {
+            number,
+            ..valid_update.clone()
+        };
+        assert!(
+            storage.save_team_skills("t", &[update]).is_err(),
+            "number {number} must be rejected"
+        );
+    }
+    let duplicate = [
+        FsPlayerStaticUpdate {
+            number: 1,
+            reaction_rate: 60,
+            ..valid_update.clone()
+        },
+        FsPlayerStaticUpdate {
+            number: 1,
+            reaction_rate: 70,
+            ..valid_update.clone()
+        },
+    ];
+    assert!(storage.save_team_skills("t", &duplicate).is_err());
+    for rate in [0u32, 9, 101, 55] {
+        let update = FsPlayerStaticUpdate {
+            reaction_rate: rate,
+            ..valid_update.clone()
+        };
+        assert!(
+            storage.save_team_skills("t", &[update]).is_err(),
+            "rate {rate} must be rejected"
+        );
+    }
+    let missing = FsPlayerStaticUpdate {
+        number: 11,
+        ..valid_update.clone()
+    };
+    assert!(storage.save_team_skills("missing", &[missing]).is_err());
+}
+
+#[test]
+fn built_in_teams_load_with_valid_budgets_and_discrete_step_10_skills() {
+    let teams_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../teams");
+    let storage = FsTeamStorage::new(&teams_dir);
+
+    let entries = storage.list_teams().unwrap();
+    assert_eq!(
+        entries.len(),
+        8,
+        "expected 8 built-in teams, got: {:?}",
+        entries
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect::<Vec<_>>()
+    );
+    for entry in entries {
+        let team = storage
+            .load_team(&entry.id)
+            .unwrap_or_else(|error| panic!("{}: {error}", entry.id));
+        assert_eq!(
+            team.skill_budget,
+            Some(500),
+            "{}: built-in team must have skill_budget = 500",
+            entry.id
+        );
+        assert_eq!(team.players.len(), 11, "{}", entry.id);
+        for player in &team.players {
+            let number = player.tactical.number;
+            for (label, rate) in [
+                ("reaction_rate", player.static_data.reaction_rate),
+                ("speed_rate", player.static_data.speed_rate),
+                ("tackle_rate", player.static_data.tackle_rate),
+                ("shot_power", player.static_data.shot_power),
+                ("shot_accuracy", player.static_data.shot_accuracy),
+            ] {
+                assert!(
+                    (10..=100).contains(&rate) && rate % 10 == 0,
+                    "{}: player {number} {label} = {rate} must be a discrete multiple of 10",
+                    entry.id
+                );
+            }
+        }
+    }
 }

@@ -2,6 +2,7 @@ import type {
   CheckTeamRequest,
   CheckTeamResult,
   HandlerId,
+  PlayerSkillsUpdate,
   TeamDetails,
   TeamPlayer,
 } from '../api/types';
@@ -72,6 +73,7 @@ export function cloneTeam(team: TeamDetails): TeamDetails {
   return {
     team_id: team.team_id,
     display_name: team.display_name,
+    skill_budget: team.skill_budget,
     preamble: team.preamble,
     players: team.players.map(clonePlayer),
   };
@@ -165,5 +167,35 @@ export function applyRevert(state: EditorSessionState): RevertResult {
       draftTeam: cloneTeam(state.savedTeam),
       isDirty: false,
     },
+  };
+}
+
+function applySkillUpdates(
+  team: TeamDetails,
+  updatesByNumber: ReadonlyMap<number, PlayerSkillsUpdate['static_attributes']>,
+): TeamDetails {
+  const cloned = cloneTeam(team);
+  return {
+    ...cloned,
+    players: cloned.players.map((player) => {
+      const attributes = updatesByNumber.get(player.number);
+      return attributes
+        ? { ...player, static_attributes: { ...attributes } }
+        : player;
+    }),
+  };
+}
+
+export function applySkillsSaved(
+  state: EditorSessionState,
+  updates: PlayerSkillsUpdate[],
+): EditorSessionState {
+  const updatesByNumber = new Map(
+    updates.map((update) => [update.number, update.static_attributes]),
+  );
+  return {
+    ...state,
+    savedTeam: applySkillUpdates(state.savedTeam, updatesByNumber),
+    draftTeam: applySkillUpdates(state.draftTeam, updatesByNumber),
   };
 }

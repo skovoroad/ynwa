@@ -1,8 +1,19 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { getTeam, saveTeam } from '../api/teams';
+  import {
+  getSkillBudgetRules,
+  getTeam,
+  saveTeam,
+  saveTeamSkills,
+} from '../api/teams';
   import { checkTeam } from '../api/simulation';
-  import type { CheckTeamResult, TeamDetails, TeamSummary } from '../api/types';
+  import type {
+  CheckTeamResult,
+  PlayerSkillsUpdate,
+  SkillBudgetRules,
+  TeamDetails,
+  TeamSummary,
+} from '../api/types';
   import { messages } from '../i18n';
   import { formatApiError } from '../i18n/errors';
   import {
@@ -19,6 +30,7 @@
     applyCheckResult,
     applyRevert,
     applySaveSuccess,
+    applySkillsSaved,
     cloneTeam,
     getErrorPlayerNumbers,
     markCodeEdited,
@@ -32,6 +44,7 @@
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
   import SkillsInspectorPane from './SkillsInspectorPane.svelte';
+  import SkillsModal from './SkillsModal.svelte';
   import TacticalPitchPane from './TacticalPitchPane.svelte';
 
   interface Props {
@@ -47,6 +60,8 @@
   let loading = $state(true);
   let saving = $state(false);
   let session = $state.raw<EditorSessionState | null>(null);
+  let budgetRules = $state<SkillBudgetRules | null>(null);
+  let skillsModalOpen = $state(false);
   let selectedPlayerNumber = $state(1);
   let leftWidth = $state(LEFT_PANE_DEFAULT_WIDTH);
   let rightWidth = $state(RIGHT_PANE_DEFAULT_WIDTH);
@@ -75,6 +90,7 @@
   } | null = null;
 
   let teamName = $derived(session?.draftTeam.display_name ?? team.display_name);
+  let skillsButtonDisabled = $derived(loading || !session || !budgetRules);
   let actionsRightInset = $derived(rightWidth + SPLITTER_WIDTH);
   let checkState = $derived<CheckButtonState>(session?.checkState ?? 'idle');
   let checkDisabled = $derived(
@@ -111,12 +127,13 @@
   function loadTeam() {
     const seq = ++loadSeq;
     loading = true;
-    getTeam(team.team_id)
-      .then((loaded) => {
+    Promise.all([getTeam(team.team_id), getSkillBudgetRules()])
+      .then(([loaded, rules]) => {
         if (!active || seq !== loadSeq) {
           return;
         }
         selectedPlayerNumber = 1;
+        budgetRules = rules ?? null;
         session = {
           savedTeam: cloneTeam(loaded),
           draftTeam: cloneTeam(loaded),
@@ -222,6 +239,29 @@
     }
   }
 
+  function openSkillsModal() {
+    if (skillsButtonDisabled || !session || !budgetRules) {
+      return;
+    }
+    skillsModalOpen = true;
+  }
+
+  function closeSkillsModal() {
+    skillsModalOpen = false;
+  }
+
+  async function handleSaveSkills(updates: PlayerSkillsUpdate[]) {
+    if (!session) {
+      return;
+    }
+    await saveTeamSkills(session.draftTeam.team_id, updates);
+    if (!active || !session) {
+      return;
+    }
+    session = applySkillsSaved(session, updates);
+    skillsModalOpen = false;
+  }
+
   function openRevertConfirm() {
     if (revertDisabled) {
       return;
@@ -270,6 +310,7 @@
     errorModal = null;
     revertConfirmOpen = false;
     exitConfirmOpen = false;
+    skillsModalOpen = false;
     onexit?.();
   }
 
@@ -413,6 +454,15 @@
       <span class="editor-team-name" data-testid="editor-team-name">
         {teamName}
       </span>
+      <button
+        type="button"
+        class="btn-ghost editor-action-btn editor-toolbar-skills-btn"
+        data-testid="editor-toolbar-skills"
+        disabled={skillsButtonDisabled}
+        onclick={openSkillsModal}
+      >
+        {messages.editor.skills.toolbarButton}
+      </button>
     </div>
     <div
       class="toolbar-group toolbar-group-right"
@@ -542,6 +592,7 @@
             <SkillsInspectorPane
               team={paneContext.team}
               selectedPlayerNumber={paneContext.selectedPlayerNumber}
+              onEdit={openSkillsModal}
             />
           {/if}
         </div>
@@ -565,6 +616,15 @@
     {/if}
   </div>
 
+  {#if skillsModalOpen && session && budgetRules}
+    <SkillsModal
+      team={session.draftTeam}
+      activePlayerNumber={selectedPlayerNumber}
+      rules={budgetRules}
+      onsave={handleSaveSkills}
+      oncancel={closeSkillsModal}
+    />
+  {/if}
   <EditorErrorModal
     open={errorModal !== null}
     message={errorModal?.message ?? ''}

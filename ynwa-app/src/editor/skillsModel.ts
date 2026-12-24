@@ -1,4 +1,9 @@
-import type { PlayerStaticAttributes } from '../api/types';
+import type {
+  PlayerStaticAttributes,
+  SkillBudgetRules,
+  SkillCostEntry,
+  TeamPlayer,
+} from '../api/types';
 
 export type SkillId = keyof PlayerStaticAttributes;
 
@@ -55,4 +60,83 @@ export function buildSkillSegments(value: number): SkillSegment[] {
     filled: value >= tier,
     color: SKILL_LEVEL_COLORS[index],
   }));
+}
+
+function findSkillCostEntry(
+  rules: SkillBudgetRules,
+  value: number,
+): SkillCostEntry | undefined {
+  if (rules.cost_table.length === 0) {
+    return undefined;
+  }
+  const exact = rules.cost_table.find((entry) => entry.value === value);
+  if (exact) {
+    return exact;
+  }
+  const lower = rules.cost_table
+    .filter((entry) => entry.value <= value)
+    .reduce<SkillCostEntry | undefined>(
+      (best, entry) =>
+        best === undefined || entry.value > best.value ? entry : best,
+      undefined,
+    );
+  return lower ?? rules.cost_table[0];
+}
+
+export function getSkillCumulativeCost(
+  rules: SkillBudgetRules,
+  value: number,
+): number {
+  return findSkillCostEntry(rules, value)?.cumulative_cost ?? 0;
+}
+
+export function getSkillStepCost(
+  rules: SkillBudgetRules,
+  value: number,
+): number {
+  return findSkillCostEntry(rules, value)?.step_cost ?? 0;
+}
+
+export function getPlayerSkillCost(
+  attributes: PlayerStaticAttributes,
+  rules: SkillBudgetRules,
+): number {
+  return SKILL_IDS.reduce(
+    (total, skillId) =>
+      total + getSkillCumulativeCost(rules, attributes[skillId]),
+    0,
+  );
+}
+
+export function getSkillTeamCost(
+  players: readonly TeamPlayer[],
+  skillId: SkillId,
+  rules: SkillBudgetRules,
+): number {
+  return players.reduce(
+    (total, player) =>
+      total + getSkillCumulativeCost(rules, player.static_attributes[skillId]),
+    0,
+  );
+}
+
+export function getTeamSkillCost(
+  players: readonly TeamPlayer[],
+  rules: SkillBudgetRules,
+): number {
+  return players.reduce(
+    (total, player) => total + getPlayerSkillCost(player.static_attributes, rules),
+    0,
+  );
+}
+
+export function getMaxTeamCost(
+  playerCount: number,
+  rules: SkillBudgetRules,
+): number {
+  const maxSkillCost = rules.cost_table.reduce(
+    (max, entry) => Math.max(max, entry.cumulative_cost),
+    0,
+  );
+  return playerCount * SKILL_IDS.length * maxSkillCost;
 }

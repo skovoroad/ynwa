@@ -6,6 +6,7 @@ use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::team::PlayerSource;
 
 use crate::dto::{read_toml, write_toml, MetaTomlDto, StaticTomlDto, TacticalTomlDto};
+
 use crate::team_id::validate_team_id;
 
 /// Whether a storage instance enforces production 11x7 teams or allows partial test fixtures.
@@ -39,8 +40,20 @@ pub struct FsPlayerData {
 /// A complete FootballScript team directory, independent of compilation.
 pub struct FsTeamData {
     pub display_name: String,
+    pub skill_budget: Option<u32>,
     pub preamble: String,
     pub players: Vec<FsPlayerData>,
+}
+
+/// Updated static attributes for one player, preserving the player's stored name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FsPlayerStaticUpdate {
+    pub number: u32,
+    pub reaction_rate: u32,
+    pub speed_rate: u32,
+    pub tackle_rate: u32,
+    pub shot_power: u32,
+    pub shot_accuracy: u32,
 }
 
 impl FsTeamStorage {
@@ -102,10 +115,11 @@ impl FsTeamStorage {
         };
 
         let meta_path = team_dir.join("meta.toml");
-        let display_name = if meta_path.exists() {
-            read_toml::<MetaTomlDto>(&meta_path)?.display_name
+        let (display_name, skill_budget) = if meta_path.exists() {
+            let meta = read_toml::<MetaTomlDto>(&meta_path)?;
+            (meta.display_name, meta.skill_budget)
         } else {
-            team_id.to_string()
+            (team_id.to_string(), None)
         };
 
         let numbers = match self.mode {
@@ -119,9 +133,62 @@ impl FsTeamStorage {
 
         Ok(FsTeamData {
             display_name,
+            skill_budget,
             preamble,
             players,
         })
+    }
+
+    pub fn save_team_skills(
+        &self,
+        team_id: &str,
+        players: &[FsPlayerStaticUpdate],
+    ) -> Result<(), String> {
+        validate_team_id(team_id)?;
+        let mut seen_numbers = HashSet::new();
+        for update in players {
+            if !(1..=11).contains(&update.number) {
+                return Err(format!(
+                    "Player {}: tactical number must be in 1..=11",
+                    update.number
+                ));
+            }
+            if !seen_numbers.insert(update.number) {
+                return Err(format!("Duplicate player number {}", update.number));
+            }
+            validate_discrete_rates(
+                update.number,
+                update.reaction_rate,
+                update.speed_rate,
+                update.tackle_rate,
+                update.shot_power,
+                update.shot_accuracy,
+            )?;
+        }
+
+        let players_dir = self.base.join(team_id).join("players");
+        let mut prepared = Vec::with_capacity(players.len());
+        for update in players {
+            let static_path = players_dir
+                .join(format!("{:02}", update.number))
+                .join("static.toml");
+            let existing: StaticTomlDto = read_toml(&static_path)?;
+            prepared.push((
+                static_path,
+                StaticTomlDto {
+                    name: existing.name,
+                    reaction_rate: update.reaction_rate,
+                    speed_rate: update.speed_rate,
+                    tackle_rate: update.tackle_rate,
+                    shot_power: update.shot_power,
+                    shot_accuracy: update.shot_accuracy,
+                },
+            ));
+        }
+        for (path, dto) in prepared {
+            write_toml(&path, &dto)?;
+        }
+        Ok(())
     }
 
     pub fn save_team(&self, team_id: &str, data: &FsTeamData) -> Result<(), String> {
@@ -150,6 +217,7 @@ impl FsTeamStorage {
             &team_dir.join("meta.toml"),
             &MetaTomlDto {
                 display_name: data.display_name.clone(),
+                skill_budget: data.skill_budget,
             },
         )?;
         write_string(&team_dir.join("preamble.fs"), &data.preamble)?;
@@ -282,16 +350,66 @@ fn load_player(team_dir: &Path, number: u32, mode: TeamLoadMode) -> Result<FsPla
 }
 
 fn validate_static(data: &PlayerStatic, number: u32) -> Result<(), String> {
+    validate_rates(
+        number,
+        data.reaction_rate,
+        data.speed_rate,
+        data.tackle_rate,
+        data.shot_power,
+        data.shot_accuracy,
+    )
+}
+
+fn validate_rates(
+    number: u32,
+    reaction_rate: u32,
+    speed_rate: u32,
+    tackle_rate: u32,
+    shot_power: u32,
+    shot_accuracy: u32,
+) -> Result<(), String> {
     for (label, rate) in [
-        ("reaction_rate", data.reaction_rate),
-        ("speed_rate", data.speed_rate),
-        ("tackle_rate", data.tackle_rate),
-        ("shot_power", data.shot_power),
-        ("shot_accuracy", data.shot_accuracy),
+        ("reaction_rate", reaction_rate),
+        ("speed_rate", speed_rate),
+        ("tackle_rate", tackle_rate),
+        ("shot_power", shot_power),
+        ("shot_accuracy", shot_accuracy),
     ] {
         if !(10..=100).contains(&rate) {
             return Err(format!(
                 "Player {number}: {label} must be in 10..=100, found {rate}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_discrete_rates(
+    number: u32,
+    reaction_rate: u32,
+    speed_rate: u32,
+    tackle_rate: u32,
+    shot_power: u32,
+    shot_accuracy: u32,
+) -> Result<(), String> {
+    validate_rates(
+        number,
+        reaction_rate,
+        speed_rate,
+        tackle_rate,
+        shot_power,
+        shot_accuracy,
+    )?;
+    for (label, rate) in [
+        ("reaction_rate", reaction_rate),
+        ("speed_rate", speed_rate),
+        ("tackle_rate", tackle_rate),
+        ("shot_power", shot_power),
+        ("shot_accuracy", shot_accuracy),
+    ] {
+        if !rate.is_multiple_of(10) {
+            return Err(format!(
+                "Player {number}: {label} must be a multiple of 10, found {rate}"
             ));
         }
     }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { PlayerStaticAttributes } from '../api/types';
+import type {
+  PlayerStaticAttributes,
+  SkillBudgetRules,
+  TeamPlayer,
+} from '../api/types';
 import {
   SKILL_IDS,
   SKILL_LEVEL_COLORS,
@@ -8,8 +12,14 @@ import {
   SKILL_STEP,
   SKILL_TIERS,
   buildSkillSegments,
+  getMaxTeamCost,
+  getPlayerSkillCost,
   getSkillColor,
+  getSkillCumulativeCost,
+  getSkillStepCost,
+  getSkillTeamCost,
   getSkillTierIndex,
+  getTeamSkillCost,
 } from './skillsModel';
 
 function attributesFixture(): PlayerStaticAttributes {
@@ -129,4 +139,120 @@ describe('buildSkillSegments', () => {
       );
     },
   );
+});
+
+function rulesFixture(): SkillBudgetRules {
+  const costs = [
+    [10, 0, 0],
+    [20, 1, 1],
+    [30, 1, 2],
+    [40, 1, 3],
+    [50, 2, 5],
+    [60, 2, 7],
+    [70, 4, 11],
+    [80, 4, 15],
+    [90, 8, 23],
+    [100, 8, 31],
+  ] as const;
+  return {
+    preset_budgets: [300, 500, 750, 1000, null],
+    cost_table: costs.map(([value, step_cost, cumulative_cost]) => ({
+      value,
+      step_cost,
+      cumulative_cost,
+    })),
+  };
+}
+
+function playersFixture(): TeamPlayer[] {
+  const make = (
+    number: number,
+    values: Partial<PlayerStaticAttributes>,
+  ): TeamPlayer => ({
+    number,
+    name: `Player ${number}`,
+    static_attributes: { ...attributesFixture(), ...values },
+    play_positions: {},
+    set_piece_positions: {},
+    handlers: {
+      i_have_ball: '',
+      ball_is_free: '',
+      team_has_ball: '',
+      opponent_has_ball: '',
+      i_have_set_piece: '',
+      team_has_set_piece: '',
+      opponent_has_set_piece: '',
+    },
+  });
+  return [
+    make(1, { speed_rate: 100, reaction_rate: 10, tackle_rate: 50 }),
+    make(2, { speed_rate: 50, shot_power: 60, shot_accuracy: 20 }),
+  ];
+}
+
+describe('skill cost helpers driven by SkillBudgetRules', () => {
+  it.each([
+    [10, 0, 0],
+    [20, 1, 1],
+    [30, 2, 1],
+    [40, 3, 1],
+    [50, 5, 2],
+    [60, 7, 2],
+    [70, 11, 4],
+    [80, 15, 4],
+    [90, 23, 8],
+    [100, 31, 8],
+  ])(
+    'looks up cumulative and step cost for skill value %i as %i and %i',
+    (value, expectedCumulative, expectedStep) => {
+      const rules = rulesFixture();
+
+      expect(getSkillCumulativeCost(rules, value)).toBe(expectedCumulative);
+      expect(getSkillStepCost(rules, value)).toBe(expectedStep);
+    },
+  );
+
+  it('uses custom rules cost table values instead of hardcoded constants', () => {
+    const rules: SkillBudgetRules = {
+      preset_budgets: [null],
+      cost_table: [{ value: 10, step_cost: 7, cumulative_cost: 42 }],
+    };
+
+    expect(getSkillCumulativeCost(rules, 10)).toBe(42);
+    expect(getSkillStepCost(rules, 10)).toBe(7);
+  });
+
+  it('sums player cost across all five skills', () => {
+    const rules = rulesFixture();
+
+    expect(getPlayerSkillCost(attributesFixture(), rules)).toBe(25);
+    expect(
+      getPlayerSkillCost(
+        {
+          speed_rate: 100,
+          reaction_rate: 10,
+          tackle_rate: 10,
+          shot_power: 10,
+          shot_accuracy: 10,
+        },
+        rules,
+      ),
+    ).toBe(31);
+  });
+
+  it('computes per-skill team cost and total team cost', () => {
+    const rules = rulesFixture();
+    const players = playersFixture();
+
+    expect(getSkillTeamCost(players, 'speed_rate', rules)).toBe(36);
+    expect(getSkillTeamCost(players, 'reaction_rate', rules)).toBe(5);
+    expect(getTeamSkillCost(players, rules)).toBe(69);
+  });
+
+  it('computes the theoretical maximum team cost from the rules table', () => {
+    const rules = rulesFixture();
+
+    expect(getMaxTeamCost(11, rules)).toBe(1705);
+    expect(getMaxTeamCost(2, rules)).toBe(310);
+  });
 });

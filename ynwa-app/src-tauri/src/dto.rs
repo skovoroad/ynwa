@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use ynwa_app_service::{
     CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes, ServiceError,
-    TeamDetails, TeamPlayer, TeamSummary,
+    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes,
+    ServiceError, SkillBudgetRules, TeamDetails, TeamPlayer, TeamSummary,
 };
 
 #[derive(Debug, Serialize)]
@@ -72,6 +72,7 @@ pub struct TeamPlayerDto {
 pub struct TeamDetailsDto {
     pub team_id: String,
     pub display_name: String,
+    pub skill_budget: Option<u32>,
     pub preamble: String,
     pub players: Vec<TeamPlayerDto>,
 }
@@ -80,6 +81,31 @@ pub struct TeamDetailsDto {
 pub struct SaveTeamRequestDto {
     pub team_id: String,
     pub team: TeamDetailsDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerSkillsUpdateDto {
+    pub number: u32,
+    pub static_attributes: PlayerStaticAttributesDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveTeamSkillsRequestDto {
+    pub team_id: String,
+    pub players: Vec<PlayerSkillsUpdateDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillCostEntryDto {
+    pub value: u32,
+    pub step_cost: u32,
+    pub cumulative_cost: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillBudgetRulesDto {
+    pub preset_budgets: Vec<Option<u32>>,
+    pub cost_table: Vec<SkillCostEntryDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +232,7 @@ impl From<TeamDetails> for TeamDetailsDto {
         Self {
             team_id: team.team_id,
             display_name: team.display_name,
+            skill_budget: team.skill_budget,
             preamble: team.preamble,
             players: team.players.into_iter().map(TeamPlayerDto::from).collect(),
         }
@@ -217,8 +244,41 @@ impl From<TeamDetailsDto> for TeamDetails {
         Self {
             team_id: team.team_id,
             display_name: team.display_name,
+            skill_budget: team.skill_budget,
             preamble: team.preamble,
             players: team.players.into_iter().map(TeamPlayer::from).collect(),
+        }
+    }
+}
+
+impl From<PlayerSkillsUpdateDto> for PlayerSkillsUpdate {
+    fn from(update: PlayerSkillsUpdateDto) -> Self {
+        Self {
+            number: update.number,
+            static_attributes: update.static_attributes.into(),
+        }
+    }
+}
+
+impl From<ynwa_app_service::SkillCostEntry> for SkillCostEntryDto {
+    fn from(entry: ynwa_app_service::SkillCostEntry) -> Self {
+        Self {
+            value: entry.value,
+            step_cost: entry.step_cost,
+            cumulative_cost: entry.cumulative_cost,
+        }
+    }
+}
+
+impl From<SkillBudgetRules> for SkillBudgetRulesDto {
+    fn from(rules: SkillBudgetRules) -> Self {
+        Self {
+            preset_budgets: rules.preset_budgets,
+            cost_table: rules
+                .cost_table
+                .into_iter()
+                .map(SkillCostEntryDto::from)
+                .collect(),
         }
     }
 }

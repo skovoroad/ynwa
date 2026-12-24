@@ -67,9 +67,26 @@ export interface TeamPlayer {
   handlers: PlayerHandlers;
 }
 
+export interface SkillCostEntry {
+  value: number;
+  step_cost: number;
+  cumulative_cost: number;
+}
+
+export interface SkillBudgetRules {
+  preset_budgets: Array<number | null>;
+  cost_table: SkillCostEntry[];
+}
+
+export interface PlayerSkillsUpdate {
+  number: number;
+  static_attributes: PlayerStaticAttributes;
+}
+
 export interface TeamDetails {
   team_id: string;
   display_name: string;
+  skill_budget: number | null;
   preamble: string;
   players: TeamPlayer[];
 }

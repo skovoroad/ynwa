@@ -1,5 +1,5 @@
 name = "Midfielder A3"
-reaction_rate = 52
+reaction_rate = 50
 speed_rate = 50
 tackle_rate = 50
 shot_power = 50

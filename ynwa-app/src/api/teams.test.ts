@@ -1,7 +1,19 @@
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getTeam, listTeams, saveTeam } from './teams';
-import { isApiError, type TeamDetails, type TeamSummary } from './types';
+import {
+  getSkillBudgetRules,
+  getTeam,
+  listTeams,
+  saveTeam,
+  saveTeamSkills,
+} from './teams';
+import {
+  isApiError,
+  type PlayerSkillsUpdate,
+  type SkillBudgetRules,
+  type TeamDetails,
+  type TeamSummary,
+} from './types';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -76,6 +88,7 @@ function sampleTeam(): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
+    skill_budget: 500,
     preamble: 'let x = 1',
     players: [
       {
@@ -174,6 +187,97 @@ describe('saveTeam', () => {
       await expect(saveTeam('arsenal', team)).rejects.toBe(failure);
       expect(invokeMock).toHaveBeenCalledWith('save_team', {
         request: { team_id: 'arsenal', team },
+      });
+    }
+  });
+});
+
+function sampleSkillUpdates(): PlayerSkillsUpdate[] {
+  return [
+    {
+      number: 1,
+      static_attributes: {
+        reaction_rate: 80,
+        speed_rate: 50,
+        tackle_rate: 40,
+        shot_power: 30,
+        shot_accuracy: 20,
+      },
+    },
+  ];
+}
+
+describe('getSkillBudgetRules', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('invokes get_skill_budget_rules and returns typed rules', async () => {
+    const rules: SkillBudgetRules = {
+      preset_budgets: [300, 500, 750, 1000, null],
+      cost_table: [
+        { value: 10, step_cost: 0, cumulative_cost: 0 },
+        { value: 100, step_cost: 8, cumulative_cost: 31 },
+      ],
+    };
+    invokeMock.mockResolvedValue(rules);
+
+    await expect(getSkillBudgetRules()).resolves.toEqual(rules);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledWith('get_skill_budget_rules');
+  });
+
+  it('propagates structured and unstructured errors unchanged', async () => {
+    const failures: unknown[] = [
+      { code: 'NOT_IMPLEMENTED', message: 'not ready' },
+      new Error('ipc transport failed'),
+    ];
+
+    for (const failure of failures) {
+      invokeMock.mockReset();
+      invokeMock.mockRejectedValue(failure);
+
+      await expect(getSkillBudgetRules()).rejects.toBe(failure);
+      expect(invokeMock).toHaveBeenCalledWith('get_skill_budget_rules');
+    }
+  });
+});
+
+describe('saveTeamSkills', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it.each(['arsenal', 'chelsea'])(
+    'invokes save_team_skills once with the nested request payload for %s and resolves unit',
+    async (teamId) => {
+      const players = sampleSkillUpdates();
+      invokeMock.mockResolvedValue(undefined);
+
+      await expect(saveTeamSkills(teamId, players)).resolves.toBeUndefined();
+      expect(invokeMock).toHaveBeenCalledTimes(1);
+      expect(invokeMock).toHaveBeenCalledWith('save_team_skills', {
+        request: { team_id: teamId, players },
+      });
+    },
+  );
+
+  it('propagates structured and unstructured errors unchanged', async () => {
+    const players = sampleSkillUpdates();
+    const failures: unknown[] = [
+      { code: 'INVALID_INPUT', message: 'budget exceeded' },
+      { code: 'STORAGE_ERROR', message: 'disk full' },
+      { code: 'UNKNOWN_CODE', message: 'unexpected' },
+      new Error('ipc transport failed'),
+    ];
+
+    for (const failure of failures) {
+      invokeMock.mockReset();
+      invokeMock.mockRejectedValue(failure);
+
+      await expect(saveTeamSkills('arsenal', players)).rejects.toBe(failure);
+      expect(invokeMock).toHaveBeenCalledWith('save_team_skills', {
+        request: { team_id: 'arsenal', players },
       });
     }
   });

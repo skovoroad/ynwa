@@ -3,8 +3,9 @@ use ynwa_replay_format::MatchReplay;
 
 use crate::config::AppState;
 use crate::dto::{
-    ApiErrorDto, CheckTeamRequestDto, CheckTeamResultDto, RunMatchRequestDto, SaveTeamRequestDto,
-    TeamDetailsDto, TeamSummaryDto,
+    ApiErrorDto, CheckTeamRequestDto, CheckTeamResultDto, RunMatchRequestDto,
+    SaveTeamRequestDto, SaveTeamSkillsRequestDto, SkillBudgetRulesDto, TeamDetailsDto,
+    TeamSummaryDto,
 };
 
 #[tauri::command]
@@ -76,6 +77,46 @@ pub(crate) async fn save_team_for_state(
     state
         .team_service
         .save_team(&request.team_id, request.team.into())
+        .await
+        .map_err(ApiErrorDto::from)
+}
+
+#[tauri::command]
+pub async fn get_skill_budget_rules(
+    state: tauri::State<'_, AppState>,
+) -> Result<SkillBudgetRulesDto, ApiErrorDto> {
+    get_skill_budget_rules_for_state(&state).await
+}
+
+pub(crate) async fn get_skill_budget_rules_for_state(
+    state: &AppState,
+) -> Result<SkillBudgetRulesDto, ApiErrorDto> {
+    state
+        .team_service
+        .get_skill_budget_rules()
+        .await
+        .map(SkillBudgetRulesDto::from)
+        .map_err(ApiErrorDto::from)
+}
+
+#[tauri::command]
+pub async fn save_team_skills(
+    request: SaveTeamSkillsRequestDto,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), ApiErrorDto> {
+    save_team_skills_for_state(&state, request).await
+}
+
+pub(crate) async fn save_team_skills_for_state(
+    state: &AppState,
+    request: SaveTeamSkillsRequestDto,
+) -> Result<(), ApiErrorDto> {
+    state
+        .team_service
+        .save_team_skills(
+            &request.team_id,
+            request.players.into_iter().map(Into::into).collect(),
+        )
         .await
         .map_err(ApiErrorDto::from)
 }

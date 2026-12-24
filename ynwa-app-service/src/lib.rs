@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use ynwa_core::repository::{PlayerStatic, PlayerTactical};
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
+use ynwa_core::skill_budget::{skill_cost_table, validate_team_budget};
 use ynwa_football::FootballWorldBuilder;
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::diagnostics::Severity;
@@ -13,8 +14,11 @@ use ynwa_fs_compiler::team::{
 use ynwa_recording::ReplaySampler;
 use ynwa_replay_format::MatchReplay;
 use ynwa_repository::{
-    analysis_config, FsCompiledTeamRepository, FsPlayerData, FsTeamData, FsTeamStorage,
+    analysis_config, FsCompiledTeamRepository, FsPlayerData, FsPlayerStaticUpdate, FsTeamData,
+    FsTeamStorage,
 };
+
+pub use ynwa_core::SkillCostEntry;
 
 /// A team as presented to the client shell, without exposing filesystem paths.
 #[derive(Debug, PartialEq)]
@@ -68,8 +72,24 @@ pub struct TeamPlayer {
 pub struct TeamDetails {
     pub team_id: String,
     pub display_name: String,
+    pub skill_budget: Option<u32>,
     pub preamble: String,
     pub players: Vec<TeamPlayer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerSkillsUpdate {
+    pub number: u32,
+    pub static_attributes: PlayerStaticAttributes,
+}
+
+pub const ALLOWED_SKILL_BUDGETS: &[Option<u32>] =
+    &[Some(300), Some(500), Some(750), Some(1000), None];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillBudgetRules {
+    pub preset_budgets: Vec<Option<u32>>,
+    pub cost_table: Vec<ynwa_core::SkillCostEntry>,
 }
 
 #[derive(Debug)]
@@ -85,6 +105,12 @@ pub trait TeamService: Send + Sync {
     async fn list_teams(&self) -> Result<Vec<TeamSummary>, ServiceError>;
     async fn get_team(&self, team_id: &str) -> Result<TeamDetails, ServiceError>;
     async fn save_team(&self, team_id: &str, team: TeamDetails) -> Result<(), ServiceError>;
+    async fn get_skill_budget_rules(&self) -> Result<SkillBudgetRules, ServiceError>;
+    async fn save_team_skills(
+        &self,
+        team_id: &str,
+        players: Vec<PlayerSkillsUpdate>,
+    ) -> Result<(), ServiceError>;
 }
 
 pub struct FsTeamService {
@@ -124,10 +150,91 @@ impl TeamService for FsTeamService {
     async fn save_team(&self, team_id: &str, team: TeamDetails) -> Result<(), ServiceError> {
         ynwa_repository::validate_team_id(team_id).map_err(ServiceError::InvalidInput)?;
         validate_team_for_save(&team)?;
+        let existing = self
+            .storage
+            .load_team(team_id)
+            .map_err(ServiceError::Storage)?;
+        if team.skill_budget != existing.skill_budget {
+            return Err(ServiceError::InvalidInput(format!(
+                "skill_budget is immutable: stored {:?}, attempted {:?}",
+                existing.skill_budget, team.skill_budget
+            )));
+        }
+        validate_team_skills(&team.players, existing.skill_budget)?;
         self.storage
             .save_team(team_id, &fs_team_data_from_details(team))
             .map_err(ServiceError::Storage)
     }
+
+    async fn get_skill_budget_rules(&self) -> Result<SkillBudgetRules, ServiceError> {
+        Ok(SkillBudgetRules {
+            preset_budgets: ALLOWED_SKILL_BUDGETS.to_vec(),
+            cost_table: skill_cost_table().to_vec(),
+        })
+    }
+
+    async fn save_team_skills(
+        &self,
+        team_id: &str,
+        players: Vec<PlayerSkillsUpdate>,
+    ) -> Result<(), ServiceError> {
+        ynwa_repository::validate_team_id(team_id).map_err(ServiceError::InvalidInput)?;
+        let numbers: Vec<u32> = players.iter().map(|player| player.number).collect();
+        validate_roster_numbers(&numbers)?;
+        let existing = self
+            .storage
+            .load_team(team_id)
+            .map_err(ServiceError::Storage)?;
+
+        let statics: Vec<PlayerStatic> = players
+            .iter()
+            .map(|player| PlayerStatic {
+                name: String::new(),
+                reaction_rate: player.static_attributes.reaction_rate,
+                speed_rate: player.static_attributes.speed_rate,
+                tackle_rate: player.static_attributes.tackle_rate,
+                shot_power: player.static_attributes.shot_power,
+                shot_accuracy: player.static_attributes.shot_accuracy,
+            })
+            .collect();
+        validate_team_budget(&statics, existing.skill_budget)
+            .map_err(|error| ServiceError::InvalidInput(error.to_string()))?;
+
+        let updates: Vec<FsPlayerStaticUpdate> = players
+            .into_iter()
+            .map(|player| FsPlayerStaticUpdate {
+                number: player.number,
+                reaction_rate: player.static_attributes.reaction_rate,
+                speed_rate: player.static_attributes.speed_rate,
+                tackle_rate: player.static_attributes.tackle_rate,
+                shot_power: player.static_attributes.shot_power,
+                shot_accuracy: player.static_attributes.shot_accuracy,
+            })
+            .collect();
+        self.storage
+            .save_team_skills(team_id, &updates)
+            .map_err(ServiceError::Storage)
+    }
+}
+
+fn validate_team_skills(
+    players: &[TeamPlayer],
+    skill_budget: Option<u32>,
+) -> Result<(), ServiceError> {
+    let statics: Vec<PlayerStatic> = players
+        .iter()
+        .map(|player| PlayerStatic {
+            name: player.name.clone(),
+            reaction_rate: player.static_attributes.reaction_rate,
+            speed_rate: player.static_attributes.speed_rate,
+            tackle_rate: player.static_attributes.tackle_rate,
+            shot_power: player.static_attributes.shot_power,
+            shot_accuracy: player.static_attributes.shot_accuracy,
+        })
+        .collect();
+    validate_team_budget(&statics, skill_budget)
+        .map(|_| ())
+        .map_err(|error| ServiceError::InvalidInput(error.to_string()))
 }
 
 fn validate_roster_numbers(numbers: &[u32]) -> Result<(), ServiceError> {
@@ -204,6 +311,7 @@ fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
     TeamDetails {
         team_id: team_id.to_string(),
         display_name: data.display_name,
+        skill_budget: data.skill_budget,
         preamble: data.preamble,
         players: data
             .players
@@ -232,6 +340,7 @@ fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
 fn fs_team_data_from_details(team: TeamDetails) -> FsTeamData {
     FsTeamData {
         display_name: team.display_name,
+        skill_budget: team.skill_budget,
         preamble: team.preamble,
         players: team
             .players

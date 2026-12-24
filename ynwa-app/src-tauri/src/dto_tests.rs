@@ -4,7 +4,8 @@ use ynwa_app_service::{HandlerId, ServiceError, TeamSummary};
 use crate::dto::{
     ApiErrorDto, CheckDiagnosticDto, CheckDiagnosticLocationDto, CheckPlayerSourceDto,
     CheckTeamRequestDto, CheckTeamResultDto, DiagnosticSeverityDto, HandlerIdDto,
-    PlayerHandlersDto, PlayerStaticAttributesDto, SaveTeamRequestDto, TeamDetailsDto,
+    PlayerHandlersDto, PlayerSkillsUpdateDto, PlayerStaticAttributesDto, SaveTeamRequestDto,
+    SaveTeamSkillsRequestDto, SkillBudgetRulesDto, SkillCostEntryDto, TeamDetailsDto,
     TeamPlayerDto, TeamSummaryDto,
 };
 
@@ -36,6 +37,7 @@ fn sample_team_dto() -> TeamDetailsDto {
     TeamDetailsDto {
         team_id: "arsenal".to_string(),
         display_name: "Arsenal".to_string(),
+        skill_budget: Some(500),
         preamble: "let x = 1".to_string(),
         players: vec![TeamPlayerDto {
             number: 1,
@@ -63,6 +65,7 @@ fn serializes_team_details_dto_with_exact_keys() {
         json!({
             "team_id": "arsenal",
             "display_name": "Arsenal",
+            "skill_budget": 500,
             "preamble": "let x = 1",
             "players": [{
                 "number": 1,
@@ -289,4 +292,75 @@ fn maps_service_errors_to_structured_api_errors() {
             json!({ "code": expected_code, "message": expected_message })
         );
     }
+}
+
+#[test]
+fn skill_budget_rules_dto_uses_expected_wire_shape() {
+    let dto = SkillBudgetRulesDto {
+        preset_budgets: vec![Some(300), Some(500), Some(750), Some(1000), None],
+        cost_table: vec![
+            SkillCostEntryDto {
+                value: 10,
+                step_cost: 0,
+                cumulative_cost: 0,
+            },
+            SkillCostEntryDto {
+                value: 100,
+                step_cost: 8,
+                cumulative_cost: 31,
+            },
+        ],
+    };
+
+    assert_eq!(
+        serde_json::to_value(&dto).unwrap(),
+        json!({
+            "preset_budgets": [300, 500, 750, 1000, null],
+            "cost_table": [
+                { "value": 10, "step_cost": 0, "cumulative_cost": 0 },
+                { "value": 100, "step_cost": 8, "cumulative_cost": 31 },
+            ],
+        })
+    );
+}
+
+#[test]
+fn save_team_skills_request_dto_uses_expected_wire_shape() {
+    let dto = SaveTeamSkillsRequestDto {
+        team_id: "arsenal".to_string(),
+        players: vec![PlayerSkillsUpdateDto {
+            number: 1,
+            static_attributes: PlayerStaticAttributesDto {
+                reaction_rate: 80,
+                speed_rate: 50,
+                tackle_rate: 40,
+                shot_power: 30,
+                shot_accuracy: 20,
+            },
+        }],
+    };
+
+    assert_eq!(
+        serde_json::to_value(&dto).unwrap(),
+        json!({
+            "team_id": "arsenal",
+            "players": [{
+                "number": 1,
+                "static_attributes": {
+                    "reaction_rate": 80,
+                    "speed_rate": 50,
+                    "tackle_rate": 40,
+                    "shot_power": 30,
+                    "shot_accuracy": 20,
+                },
+            }],
+        })
+    );
+    assert_eq!(
+        serde_json::from_value::<SaveTeamSkillsRequestDto>(
+            serde_json::to_value(&dto).unwrap()
+        )
+        .unwrap(),
+        dto
+    );
 }

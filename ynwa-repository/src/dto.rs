@@ -1,10 +1,43 @@
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct MetaTomlDto {
     pub display_name: String,
+    #[serde(with = "skill_budget_serde")]
+    pub skill_budget: Option<u32>,
+}
+
+mod skill_budget_serde {
+    use super::*;
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum SkillBudgetRepr {
+        Limit(u32),
+        Mode(String),
+    }
+
+    pub fn serialize<S: Serializer>(value: &Option<u32>, serializer: S) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(limit) => serializer.serialize_u32(*limit),
+            None => serializer.serialize_str("unlimited"),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<u32>, D::Error> {
+        match SkillBudgetRepr::deserialize(deserializer)? {
+            SkillBudgetRepr::Limit(limit) => Ok(Some(limit)),
+            SkillBudgetRepr::Mode(mode) if mode == "unlimited" => Ok(None),
+            SkillBudgetRepr::Mode(mode) => Err(D::Error::custom(format!(
+                "invalid skill_budget {mode:?}: expected a non-negative integer or \"unlimited\""
+            ))),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

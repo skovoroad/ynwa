@@ -39,6 +39,7 @@ fn player(number: u32, handler: &str) -> FsPlayerData {
 fn valid_team() -> FsTeamData {
     FsTeamData {
         display_name: "Valid Team".to_string(),
+        skill_budget: Some(500),
         preamble: "block main\ndecision: stop\nend block\n".to_string(),
         players: (1..=11).map(|number| player(number, "use main")).collect(),
     }
@@ -119,6 +120,7 @@ fn all_workspace_teams_load_and_compile() {
 fn partial_team(numbers: &[u32], handler: &str) -> FsTeamData {
     FsTeamData {
         display_name: "Partial Team".to_string(),
+        skill_budget: Some(500),
         preamble: String::new(),
         players: numbers
             .iter()

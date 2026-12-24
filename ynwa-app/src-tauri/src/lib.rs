@@ -36,6 +36,8 @@ pub fn run() {
             commands::run_match,
             commands::get_team,
             commands::save_team,
+            commands::get_skill_budget_rules,
+            commands::save_team_skills,
             commands::check_team
         ])
         .run(tauri::generate_context!())

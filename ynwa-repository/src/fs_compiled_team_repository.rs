@@ -34,6 +34,7 @@ impl TeamRepository for FsCompiledTeamRepository {
     fn load_team(&self, team_id: &str) -> Result<TeamRecord, String> {
         let FsTeamData {
             display_name,
+            skill_budget: _,
             preamble,
             players,
         } = self.storage.load_team(team_id)?;

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerHandlers, TeamDetails, TeamPlayer } from '../api/types';
 import { messages } from '../i18n';
 import {
@@ -43,6 +43,7 @@ function makeTeam(): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
+    skill_budget: 500,
     preamble: '',
     players: [
       makePlayer(1, {
@@ -94,11 +95,13 @@ describe('SkillsInspectorPane', () => {
     [11, '#11', 10],
   ])(
     'renders a single accordion section open by default for player %i with zero-padded title %s',
-    (selectedPlayerNumber, expectedNumber, speedRate) => {
+    async (selectedPlayerNumber, expectedNumber, speedRate) => {
       const team = makeTeam();
+      const onEdit = vi.fn();
       const view = render(SkillsInspectorPane, {
         team,
         selectedPlayerNumber,
+        onEdit,
       });
 
       const section = screen.getByTestId('inspector-skills-section');
@@ -157,8 +160,24 @@ describe('SkillsInspectorPane', () => {
       expect(section.parentElement?.querySelectorAll('[aria-expanded]')).toHaveLength(
         1,
       );
-      expect(within(section).getAllByRole('button')).toEqual([header]);
+      const editButton = within(section).getByTestId('inspector-edit-skills');
+      expect(within(section).getAllByRole('button')).toEqual([
+        header,
+        editButton,
+      ]);
+      expect(editButton.textContent?.trim()).toBe(messages.editor.skills.edit);
+      expect(
+        screen
+          .getByTestId('inspector-skills-list')
+          .compareDocumentPosition(editButton) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(editButton.closest('[data-testid="inspector-skills-section"]')).toBe(
+        section,
+      );
       expect(section.querySelectorAll('textarea, input, select')).toHaveLength(0);
+      await fireEvent.click(editButton);
+      expect(onEdit).toHaveBeenCalledTimes(1);
       view.unmount();
     },
   );
@@ -206,6 +225,7 @@ describe('SkillsInspectorPane', () => {
       messages.editor.skills.sectionTitle(7),
     );
     expect(screen.queryAllByTestId(/^inspector-skill-row-/)).toHaveLength(0);
+    expect(screen.queryByTestId('inspector-edit-skills')).toBeNull();
     view.unmount();
   });
 
@@ -225,6 +245,7 @@ describe('SkillsInspectorPane', () => {
     await fireEvent.click(header);
     expect(header.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryAllByTestId(/^inspector-skill-row-/)).toHaveLength(0);
+    expect(screen.queryByTestId('inspector-edit-skills')).toBeNull();
     expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
       messages.editor.skills.sectionTitle(1),
     );
@@ -241,6 +262,7 @@ describe('SkillsInspectorPane', () => {
     expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(
       SKILL_IDS.length,
     );
+    expect(screen.getByTestId('inspector-edit-skills')).toBeTruthy();
     expect(
       screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
     ).toBe('90');

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type {
   CheckTeamResult,
   MatchReplay,
+  SkillBudgetRules,
   TeamDetails,
   PlayerHandlers,
 } from '../src/api/types';
@@ -39,6 +40,11 @@ export interface MockSaveTeamResponse {
   deferred?: boolean;
 }
 
+export interface MockSkillBudgetRulesResponse {
+  rules?: SkillBudgetRules;
+  error?: MockApiError;
+}
+
 export interface TauriTeamsMockConfig {
   teams?: MockTeam[];
   error?: MockApiError;
@@ -47,6 +53,10 @@ export interface TauriTeamsMockConfig {
   getTeam?: MockGetTeamResponse | MockGetTeamResponse[];
   checkTeam?: MockCheckTeamResponse | MockCheckTeamResponse[];
   saveTeam?: MockSaveTeamResponse | MockSaveTeamResponse[];
+  getSkillBudgetRules?:
+    | MockSkillBudgetRulesResponse
+    | MockSkillBudgetRulesResponse[];
+  saveTeamSkills?: MockSaveTeamResponse | MockSaveTeamResponse[];
 }
 
 const PLAYER_NUMBERS = [1, 7, 1, 9] as const;
@@ -200,6 +210,7 @@ export function createMockTeamDetails(
   return {
     team_id: teamId,
     display_name: displayName,
+    skill_budget: 500,
     preamble: 'let press_distance = 14',
     players: Array.from({ length: 11 }, (_, index) => {
       const number = index + 1;
@@ -207,11 +218,11 @@ export function createMockTeamDetails(
         number,
         name: `Player ${number}`,
         static_attributes: {
-          reaction_rate: 50 + number,
-          speed_rate: 50 + number,
-          tackle_rate: 50 + number,
-          shot_power: 50 + number,
-          shot_accuracy: 50 + number,
+          reaction_rate: 50,
+          speed_rate: 50,
+          tackle_rate: 50,
+          shot_power: 50,
+          shot_accuracy: 50,
         },
         play_positions: {
           basic: `B${number + 4}`,
@@ -281,6 +292,7 @@ interface BrowserMockControls {
   isSaveTeamPending(index: number): boolean;
   releaseSaveTeam(index: number): void;
   getSaveTeamCalls(): unknown[];
+  getSaveTeamSkillsCalls(): unknown[];
 }
 
 export async function mockTauriTeams(
@@ -297,10 +309,28 @@ export async function mockTauriTeams(
     const getTeamCalls: unknown[] = [];
     const checkTeamCalls: unknown[] = [];
     const saveTeamCalls: unknown[] = [];
+    const saveTeamSkillsCalls: unknown[] = [];
     let runMatchIndex = 0;
     let getTeamIndex = 0;
     let checkTeamIndex = 0;
     let saveTeamIndex = 0;
+    let saveTeamSkillsIndex = 0;
+    let skillBudgetRulesIndex = 0;
+    const defaultSkillBudgetRules = {
+      preset_budgets: [300, 500, 750, 1000, null],
+      cost_table: [
+        { value: 10, step_cost: 0, cumulative_cost: 0 },
+        { value: 20, step_cost: 1, cumulative_cost: 1 },
+        { value: 30, step_cost: 1, cumulative_cost: 2 },
+        { value: 40, step_cost: 1, cumulative_cost: 3 },
+        { value: 50, step_cost: 2, cumulative_cost: 5 },
+        { value: 60, step_cost: 2, cumulative_cost: 7 },
+        { value: 70, step_cost: 4, cumulative_cost: 11 },
+        { value: 80, step_cost: 4, cumulative_cost: 15 },
+        { value: 90, step_cost: 8, cumulative_cost: 23 },
+        { value: 100, step_cost: 8, cumulative_cost: 31 },
+      ],
+    };
 
     const createDefaultTeamDetails = (
       teamId: string,
@@ -318,6 +348,7 @@ export async function mockTauriTeams(
       return {
         team_id: teamId,
         display_name: displayName,
+        skill_budget: 500,
         preamble: 'let press_distance = 14',
         players: Array.from({ length: 11 }, (_, index) => {
           const number = index + 1;
@@ -325,11 +356,11 @@ export async function mockTauriTeams(
             number,
             name: `Player ${number}`,
             static_attributes: {
-              reaction_rate: 50 + number,
-              speed_rate: 50 + number,
-              tackle_rate: 50 + number,
-              shot_power: 50 + number,
-              shot_accuracy: 50 + number,
+              reaction_rate: 50,
+              speed_rate: 50,
+              tackle_rate: 50,
+              shot_power: 50,
+              shot_accuracy: 50,
             },
             play_positions: {
               basic: `B${number + 4}`,
@@ -428,6 +459,7 @@ export async function mockTauriTeams(
         }
       },
       getSaveTeamCalls: () => saveTeamCalls,
+      getSaveTeamSkillsCalls: () => saveTeamSkillsCalls,
     };
 
     const internals = {
@@ -536,6 +568,41 @@ export async function mockTauriTeams(
             throw response.error;
           }
           return response.result ?? { errors: [], warnings: [] };
+        }
+        if (cmd === 'get_skill_budget_rules') {
+          const responses =
+            mockConfig.getSkillBudgetRules === undefined
+              ? []
+              : Array.isArray(mockConfig.getSkillBudgetRules)
+                ? mockConfig.getSkillBudgetRules
+                : [mockConfig.getSkillBudgetRules];
+          const response =
+            responses.length === 0
+              ? {}
+              : responses[Math.min(skillBudgetRulesIndex, responses.length - 1)];
+          skillBudgetRulesIndex += 1;
+          if (response.error) {
+            throw response.error;
+          }
+          return response.rules ?? defaultSkillBudgetRules;
+        }
+        if (cmd === 'save_team_skills') {
+          saveTeamSkillsCalls.push(args);
+          const responses =
+            mockConfig.saveTeamSkills === undefined
+              ? []
+              : Array.isArray(mockConfig.saveTeamSkills)
+                ? mockConfig.saveTeamSkills
+                : [mockConfig.saveTeamSkills];
+          const response =
+            responses.length === 0
+              ? {}
+              : responses[Math.min(saveTeamSkillsIndex, responses.length - 1)];
+          saveTeamSkillsIndex += 1;
+          if (response.error) {
+            throw response.error;
+          }
+          return undefined;
         }
         if (cmd === 'save_team') {
           saveTeamCalls.push(args);
@@ -766,5 +833,15 @@ export async function getSaveTeamCalls(page: Page): Promise<unknown[]> {
         __tauriMock: { getSaveTeamCalls(): unknown[] };
       }
     ).__tauriMock.getSaveTeamCalls(),
+  );
+}
+
+export async function getSaveTeamSkillsCalls(page: Page): Promise<unknown[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as {
+        __tauriMock: { getSaveTeamSkillsCalls(): unknown[] };
+      }
+    ).__tauriMock.getSaveTeamSkillsCalls(),
   );
 }

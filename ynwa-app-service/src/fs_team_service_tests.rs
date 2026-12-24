@@ -3,8 +3,8 @@ use std::fs;
 use std::path::Path;
 
 use crate::{
-    FsTeamService, PlayerHandlers, PlayerStaticAttributes, ServiceError, TeamDetails, TeamPlayer,
-    TeamService, TeamSummary,
+    FsTeamService, PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes, ServiceError,
+    SkillBudgetRules, TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
 
 #[test]
@@ -13,7 +13,7 @@ fn list_teams_sorts_by_id_and_reads_display_name() {
     fs::create_dir_all(tmp.path().join("zeta")).unwrap();
     fs::write(
         tmp.path().join("zeta/meta.toml"),
-        "display_name = \"Zeta United\"",
+        "display_name = \"Zeta United\"\nskill_budget = 500",
     )
     .unwrap();
     fs::create_dir_all(tmp.path().join("alpha")).unwrap();
@@ -61,13 +61,13 @@ fn futures_list(service: &FsTeamService) -> Result<Vec<TeamSummary>, ServiceErro
     futures::executor::block_on(service.list_teams())
 }
 
-fn attributes(base: u32) -> PlayerStaticAttributes {
+fn attributes(_number: u32) -> PlayerStaticAttributes {
     PlayerStaticAttributes {
-        reaction_rate: 10 + base,
-        speed_rate: 20 + base,
-        tackle_rate: 30 + base,
-        shot_power: 40 + base,
-        shot_accuracy: 50 + base,
+        reaction_rate: 50,
+        speed_rate: 50,
+        tackle_rate: 50,
+        shot_power: 50,
+        shot_accuracy: 50,
     }
 }
 
@@ -120,6 +120,7 @@ fn team_details(team_id: &str) -> TeamDetails {
     TeamDetails {
         team_id: team_id.to_string(),
         display_name: "Arsenal".to_string(),
+        skill_budget: Some(500),
         preamble: "let aggression = 50".to_string(),
         players: (1..=11).map(player).collect(),
     }
@@ -139,9 +140,16 @@ fn persist_team(dir: &Path, team_id: &str, team: &TeamDetails) {
     let team_dir = dir.join(team_id);
     let players_dir = team_dir.join("players");
     fs::create_dir_all(&players_dir).unwrap();
+    let skill_budget = match team.skill_budget {
+        Some(limit) => limit.to_string(),
+        None => "\"unlimited\"".to_string(),
+    };
     fs::write(
         team_dir.join("meta.toml"),
-        format!("display_name = {:?}\n", team.display_name),
+        format!(
+            "display_name = {:?}\nskill_budget = {}\n",
+            team.display_name, skill_budget
+        ),
     )
     .unwrap();
     fs::write(team_dir.join("preamble.fs"), &team.preamble).unwrap();
@@ -206,6 +214,44 @@ fn save_team(
     futures::executor::block_on(service.save_team(team_id, team))
 }
 
+fn save_team_skills(
+    service: &FsTeamService,
+    team_id: &str,
+    players: Vec<PlayerSkillsUpdate>,
+) -> Result<(), ServiceError> {
+    futures::executor::block_on(service.save_team_skills(team_id, players))
+}
+
+fn get_skill_budget_rules(service: &FsTeamService) -> Result<SkillBudgetRules, ServiceError> {
+    futures::executor::block_on(service.get_skill_budget_rules())
+}
+
+fn static_attributes(
+    reaction_rate: u32,
+    speed_rate: u32,
+    tackle_rate: u32,
+    shot_power: u32,
+    shot_accuracy: u32,
+) -> PlayerStaticAttributes {
+    PlayerStaticAttributes {
+        reaction_rate,
+        speed_rate,
+        tackle_rate,
+        shot_power,
+        shot_accuracy,
+    }
+}
+
+fn all_skill_updates(team: &TeamDetails) -> Vec<PlayerSkillsUpdate> {
+    team.players
+        .iter()
+        .map(|player| PlayerSkillsUpdate {
+            number: player.number,
+            static_attributes: player.static_attributes.clone(),
+        })
+        .collect()
+}
+
 #[test]
 fn get_team_loads_full_team_with_and_without_meta() {
     for with_meta in [true, false] {
@@ -215,6 +261,7 @@ fn get_team_loads_full_team_with_and_without_meta() {
         if !with_meta {
             fs::remove_file(tmp.path().join("arsenal/meta.toml")).unwrap();
             expected.display_name = "arsenal".to_string();
+            expected.skill_budget = None;
         }
 
         let service = FsTeamService::new(tmp.path());
@@ -511,6 +558,257 @@ fn save_team_rejects_invalid_request_payloads() {
         let service = FsTeamService::new(tmp.path());
 
         match save_team(&service, &team_id, team) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(!message.is_empty(), "{label}: message must be non-empty");
+            }
+            other => panic!("{label}: expected InvalidInput, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn get_skill_budget_rules_returns_preset_budgets_and_core_cost_table() {
+    let tmp = tempfile::tempdir().unwrap();
+    let service = FsTeamService::new(tmp.path());
+
+    let rules = get_skill_budget_rules(&service).unwrap();
+
+    assert_eq!(
+        ALLOWED_SKILL_BUDGETS,
+        &[Some(300), Some(500), Some(750), Some(1000), None]
+    );
+    assert_eq!(rules.preset_budgets, ALLOWED_SKILL_BUDGETS.to_vec());
+    assert_eq!(rules.cost_table, ynwa_core::skill_cost_table().to_vec());
+    assert_eq!(rules.cost_table.len(), 10);
+}
+
+#[test]
+fn save_team_skills_persists_only_static_attributes_within_budget() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut original = team_details("arsenal");
+    original.skill_budget = Some(500);
+    persist_team(tmp.path(), "arsenal", &original);
+    let service = FsTeamService::new(tmp.path());
+
+    let mut updates = all_skill_updates(&original);
+    updates[0].static_attributes = static_attributes(60, 60, 60, 60, 60);
+    updates[1].static_attributes = static_attributes(90, 50, 50, 50, 50);
+    updates[8].static_attributes = static_attributes(50, 80, 50, 70, 50);
+    save_team_skills(&service, "arsenal", updates.clone()).unwrap();
+
+    let mut expected = original.clone();
+    for update in &updates {
+        let player = expected
+            .players
+            .iter_mut()
+            .find(|player| player.number == update.number)
+            .unwrap();
+        player.static_attributes = update.static_attributes.clone();
+    }
+    let loaded = get_team(&service, "arsenal").unwrap();
+    assert_eq!(loaded, expected);
+    assert_eq!(loaded.skill_budget, Some(500));
+    assert_eq!(loaded.preamble, original.preamble);
+    for (loaded_player, original_player) in loaded.players.iter().zip(&original.players) {
+        assert_eq!(loaded_player.name, original_player.name);
+        assert_eq!(loaded_player.play_positions, original_player.play_positions);
+        assert_eq!(
+            loaded_player.set_piece_positions,
+            original_player.set_piece_positions
+        );
+        assert_eq!(loaded_player.handlers, original_player.handlers);
+    }
+}
+
+#[test]
+fn save_team_skills_allows_any_valid_combination_for_unlimited_team() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut team = team_details("arsenal");
+    team.skill_budget = None;
+    persist_team(tmp.path(), "arsenal", &team);
+    let service = FsTeamService::new(tmp.path());
+
+    let maxed: Vec<PlayerSkillsUpdate> = team
+        .players
+        .iter()
+        .map(|player| PlayerSkillsUpdate {
+            number: player.number,
+            static_attributes: static_attributes(100, 100, 100, 100, 100),
+        })
+        .collect();
+    save_team_skills(&service, "arsenal", maxed).unwrap();
+
+    let loaded = get_team(&service, "arsenal").unwrap();
+    assert_eq!(loaded.skill_budget, None);
+    for player in &loaded.players {
+        assert_eq!(
+            player.static_attributes,
+            static_attributes(100, 100, 100, 100, 100)
+        );
+    }
+}
+
+#[test]
+fn save_team_skills_rejects_invalid_requests_without_modifying_team() {
+    let valid = team_details("arsenal");
+    let base_updates = all_skill_updates(&valid);
+    let mut cases: Vec<(String, String, Vec<PlayerSkillsUpdate>, String)> = Vec::new();
+
+    for team_id in ["", " ", "../escape", "a/b", "Arsenal!", "Команда"] {
+        cases.push((
+            team_id.to_string(),
+            "arsenal".to_string(),
+            base_updates.clone(),
+            format!("team_id {team_id:?}"),
+        ));
+    }
+
+    for count in [0usize, 10, 12] {
+        let players = (1..=11)
+            .map(|number| PlayerSkillsUpdate {
+                number,
+                static_attributes: attributes(number),
+            })
+            .take(count)
+            .chain((1..=11).map(|number| PlayerSkillsUpdate {
+                number: number + 11,
+                static_attributes: attributes(number),
+            }))
+            .take(count)
+            .collect();
+        cases.push((
+            "arsenal".to_string(),
+            "arsenal".to_string(),
+            players,
+            format!("roster size {count}"),
+        ));
+    }
+
+    let mut duplicate = base_updates.clone();
+    duplicate[10].number = 10;
+    cases.push((
+        "arsenal".to_string(),
+        "arsenal".to_string(),
+        duplicate,
+        "duplicate player number".to_string(),
+    ));
+
+    for number in [0u32, 12] {
+        let mut updates = base_updates.clone();
+        updates[0].number = number;
+        cases.push((
+            "arsenal".to_string(),
+            "arsenal".to_string(),
+            updates,
+            format!("player number {number}"),
+        ));
+    }
+
+    for rate in [0u32, 9, 55, 101, 110] {
+        for field in 0..5 {
+            let mut updates = base_updates.clone();
+            let attrs = &mut updates[0].static_attributes;
+            match field {
+                0 => attrs.reaction_rate = rate,
+                1 => attrs.speed_rate = rate,
+                2 => attrs.tackle_rate = rate,
+                3 => attrs.shot_power = rate,
+                4 => attrs.shot_accuracy = rate,
+                _ => unreachable!("five static attributes"),
+            }
+            cases.push((
+                "arsenal".to_string(),
+                "arsenal".to_string(),
+                updates,
+                format!("static attribute {field} = {rate}"),
+            ));
+        }
+    }
+
+    let overflow: Vec<PlayerSkillsUpdate> = valid
+        .players
+        .iter()
+        .map(|player| PlayerSkillsUpdate {
+            number: player.number,
+            static_attributes: static_attributes(100, 100, 100, 100, 100),
+        })
+        .collect();
+    cases.push((
+        "arsenal".to_string(),
+        "arsenal".to_string(),
+        overflow,
+        "budget overflow".to_string(),
+    ));
+
+    for (request_team_id, persisted_team_id, updates, label) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let original = team_details(&persisted_team_id);
+        persist_team(tmp.path(), &persisted_team_id, &original);
+        let service = FsTeamService::new(tmp.path());
+
+        match save_team_skills(&service, &request_team_id, updates) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(!message.is_empty(), "{label}: message must be non-empty");
+            }
+            other => panic!("{label}: expected InvalidInput, got {other:?}"),
+        }
+        assert_eq!(
+            get_team(&service, &persisted_team_id).unwrap(),
+            original,
+            "{label}: rejected request must not modify the team"
+        );
+    }
+}
+
+#[test]
+fn save_team_enforces_skill_budget_immutability() {
+    let cases = [
+        (Some(500u32), Some(300u32)),
+        (Some(500), None),
+        (None, Some(500)),
+    ];
+
+    for (persisted, attempted) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut original = team_details("arsenal");
+        original.skill_budget = persisted;
+        persist_team(tmp.path(), "arsenal", &original);
+        let service = FsTeamService::new(tmp.path());
+
+        let mut mutated = get_team(&service, "arsenal").unwrap();
+        mutated.skill_budget = attempted;
+
+        match save_team(&service, "arsenal", mutated) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(!message.is_empty());
+            }
+            other => panic!(
+                "persisted {persisted:?} -> attempted {attempted:?}: expected InvalidInput, got {other:?}"
+            ),
+        }
+        assert_eq!(get_team(&service, "arsenal").unwrap(), original);
+    }
+}
+
+#[test]
+fn save_team_validates_discrete_skills_and_team_budget() {
+    let mut invalid_skill = team_details("arsenal");
+    invalid_skill.players[0].static_attributes.speed_rate = 55;
+
+    let mut over_budget = team_details("arsenal");
+    for player in &mut over_budget.players {
+        player.static_attributes = static_attributes(100, 100, 100, 100, 100);
+    }
+
+    for (label, team) in [
+        ("non-multiple-of-10 skill", invalid_skill),
+        ("budget overflow", over_budget),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+        let service = FsTeamService::new(tmp.path());
+
+        match save_team(&service, "arsenal", team) {
             Err(ServiceError::InvalidInput(message)) => {
                 assert!(!message.is_empty(), "{label}: message must be non-empty");
             }

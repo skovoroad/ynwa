@@ -10,9 +10,10 @@
   interface Props {
     team: TeamDetails;
     selectedPlayerNumber: number;
+    onEdit?: () => void;
   }
 
-  let { team, selectedPlayerNumber }: Props = $props();
+  let { team, selectedPlayerNumber, onEdit }: Props = $props();
 
   let open = $state(true);
 
@@ -75,6 +76,16 @@
             </span>
           </div>
         {/each}
+      </div>
+      <div class="inspector-skills-actions">
+        <button
+          type="button"
+          class="btn-ghost inspector-edit-skills-btn"
+          data-testid="inspector-edit-skills"
+          onclick={() => onEdit?.()}
+        >
+          {messages.editor.skills.edit}
+        </button>
       </div>
     {/if}
   </section>

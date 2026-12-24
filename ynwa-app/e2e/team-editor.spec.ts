@@ -15,6 +15,7 @@ import {
   getCheckTeamCalls,
   getGetTeamCalls,
   getSaveTeamCalls,
+  getSaveTeamSkillsCalls,
   isCheckTeamPending,
   isGetTeamPending,
   isSaveTeamPending,
@@ -892,7 +893,7 @@ test('save_team error injection shows a localized modal and preserves the draft 
   expect(await getCheckTeamCalls(page)).toHaveLength(1);
 });
 
-test('right skills inspector renders #01 readonly attributes with 5 rows and no edit or AI controls', async ({
+test('right skills inspector renders #01 attributes with 5 rows, edit button, and no AI controls', async ({
   page,
 }) => {
   const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
@@ -950,7 +951,10 @@ test('right skills inspector renders #01 readonly attributes with 5 rows and no 
     ).toBe(getSkillColor(value));
   }
 
-  await expect(inspector.getByRole('button')).toHaveCount(1);
+  const editButton = page.getByTestId('inspector-edit-skills');
+  await expect(editButton).toBeVisible();
+  await expect(editButton).toHaveText(messages.editor.skills.edit);
+  await expect(inspector.getByRole('button')).toHaveCount(2);
   await expect(inspector.locator('textarea, input, select')).toHaveCount(0);
 });
 
@@ -1059,4 +1063,112 @@ test('skills accordion toggles independently and right panel collapse hides and 
     'true',
   );
   await expect(rows).toHaveCount(5);
+});
+
+test('opens the skills modal from the editor, edits across soft-cap overflow and back, saves immediately while preserving unsaved tactic and code edits, and updates the inspector', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  teamDetails.skill_budget = 300;
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+    saveTeam: [{}],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+  await waitForPitchCanvas(page);
+
+  await dragPitchMarker(page, { c: 2, r: 5 }, { c: 6, r: 20 });
+  await page.getByTestId('code-tab-preamble').click();
+  await page
+    .getByTestId('preamble-textarea')
+    .fill('let press_distance = 21');
+  await expect(page.getByTestId('editor-save-btn')).toBeEnabled();
+  await expect(page.getByTestId('editor-revert-btn')).toBeEnabled();
+
+  await page.getByTestId('editor-toolbar-skills').click();
+  const modal = page.getByTestId('skills-modal');
+  await expect(modal).toBeVisible();
+  await expect(page.getByTestId('skills-modal-title')).toHaveText(
+    teamDetails.display_name,
+  );
+  await expect(page.getByTestId('skills-detail-title')).toHaveText(
+    messages.editor.skills.playerTitle(1, 'Player 1'),
+  );
+  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+    '275 / 300',
+  );
+
+  await page.getByTestId('skill-cube-speed_rate-100').click();
+  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+    '301 / 300',
+  );
+  await expect(page.getByTestId('skills-team-budget-status')).toHaveText(
+    messages.editor.skills.overBudget(1),
+  );
+  await expect(page.getByTestId('skills-validation-msg')).toHaveText(
+    messages.editor.skills.overBudget(1),
+  );
+  await expect(page.getByTestId('skills-save-btn')).toBeDisabled();
+
+  await page.getByTestId('skill-cube-speed_rate-50').click();
+  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+    '275 / 300',
+  );
+  await expect(page.getByTestId('skills-save-btn')).toBeEnabled();
+
+  await page.getByTestId('skill-cube-speed_rate-60').click();
+  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+    '277 / 300',
+  );
+  await page.getByTestId('skills-save-btn').click();
+  await expect(modal).toHaveCount(0);
+  await expect
+    .poll(async () => (await getSaveTeamSkillsCalls(page)).length)
+    .toBe(1);
+  const saveSkillsCalls = await getSaveTeamSkillsCalls(page);
+  const request = (
+    saveSkillsCalls[0] as {
+      request: {
+        team_id: string;
+        players: Array<{
+          number: number;
+          static_attributes: Record<string, number>;
+        }>;
+      };
+    }
+  ).request;
+  expect(request.team_id).toBe('arsenal');
+  expect(request.players).toHaveLength(11);
+  expect(
+    request.players.find((player) => player.number === 1)?.static_attributes
+      .speed_rate,
+  ).toBe(60);
+  expect(await getSaveTeamCalls(page)).toHaveLength(0);
+  await expect(page.getByTestId('inspector-skill-val-speed_rate')).toHaveText(
+    '60',
+  );
+  await expect(page.getByTestId('editor-save-btn')).toBeEnabled();
+  await expect(page.getByTestId('editor-revert-btn')).toBeEnabled();
+
+  const checkCallsBeforeRevert = (await getCheckTeamCalls(page)).length;
+  await page.getByTestId('editor-revert-btn').click();
+  await page.getByTestId('editor-revert-confirm-btn').click();
+  await expect
+    .poll(async () => (await getCheckTeamCalls(page)).length)
+    .toBe(checkCallsBeforeRevert + 1);
+  await expect(page.getByTestId('inspector-skill-val-speed_rate')).toHaveText(
+    '60',
+  );
+  await expect(page.getByTestId('preamble-textarea')).toHaveValue(
+    teamDetails.preamble,
+  );
+  await expect(page.getByTestId('editor-save-btn')).toBeDisabled();
+  await expect(page.getByTestId('editor-revert-btn')).toBeDisabled();
 });
