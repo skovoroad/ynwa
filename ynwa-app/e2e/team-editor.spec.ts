@@ -6,6 +6,11 @@ import {
   type DiagnosticLabels,
 } from '../src/editor/codeModel';
 import {
+  SKILL_IDS,
+  buildSkillSegments,
+  getSkillColor,
+} from '../src/editor/skillsModel';
+import {
   createMockTeamDetails,
   getCheckTeamCalls,
   getGetTeamCalls,
@@ -885,4 +890,173 @@ test('save_team error injection shows a localized modal and preserves the draft 
     expect(playerOne?.play_positions.basic).toBe('F20');
   }
   expect(await getCheckTeamCalls(page)).toHaveLength(1);
+});
+
+test('right skills inspector renders #01 readonly attributes with 5 rows and no edit or AI controls', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+  });
+  await page.goto('/');
+  await openEditor(page);
+
+  const inspector = page.getByTestId('inspector-skills-pane');
+  await expect(inspector).toBeVisible();
+  await expect(
+    inspector.locator('[data-testid="inspector-skills-section"]'),
+  ).toHaveCount(1);
+  await expect(page.getByTestId('inspector-skills-header')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(1),
+  );
+
+  const rows = inspector.locator('[data-testid^="inspector-skill-row-"]');
+  await expect(rows).toHaveCount(5);
+  const playerOne = teamDetails.players.find(
+    (player) => player.number === 1,
+  )!;
+  for (const skillId of SKILL_IDS) {
+    const row = page.getByTestId(`inspector-skill-row-${skillId}`);
+    const value = playerOne.static_attributes[skillId];
+    const segments = buildSkillSegments(value);
+    await expect(row).toContainText(
+      messages.editor.skills.items[skillId].name,
+    );
+    await expect(row.getByTestId('inspector-skill-bar')).toHaveCount(10);
+    await expect(row.locator('.inspector-skill-bar.filled')).toHaveCount(
+      segments.filter((segment) => segment.filled).length,
+    );
+    const barColors = await row
+      .getByTestId('inspector-skill-bar')
+      .evaluateAll((bars) =>
+        bars.map((bar) =>
+          (bar as HTMLElement).style.getPropertyValue('--bar-color').trim(),
+        ),
+      );
+    expect(barColors).toEqual(segments.map((segment) => segment.color));
+    const valueLocator = page.getByTestId(`inspector-skill-val-${skillId}`);
+    await expect(valueLocator).toHaveText(String(value));
+    expect(
+      await valueLocator.evaluate((el) =>
+        (el as HTMLElement).style.getPropertyValue('--bar-val-color').trim(),
+      ),
+    ).toBe(getSkillColor(value));
+  }
+
+  await expect(inspector.getByRole('button')).toHaveCount(1);
+  await expect(inspector.locator('textarea, input, select')).toHaveCount(0);
+});
+
+test('selecting a pitch player and clicking the on_ball taker badge updates the skills inspector', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  const playerNine = teamDetails.players.find(
+    (player) => player.number === 9,
+  )!;
+  playerNine.play_positions.basic = 'J30';
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  const canvas = await waitForPitchCanvas(page);
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(1),
+  );
+
+  await clickPitchCell(page, { c: 10, r: 30 });
+  await expect(canvas).toHaveAttribute('data-selected-player', '9');
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(9),
+  );
+  for (const skillId of SKILL_IDS) {
+    await expect(
+      page.getByTestId(`inspector-skill-val-${skillId}`),
+    ).toHaveText(String(playerNine.static_attributes[skillId]));
+  }
+
+  await page.getByTestId('pitch-mode-kick_off_own').click();
+  const takerBadge = page.getByTestId('pitch-taker-badge');
+  await expect(takerBadge).toContainText(messages.editor.pitch.takerBadge(10));
+  await takerBadge.click();
+  await expect(canvas).toHaveAttribute('data-selected-player', '10');
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(10),
+  );
+  const playerTen = teamDetails.players.find(
+    (player) => player.number === 10,
+  )!;
+  for (const skillId of SKILL_IDS) {
+    await expect(
+      page.getByTestId(`inspector-skill-val-${skillId}`),
+    ).toHaveText(String(playerTen.static_attributes[skillId]));
+  }
+});
+
+test('skills accordion toggles independently and right panel collapse hides and restores the inspector', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  const playerNine = teamDetails.players.find(
+    (player) => player.number === 9,
+  )!;
+  playerNine.play_positions.basic = 'J30';
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  await waitForPitchCanvas(page);
+  await clickPitchCell(page, { c: 10, r: 30 });
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(9),
+  );
+
+  const header = page.getByTestId('inspector-skills-header');
+  const rows = page.locator('[data-testid^="inspector-skill-row-"]');
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows).toHaveCount(5);
+
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(9),
+  );
+
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows).toHaveCount(5);
+
+  const collapseButton = page.getByTestId('editor-collapse-inspector-btn');
+  await expect(collapseButton).toHaveText('»');
+  await collapseButton.click();
+  await expect(page.getByTestId('inspector-skills-pane')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-skills-title')).toHaveCount(0);
+
+  const expandButton = page.getByTestId('editor-expand-inspector-btn');
+  await expect(expandButton).toBeVisible();
+  await expect(expandButton).toHaveText('«');
+  await expandButton.click();
+  await expect(page.getByTestId('inspector-skills-pane')).toBeVisible();
+  await expect(page.getByTestId('inspector-skills-title')).toHaveText(
+    messages.editor.skills.sectionTitle(9),
+  );
+  await expect(page.getByTestId('inspector-skills-header')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(rows).toHaveCount(5);
 });

@@ -31,6 +31,7 @@
   import CodeEditorPane from './CodeEditorPane.svelte';
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
+  import SkillsInspectorPane from './SkillsInspectorPane.svelte';
   import TacticalPitchPane from './TacticalPitchPane.svelte';
 
   interface Props {
@@ -537,6 +538,11 @@
         <div class="editor-right-body" data-testid="editor-right-body">
           {#if rightPane && paneContext}
             {@render rightPane(paneContext)}
+          {:else if paneContext}
+            <SkillsInspectorPane
+              team={paneContext.team}
+              selectedPlayerNumber={paneContext.selectedPlayerNumber}
+            />
           {/if}
         </div>
       </aside>

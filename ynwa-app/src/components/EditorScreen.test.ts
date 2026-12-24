@@ -29,6 +29,7 @@ import {
   toCheckTeamRequest,
   type EditorPaneContext,
 } from '../editor/session';
+import { SKILL_IDS } from '../editor/skillsModel';
 
 vi.mock('../api/teams', () => ({
   getTeam: vi.fn(),
@@ -1358,7 +1359,11 @@ describe('EditorScreen tactical pitch integration', () => {
     const centerPane = screen.getByTestId('editor-center-pane');
     expect(centerPane.children).toHaveLength(1);
     expect(within(centerPane).getByTestId('code-editor-pane')).toBeTruthy();
-    expect(screen.getByTestId('editor-right-body').children).toHaveLength(0);
+    const rightBody = screen.getByTestId('editor-right-body');
+    expect(rightBody.children).toHaveLength(1);
+    expect(
+      within(rightBody).getByTestId('inspector-skills-title').textContent?.trim(),
+    ).toBe(messages.editor.skills.sectionTitle(1));
     view.unmount();
   });
 
@@ -1481,13 +1486,18 @@ describe('EditorScreen code editor integration', () => {
     };
   }
 
-  it('renders CodeEditorPane in the center pane by default while the right body stays empty', async () => {
+  it('renders CodeEditorPane in the center pane and SkillsInspectorPane in the right pane by default', async () => {
     const view = await renderLoaded();
     const centerPane = screen.getByTestId('editor-center-pane');
+    const rightBody = screen.getByTestId('editor-right-body');
 
     expect(centerPane.children).toHaveLength(1);
     expect(within(centerPane).getByTestId('code-editor-pane')).toBeTruthy();
-    expect(screen.getByTestId('editor-right-body').children).toHaveLength(0);
+    expect(rightBody.children).toHaveLength(1);
+    expect(within(rightBody).getByTestId('inspector-skills-pane')).toBeTruthy();
+    expect(
+      within(rightBody).getByTestId('inspector-skills-title').textContent?.trim(),
+    ).toBe(messages.editor.skills.sectionTitle(1));
     view.unmount();
   });
 
@@ -1699,4 +1709,107 @@ describe('EditorScreen tactical pitch error wiring', () => {
       view.unmount();
     },
   );
+});
+
+describe('EditorScreen skills inspector integration', () => {
+  beforeEach(() => {
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
+    checkTeamMock.mockReset();
+    installPitchLayout();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function expectInspectorFor(playerNumber: number) {
+    const expected = makeTeam().players.find(
+      (player) => player.number === playerNumber,
+    )!;
+    expect(
+      screen.getByTestId('inspector-skills-title').textContent?.trim(),
+    ).toBe(messages.editor.skills.sectionTitle(playerNumber));
+    for (const skillId of SKILL_IDS) {
+      expect(
+        screen.getByTestId(`inspector-skill-val-${skillId}`).textContent?.trim(),
+      ).toBe(String(expected.static_attributes[skillId]));
+    }
+  }
+
+  it('mounts SkillsInspectorPane in editor-right-body by default for player #01', async () => {
+    const view = await renderLoaded();
+
+    const rightBody = screen.getByTestId('editor-right-body');
+    expect(rightBody.children).toHaveLength(1);
+    expect(within(rightBody).getByTestId('inspector-skills-pane')).toBeTruthy();
+    expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(5);
+    expectInspectorFor(1);
+    view.unmount();
+  });
+
+  it('updates the skills inspector when selecting a pitch player or the on_ball taker', async () => {
+    const view = await renderLoaded();
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    expectInspectorFor(1);
+    await pitchPointer(canvas, 'pointerDown', { c: 2, r: 20 });
+    await pitchPointer(canvas, 'pointerUp', { c: 2, r: 20 });
+    expect(canvas.getAttribute('data-selected-player')).toBe('9');
+    expectInspectorFor(9);
+
+    await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
+    await fireEvent.click(screen.getByTestId('pitch-taker-badge'));
+    expect(canvas.getAttribute('data-selected-player')).toBe('1');
+    expectInspectorFor(1);
+    view.unmount();
+  });
+
+  it('keeps the selected player visible in the skills inspector across save and revert', async () => {
+    saveTeamMock.mockResolvedValue(undefined);
+    const view = await renderLoaded();
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    await dragPitchMarker(canvas, { c: 2, r: 20 }, { c: 7, r: 20 });
+    expect(canvas.getAttribute('data-selected-player')).toBe('9');
+    expectInspectorFor(9);
+
+    await fireEvent.click(saveButton());
+    await waitFor(() => {
+      expect(saveTeamMock).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(saveButton().disabled).toBe(true);
+    });
+    expectInspectorFor(9);
+
+    await dragPitchMarker(canvas, { c: 7, r: 20 }, { c: 8, r: 20 });
+    expect(revertButton().disabled).toBe(false);
+    await fireEvent.click(revertButton());
+    await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
+
+    expect(screen.getByTestId('inspector-skills-pane')).toBeTruthy();
+    expectInspectorFor(9);
+    view.unmount();
+  });
+
+  it('hides and restores the skills inspector when collapsing and expanding the right panel', async () => {
+    const view = await renderLoaded();
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    await pitchPointer(canvas, 'pointerDown', { c: 2, r: 20 });
+    await pitchPointer(canvas, 'pointerUp', { c: 2, r: 20 });
+    expectInspectorFor(9);
+
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(screen.queryByTestId('inspector-skills-pane')).toBeNull();
+    expect(screen.queryByTestId('inspector-skills-title')).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
+    expect(screen.getByTestId('inspector-skills-pane')).toBeTruthy();
+    expectInspectorFor(9);
+    expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(5);
+    view.unmount();
+  });
 });

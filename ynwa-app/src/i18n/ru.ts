@@ -97,6 +97,17 @@ export const ru = {
           `Игрок #${String(number).padStart(2, '0')}`,
       },
     },
+    skills: {
+      sectionTitle: (playerNumber: number) =>
+        `Скиллы · #${String(playerNumber).padStart(2, '0')}`,
+      items: {
+        speed_rate: { name: 'Скорость' },
+        reaction_rate: { name: 'Реакция' },
+        tackle_rate: { name: 'Отбор' },
+        shot_power: { name: 'Сила удара' },
+        shot_accuracy: { name: 'Точность удара' },
+      },
+    },
     collapseInspector: 'Свернуть правую панель',
     expandInspector: 'Развернуть правую панель',
     errorTitle: 'Ошибка редактора',
