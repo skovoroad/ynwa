@@ -173,7 +173,7 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 ### Requirement: FootballScript Compiler CLI (`ynwa-fsc`)
 
-`ynwa-fsc` SHALL wrap `ynwa-fs-compiler` with `parse`, `check`, `compile`, `registry`, and `--help`/`-h` subcommands. It MUST exit with `0` on success, `1` on compiler diagnostics, and `2` on invalid CLI usage or I/O errors.
+`ynwa-fsc` SHALL wrap `ynwa-fs-compiler` with `parse`, `check`, `compile`, `registry`, `catalog`, and `--help`/`-h` subcommands. It MUST exit with `0` on success, `1` on compiler diagnostics, and `2` on invalid CLI usage or I/O errors.
 
 #### Scenario: Parsing a valid FootballScript file or stdin exits with status 0
 - **WHEN** `ynwa-fsc parse <file>` or `ynwa-fsc parse -` receives valid FootballScript source
@@ -186,6 +186,10 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 #### Scenario: Registry subcommand outputs the builtin stdlib catalog as JSON
 - **WHEN** `ynwa-fsc registry` (or `ynwa-fsc registry --json`) is invoked
 - **THEN** it prints the serialized JSON of `StdlibRegistry::builtin()` to `stdout` and exits with status `0`
+
+#### Scenario: Catalog subcommand outputs the editor language catalog as JSON
+- **WHEN** `ynwa-fsc catalog` is invoked
+- **THEN** it prints a deterministic, sorted JSON object containing `keywords`, `globals`, `functions`, `actions`, and `order_by_keys` derived from `ynwa-fs-compiler::lexer::KEYWORDS` and `StdlibRegistry::builtin()` to `stdout` and exits with status `0`
 
 #### Scenario: Invalid CLI usage or unreadable input exits with status 2
 - **WHEN** `ynwa-fsc` is invoked with an unknown subcommand, missing required path, unknown flag, or a non-existent file path
