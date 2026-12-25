@@ -29,7 +29,7 @@ pub struct LocalSimulationConfig {
 impl Default for LocalSimulationConfig {
     fn default() -> Self {
         Self {
-            duration_seconds: 120.0,
+            duration_seconds: 240.0,
             timestep: 1.0 / 60.0,
             temperature: 0.7,
             seed: None,

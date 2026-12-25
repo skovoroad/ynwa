@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MatchScreen from './MatchScreen.svelte';
 import { runMatch } from '../api/simulation';
-import type { MatchReplay, TeamSummary } from '../api/types';
+import type { MatchReplay, ReplayStage, TeamSummary } from '../api/types';
 import { messages } from '../i18n';
 
 vi.mock('../api/simulation', () => ({
@@ -70,6 +70,26 @@ function sampleReplay(durationMs = 2000): MatchReplay {
       },
     ],
   };
+}
+
+function stagedReplay(
+  durationMs: number,
+  stageChanges: Array<[number, ReplayStage]>,
+): MatchReplay {
+  const replay = sampleReplay(durationMs);
+  replay.events = [
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: 0,
+      team_stats: [{ score: 0 }, { score: 0 }],
+    },
+    ...stageChanges.map(([timestamp_ms, stage]) => ({
+      kind: 'stage_change' as const,
+      timestamp_ms,
+      stage,
+    })),
+  ];
+  return replay;
 }
 
 function createCanvasContext() {
@@ -140,7 +160,7 @@ function playButton(): HTMLButtonElement {
 
 async function waitReady() {
   await waitFor(() => {
-    expect(playButton().textContent?.trim()).toBe(messages.match.start);
+    expect(playButton().textContent?.trim()).toBe(messages.match.pause);
     expect(playButton().disabled).toBe(false);
   });
 }
@@ -201,10 +221,10 @@ describe('MatchScreen layout', () => {
     await fireEvent.click(progress, { clientX: 99 });
     await fireEvent.pointerDown(progress, { clientX: 99 });
     expect(screen.getByTestId('match-clock').textContent).toBe(clockBefore);
-    expect(playButton().textContent?.trim()).toBe(messages.match.start);
+    expect(playButton().textContent?.trim()).toBe(messages.match.pause);
   });
 
-  it('starts paused while loading with disabled preparing button and renders frame 0 once ready', async () => {
+  it('starts playing automatically once ready and renders frame 0 immediately', async () => {
     const pending = deferred<MatchReplay>();
     runMatchMock.mockReturnValue(pending.promise);
     const raf = installRaf();
@@ -220,7 +240,8 @@ describe('MatchScreen layout', () => {
 
     expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:00');
     expect(screen.getByTestId('match-score').textContent?.trim()).toBe('0 : 0');
-    expect(raf.request).not.toHaveBeenCalled();
+    expect(raf.request).toHaveBeenCalledTimes(1);
+    expect(raf.pending()).toBe(1);
     expect(ctx.fillText).toHaveBeenCalled();
   });
 
@@ -231,9 +252,8 @@ describe('MatchScreen layout', () => {
     renderScreen();
     await waitReady();
 
-    await fireEvent.click(playButton());
-    expect(playButton().textContent?.trim()).toBe(messages.match.pause);
     expect(raf.request).toHaveBeenCalled();
+    expect(playButton().textContent?.trim()).toBe(messages.match.pause);
 
     raf.step(0);
     raf.step(1000);
@@ -266,7 +286,7 @@ describe('MatchScreen layout', () => {
     expect(screen.queryByTestId('match-fulltime-badge')).toBeNull();
   });
 
-  it('toggles play, pause, resume, and replay with Space and ignores it during loading and open modals', async () => {
+  it('toggles play, pause, resume, and replay with Space from auto-started playback and ignores it during loading and open modals', async () => {
     const pending = deferred<MatchReplay>();
     runMatchMock.mockReturnValueOnce(pending.promise);
     const raf = installRaf();
@@ -278,8 +298,6 @@ describe('MatchScreen layout', () => {
 
     pending.resolve(sampleReplay(2000));
     await waitReady();
-
-    await fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(playButton().textContent?.trim()).toBe(messages.match.pause);
     expect(raf.request).toHaveBeenCalledTimes(1);
 
@@ -376,6 +394,7 @@ describe('MatchScreen layout', () => {
 
       pending.resolve(sampleReplay());
       await waitReady();
+      expect(playButton().textContent?.trim()).toBe(messages.match.pause);
       view.unmount();
     }
   });
@@ -440,11 +459,13 @@ describe('MatchScreen layout', () => {
       }
 
       let labelBefore = playButton().textContent?.trim();
-      if (state === 'playing') {
+      if (state === 'paused') {
+        raf.step(0);
+        raf.step(500);
+        await tick();
         await fireEvent.click(playButton());
-        labelBefore = messages.match.pause;
+        labelBefore = messages.match.resume;
       } else if (state === 'finished') {
-        await fireEvent.click(playButton());
         raf.step(0);
         raf.step(500);
         await tick();
@@ -510,7 +531,6 @@ describe('MatchScreen layout', () => {
     renderScreen();
     await waitReady();
 
-    await fireEvent.click(playButton());
     raf.step(0);
     raf.step(500);
     await tick();
@@ -651,5 +671,53 @@ describe('MatchScreen layout', () => {
       expect(canvas.width).toBeGreaterThan(initialWidth);
     });
     expect(screen.getByTestId('match-screen')).toBeTruthy();
+  });
+
+  it('advances setup stages at 2x and returns to 1x after crossing into play', async () => {
+    const replay = stagedReplay(4000, [
+      [0, 'setup'],
+      [2000, 'play'],
+    ]);
+    runMatchMock.mockResolvedValue(replay);
+    const raf = installRaf();
+    renderScreen();
+    await waitReady();
+
+    raf.step(0);
+    raf.step(600);
+    await tick();
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '1200',
+    );
+    expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:01');
+
+    raf.step(1100);
+    await tick();
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '2100',
+    );
+    expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:02');
+
+    raf.step(1200);
+    await tick();
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '2200',
+    );
+  });
+
+  it('transitions cleanly to finished for zero-duration replays', async () => {
+    runMatchMock.mockResolvedValue(sampleReplay(0));
+    const raf = installRaf();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(playButton().textContent?.trim()).toBe(messages.match.replay);
+    });
+    expect(playButton().disabled).toBe(false);
+    expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:00');
+    expect(screen.getByTestId('match-fulltime-badge').textContent?.trim()).toBe(
+      messages.match.fullTime,
+    );
+    expect(raf.request).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, sampleReplayAt, scoreAt } from './replay';
-import type { MatchReplay, ReplayEvent, ReplayFrame } from '../api/types';
+import {
+  advancePlayTime,
+  formatClock,
+  sampleReplayAt,
+  scoreAt,
+  stageAt,
+} from './replay';
+import type {
+  MatchReplay,
+  ReplayEvent,
+  ReplayFrame,
+  ReplayStage,
+} from '../api/types';
 
 function frame(
   timestamp_ms: number,
@@ -401,6 +412,182 @@ describe('scoreAt', () => {
     for (const [time, expected] of cases) {
       expect(scoreAt(replay, time), `score at ${time}ms`).toEqual(expected);
     }
+  });
+
+  it('ignores stage_change events while resolving the latest StatsSnapshot', () => {
+    const replay = replayWith(
+      [],
+      [
+        {
+          kind: 'stats_snapshot',
+          timestamp_ms: 0,
+          team_stats: [{ score: 0 }, { score: 0 }],
+        },
+        { kind: 'stage_change', timestamp_ms: 0, stage: 'setup' },
+        {
+          kind: 'stats_snapshot',
+          timestamp_ms: 500,
+          team_stats: [{ score: 1 }, { score: 0 }],
+        },
+        { kind: 'stage_change', timestamp_ms: 600, stage: 'play' },
+        { kind: 'stage_change', timestamp_ms: 700, stage: 'setup' },
+        {
+          kind: 'stats_snapshot',
+          timestamp_ms: 1000,
+          team_stats: [{ score: 1 }, { score: 2 }],
+        },
+      ],
+      1000,
+    );
+
+    const cases: Array<[number, [number, number]]> = [
+      [0, [0, 0]],
+      [499, [0, 0]],
+      [500, [1, 0]],
+      [650, [1, 0]],
+      [750, [1, 0]],
+      [999, [1, 0]],
+      [1000, [1, 2]],
+    ];
+
+    for (const [time, expected] of cases) {
+      expect(scoreAt(replay, time), `score at ${time}ms`).toEqual(expected);
+    }
+  });
+});
+
+describe('stageAt', () => {
+  it('resolves the active stage before, at, and after transitions', () => {
+    const replay = replayWith(
+      [],
+      [
+        { kind: 'stage_change', timestamp_ms: 100, stage: 'setup' },
+        { kind: 'stage_change', timestamp_ms: 400, stage: 'play' },
+        { kind: 'stage_change', timestamp_ms: 900, stage: 'setup' },
+      ],
+      1000,
+    );
+
+    const cases: Array<[number, ReplayStage | null]> = [
+      [0, null],
+      [99, null],
+      [100, 'setup'],
+      [399, 'setup'],
+      [400, 'play'],
+      [899, 'play'],
+      [900, 'setup'],
+      [5000, 'setup'],
+    ];
+
+    for (const [time, expected] of cases) {
+      expect(stageAt(replay, time), `stage at ${time}ms`).toBe(expected);
+    }
+  });
+
+  it('returns null when no stage_change events are present', () => {
+    const replay = replayWith(
+      [],
+      [
+        {
+          kind: 'stats_snapshot',
+          timestamp_ms: 0,
+          team_stats: [{}, {}],
+        },
+      ],
+      1000,
+    );
+
+    expect(stageAt(replay, 0)).toBeNull();
+    expect(stageAt(replay, 500)).toBeNull();
+  });
+});
+
+describe('advancePlayTime', () => {
+  const stageReplay = (
+    events: ReplayEvent[],
+    durationMs = 2000,
+  ): MatchReplay => replayWith([], events, durationMs);
+
+  it('advances setup at 2x and play or missing stages at 1x', () => {
+    const setup = stageReplay([
+      { kind: 'stage_change', timestamp_ms: 0, stage: 'setup' },
+    ]);
+    const play = stageReplay([
+      { kind: 'stage_change', timestamp_ms: 0, stage: 'play' },
+    ]);
+    const noStages = stageReplay([]);
+
+    expect(advancePlayTime(setup, 0, 100)).toBe(200);
+    expect(advancePlayTime(setup, 100, 100)).toBe(300);
+    expect(advancePlayTime(play, 100, 100)).toBe(200);
+    expect(advancePlayTime(noStages, 100, 100)).toBe(200);
+  });
+
+  it('clamps exact boundaries while crossing setup to play', () => {
+    const replay = stageReplay([
+      { kind: 'stage_change', timestamp_ms: 0, stage: 'setup' },
+      { kind: 'stage_change', timestamp_ms: 500, stage: 'play' },
+    ]);
+
+    const cases: Array<[number, number, number]> = [
+      [0, 250, 500],
+      [0, 300, 550],
+      [400, 50, 500],
+      [400, 100, 550],
+      [500, 100, 600],
+    ];
+
+    for (const [current, delta, expected] of cases) {
+      expect(
+        advancePlayTime(replay, current, delta),
+        `advance from ${current}ms by ${delta}ms`,
+      ).toBe(expected);
+    }
+  });
+
+  it('clamps exact boundaries while crossing play to setup', () => {
+    const replay = stageReplay([
+      { kind: 'stage_change', timestamp_ms: 0, stage: 'play' },
+      { kind: 'stage_change', timestamp_ms: 500, stage: 'setup' },
+    ]);
+
+    const cases: Array<[number, number, number]> = [
+      [0, 500, 500],
+      [0, 600, 700],
+      [400, 100, 500],
+      [400, 150, 600],
+    ];
+
+    for (const [current, delta, expected] of cases) {
+      expect(
+        advancePlayTime(replay, current, delta),
+        `advance from ${current}ms by ${delta}ms`,
+      ).toBe(expected);
+    }
+  });
+
+  it('consumes multiple transitions within one delta and clamps to duration', () => {
+    const replay = stageReplay([
+      { kind: 'stage_change', timestamp_ms: 0, stage: 'setup' },
+      { kind: 'stage_change', timestamp_ms: 400, stage: 'play' },
+      { kind: 'stage_change', timestamp_ms: 600, stage: 'setup' },
+      { kind: 'stage_change', timestamp_ms: 900, stage: 'play' },
+    ]);
+
+    expect(advancePlayTime(replay, 0, 500)).toBe(800);
+    expect(advancePlayTime(replay, 0, 2000)).toBe(2000);
+    expect(advancePlayTime(replay, 950, 500)).toBe(1450);
+    expect(advancePlayTime(replay, 2000, 100)).toBe(2000);
+  });
+
+  it('clamps setup advances at duration', () => {
+    const replay = stageReplay(
+      [{ kind: 'stage_change', timestamp_ms: 0, stage: 'setup' }],
+      1000,
+    );
+
+    expect(advancePlayTime(replay, 0, 750)).toBe(1000);
+    expect(advancePlayTime(replay, 900, 100)).toBe(1000);
   });
 });
 

@@ -3,13 +3,13 @@ use std::collections::{BTreeMap, HashMap};
 use ynwa_core::field::zones::{Arc, Circle, Point3D, PointZone, Rectangle, ZoneGeometry};
 use ynwa_core::field::{Field, FieldBuilder, Zone};
 use ynwa_core::game::{
-    BallDef, Game, GameBuilder, GameConfig, PlayerDef, RefereeDef, ScriptingConfig,
+    BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
     TACTICAL_POSITION_BASIC,
 };
 use ynwa_core::region::GridCell;
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_core::team::Team;
-use ynwa_replay_format::{ReplayEvent, ReplayZoneGeometry};
+use ynwa_replay_format::{MatchReplay, ReplayEvent, ReplayStage, ReplayZoneGeometry};
 
 const TIMESTEP: f32 = 1.0 / 60.0;
 
@@ -64,6 +64,20 @@ fn base_game() -> Game {
 
 fn elapsed_ms(steps: u32) -> u32 {
     ((steps as f32 * TIMESTEP) * 1000.0).round() as u32
+}
+
+fn stage_changes(replay: &MatchReplay) -> Vec<(u32, ReplayStage)> {
+    replay
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            ReplayEvent::StageChange {
+                timestamp_ms,
+                stage,
+            } => Some((*timestamp_ms, *stage)),
+            ReplayEvent::StatsSnapshot { .. } => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -357,6 +371,10 @@ fn stats_snapshots_emit_initial_full_and_change_events_without_duplicates() {
                 timestamp_ms: 0,
                 team_stats: expected_initial.to_vec(),
             },
+            ReplayEvent::StageChange {
+                timestamp_ms: 0,
+                stage: ReplayStage::Setup,
+            },
             ReplayEvent::StatsSnapshot {
                 timestamp_ms: elapsed_ms(3),
                 team_stats: vec![first_change, BTreeMap::new()],
@@ -393,11 +411,120 @@ fn stats_snapshot_is_emitted_for_change_before_finish() {
                 timestamp_ms: 0,
                 team_stats: vec![BTreeMap::new(), BTreeMap::new()],
             },
+            ReplayEvent::StageChange {
+                timestamp_ms: 0,
+                stage: ReplayStage::Setup,
+            },
             ReplayEvent::StatsSnapshot {
                 timestamp_ms: elapsed_ms(1),
                 team_stats: vec![BTreeMap::new(), final_stats],
             },
         ]
+    );
+}
+
+#[test]
+fn initial_stage_change_projects_every_game_stage() {
+    let cases = [
+        (GameStage::Setup("kick off".to_string()), ReplayStage::Setup),
+        (GameStage::Restart("corner".to_string()), ReplayStage::Play),
+        (GameStage::Play, ReplayStage::Play),
+    ];
+
+    for (game_stage, expected_stage) in cases {
+        let game = GameBuilder::new(base_config(), deterministic_rng())
+            .with_stage(game_stage.clone())
+            .build();
+
+        let replay = ReplaySampler::new(&game, DEFAULT_SAMPLE_RATE_HZ).finish(&game);
+
+        assert_eq!(
+            stage_changes(&replay),
+            vec![(0, expected_stage)],
+            "game stage {game_stage:?}"
+        );
+    }
+}
+
+#[test]
+fn stage_changes_emit_once_per_projected_stage_transition() {
+    let mut game = base_game();
+    let mut sampler = ReplaySampler::new(&game, DEFAULT_SAMPLE_RATE_HZ);
+
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    game.state.stage = GameStage::Restart("corner".to_string());
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    game.state.stage = GameStage::Play;
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    game.state.stage = GameStage::Setup("corner".to_string());
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    let replay = sampler.finish(&game);
+
+    assert_eq!(
+        stage_changes(&replay),
+        vec![
+            (0, ReplayStage::Setup),
+            (elapsed_ms(2), ReplayStage::Play),
+            (elapsed_ms(4), ReplayStage::Setup),
+        ]
+    );
+}
+
+#[test]
+fn stage_changes_deduplicate_unchanged_projected_stage_and_setup_reasons() {
+    let mut game = base_game();
+    let mut sampler = ReplaySampler::new(&game, DEFAULT_SAMPLE_RATE_HZ);
+
+    for reason in ["corner", "throw in", "goal kick"] {
+        game.state.stage = GameStage::Setup(reason.to_string());
+        game.step(TIMESTEP);
+        sampler.sample(&game);
+    }
+
+    game.state.stage = GameStage::Restart("kick off".to_string());
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    game.state.stage = GameStage::Play;
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    game.state.stage = GameStage::Restart("corner".to_string());
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    let replay = sampler.finish(&game);
+
+    assert_eq!(
+        stage_changes(&replay),
+        vec![(0, ReplayStage::Setup), (elapsed_ms(4), ReplayStage::Play)]
+    );
+}
+
+#[test]
+fn finish_emits_stage_change_from_final_step() {
+    let mut game = base_game();
+    let mut sampler = ReplaySampler::new(&game, DEFAULT_SAMPLE_RATE_HZ);
+
+    game.step(TIMESTEP);
+    sampler.sample(&game);
+
+    game.state.stage = GameStage::Play;
+    game.step(TIMESTEP);
+
+    let replay = sampler.finish(&game);
+
+    assert_eq!(
+        stage_changes(&replay),
+        vec![(0, ReplayStage::Setup), (elapsed_ms(2), ReplayStage::Play)]
     );
 }
 

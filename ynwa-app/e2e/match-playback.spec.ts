@@ -67,7 +67,7 @@ test('plays a full match from loading through pause, live score, full time, and 
 
   await releaseRunMatch(page, 0);
   await expect(playButton).toBeEnabled();
-  await expect(playButton).toHaveText(messages.match.start);
+  await expect(playButton).toHaveText(messages.match.pause);
   await expect(page.getByTestId('match-clock')).toHaveText('00:00');
   await expect(page.getByTestId('match-score')).toHaveText('0 : 0');
 
@@ -110,8 +110,6 @@ test('plays a full match from loading through pause, live score, full time, and 
   });
   expect(hasDrawnPixels).toBe(true);
 
-  await playButton.click();
-  await expect(playButton).toHaveText(messages.match.pause);
   await expect
     .poll(async () =>
       Number(
@@ -172,7 +170,7 @@ test('shows styled error modal, dismisses it, and retries via Start', async ({
     teams,
     runMatch: [
       { error: { code: 'SIMULATION_ERROR', message: 'broken team' } },
-      deferredRunMatch(),
+      deferredRunMatch(createMockReplay(10000)),
     ],
   });
   await page.goto('/');
@@ -198,7 +196,7 @@ test('shows styled error modal, dismisses it, and retries via Start', async ({
   await expect(playButton).toHaveText(messages.match.preparing);
   await releaseRunMatch(page, 1);
   await expect(playButton).toBeEnabled();
-  await expect(playButton).toHaveText(messages.match.start);
+  await expect(playButton).toHaveText(messages.match.pause);
 });
 
 test('exit confirmation cancel keeps the in-flight load and confirm returns Home', async ({
@@ -206,7 +204,7 @@ test('exit confirmation cancel keeps the in-flight load and confirm returns Home
 }) => {
   await mockTauriTeams(page, {
     teams,
-    runMatch: [deferredRunMatch()],
+    runMatch: [deferredRunMatch(createMockReplay(10000))],
   });
   await page.goto('/');
   await startMatch(page);
@@ -224,7 +222,7 @@ test('exit confirmation cancel keeps the in-flight load and confirm returns Home
 
   await releaseRunMatch(page, 0);
   await expect(playButton).toBeEnabled();
-  await expect(playButton).toHaveText(messages.match.start);
+  await expect(playButton).toHaveText(messages.match.pause);
 
   await page.getByTestId('match-exit-btn').click();
   await page.getByTestId('match-exit-confirm-btn').click();
@@ -270,7 +268,10 @@ test('mid-load exit followed by starting a second match ignores the stale first 
 }) => {
   await mockTauriTeams(page, {
     teams,
-    runMatch: [deferredRunMatch(), deferredRunMatch()],
+    runMatch: [
+      deferredRunMatch(createMockReplay(10000)),
+      deferredRunMatch(createMockReplay(10000)),
+    ],
   });
   await page.goto('/');
 
@@ -287,12 +288,12 @@ test('mid-load exit followed by starting a second match ignores the stale first 
 
   await releaseRunMatch(page, 1);
   await expect(playButton).toBeEnabled();
-  await expect(playButton).toHaveText(messages.match.start);
+  await expect(playButton).toHaveText(messages.match.pause);
 
   await releaseRunMatch(page, 0);
   await expect(page.getByTestId('match-screen')).toBeVisible();
   await expect(playButton).toBeEnabled();
-  await expect(playButton).toHaveText(messages.match.start);
+  await expect(playButton).toHaveText(messages.match.pause);
   await expect(page.getByTestId('match-error-dialog')).toHaveCount(0);
 });
 

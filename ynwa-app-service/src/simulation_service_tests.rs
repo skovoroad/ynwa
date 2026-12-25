@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tempfile::TempDir;
 use ynwa_fs_compiler::team::{RosterError, TeamDiagnostic};
-use ynwa_replay_format::{MatchReplay, ReplayEvent};
+use ynwa_replay_format::{MatchReplay, ReplayEvent, ReplayStage};
 
 use crate::{
     CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
@@ -107,13 +107,23 @@ fn assert_replay_invariants(replay: &MatchReplay, expected_players: usize) {
         }
         other => panic!("expected initial StatsSnapshot at 0, got {other:?}"),
     }
+    match replay.events.get(1) {
+        Some(ReplayEvent::StageChange {
+            timestamp_ms,
+            stage,
+        }) => {
+            assert_eq!(*timestamp_ms, 0);
+            assert_eq!(*stage, ReplayStage::Setup);
+        }
+        other => panic!("expected initial StageChange at 0, got {other:?}"),
+    }
 }
 
 #[test]
 fn default_config_matches_production_defaults() {
     let config = LocalSimulationConfig::default();
 
-    assert_eq!(config.duration_seconds, 120.0);
+    assert_eq!(config.duration_seconds, 240.0);
     assert_eq!(config.timestep, 1.0 / 60.0);
     assert_eq!(config.temperature, 0.7);
     assert_eq!(config.seed, None);

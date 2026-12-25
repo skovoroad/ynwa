@@ -89,12 +89,23 @@ pub struct ReplayFrame {
     pub ball_owner: Option<u16>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayStage {
+    Setup,
+    Play,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReplayEvent {
     StatsSnapshot {
         timestamp_ms: u32,
         team_stats: Vec<BTreeMap<String, f64>>,
+    },
+    StageChange {
+        timestamp_ms: u32,
+        stage: ReplayStage,
     },
 }
 

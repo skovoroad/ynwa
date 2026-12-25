@@ -1,6 +1,6 @@
 use crate::{
     MatchReplay, ReplayBallPos, ReplayEvent, ReplayFrame, ReplayHeader, ReplayPlayer,
-    ReplayPlayerPos, ReplayTeam, ReplayZone, ReplayZoneGeometry,
+    ReplayPlayerPos, ReplayStage, ReplayTeam, ReplayZone, ReplayZoneGeometry,
 };
 use std::collections::BTreeMap;
 
@@ -123,9 +123,17 @@ fn sample_replay() -> MatchReplay {
                 timestamp_ms: 0,
                 team_stats: vec![BTreeMap::new(), BTreeMap::new()],
             },
+            ReplayEvent::StageChange {
+                timestamp_ms: 0,
+                stage: ReplayStage::Setup,
+            },
             ReplayEvent::StatsSnapshot {
                 timestamp_ms: 50,
                 team_stats: vec![team_a_stats, BTreeMap::new()],
+            },
+            ReplayEvent::StageChange {
+                timestamp_ms: 50,
+                stage: ReplayStage::Play,
             },
         ],
     }
@@ -167,7 +175,29 @@ fn replay_events_use_kind_tag() {
 
     assert_eq!(json[0]["kind"], "stats_snapshot");
     assert_eq!(json[0]["timestamp_ms"], 0);
-    assert_eq!(json[1]["team_stats"][0]["score"], 1.0);
+    assert_eq!(json[2]["team_stats"][0]["score"], 1.0);
+    assert_eq!(json[1]["kind"], "stage_change");
+    assert_eq!(json[3]["kind"], "stage_change");
+}
+
+#[test]
+fn stage_change_uses_wire_tags_for_every_stage() {
+    let cases = [(ReplayStage::Setup, "setup"), (ReplayStage::Play, "play")];
+
+    for (stage, wire_tag) in cases {
+        let event = ReplayEvent::StageChange {
+            timestamp_ms: 250,
+            stage,
+        };
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["kind"], "stage_change");
+        assert_eq!(json["timestamp_ms"], 250);
+        assert_eq!(json["stage"], wire_tag);
+
+        let decoded: ReplayEvent = serde_json::from_value(json).unwrap();
+        assert_eq!(decoded, event);
+    }
 }
 
 #[test]

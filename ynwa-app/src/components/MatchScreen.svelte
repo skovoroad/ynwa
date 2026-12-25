@@ -6,6 +6,7 @@
   import { formatApiError } from '../i18n/errors';
   import { computePitchSize } from '../match/layout';
   import {
+    advancePlayTime,
     formatClock,
     sampleReplayAt,
     scoreAt,
@@ -131,7 +132,7 @@
     const delta = Math.max(0, now - lastFrameTime);
     lastFrameTime = now;
     const duration = replay.header.duration_ms;
-    const nextTime = Math.min(duration, playTimeMs + delta);
+    const nextTime = advancePlayTime(replay, playTimeMs, delta);
     playTimeMs = nextTime;
     frame = sampleReplayAt(replay, nextTime);
     if (nextTime >= duration) {
@@ -146,8 +147,12 @@
       return;
     }
     stopRaf();
-    playbackState = 'playing';
     lastFrameTime = null;
+    if (replay.header.duration_ms <= 0) {
+      playbackState = 'finished';
+      return;
+    }
+    playbackState = 'playing';
     rafId = requestAnimationFrame(stepPlayback);
   }
 
@@ -171,8 +176,8 @@
         replay = result;
         playTimeMs = 0;
         frame = sampleReplayAt(result, 0);
-        playbackState = 'paused';
         loadState = 'ready';
+        beginPlaying();
       })
       .catch((error) => {
         if (requestId !== requestCounter) {

@@ -1,4 +1,4 @@
-import type { MatchReplay, ReplayEvent } from '../api/types';
+import type { MatchReplay, ReplayEvent, ReplayStage } from '../api/types';
 
 export type PlayerFacing = 'left' | 'right' | 'front' | 'back';
 
@@ -197,7 +197,37 @@ export function sampleReplayAt(
   };
 }
 
-function scoreOf(event: ReplayEvent, teamIndex: number): number {
+type StatsSnapshotEvent = Extract<ReplayEvent, { kind: 'stats_snapshot' }>;
+type StageChangeEvent = Extract<ReplayEvent, { kind: 'stage_change' }>;
+
+interface ReplayEventIndex {
+  statsEvents: StatsSnapshotEvent[];
+  stageEvents: StageChangeEvent[];
+}
+
+const replayEventIndexCache = new WeakMap<MatchReplay, ReplayEventIndex>();
+const SETUP_PLAYBACK_SPEED = 2;
+
+function replayEventIndex(replay: MatchReplay): ReplayEventIndex {
+  const cached = replayEventIndexCache.get(replay);
+  if (cached) {
+    return cached;
+  }
+  const statsEvents: StatsSnapshotEvent[] = [];
+  const stageEvents: StageChangeEvent[] = [];
+  for (const event of replay.events) {
+    if (event.kind === 'stats_snapshot') {
+      statsEvents.push(event);
+    } else {
+      stageEvents.push(event);
+    }
+  }
+  const index = { statsEvents, stageEvents };
+  replayEventIndexCache.set(replay, index);
+  return index;
+}
+
+function scoreOf(event: StatsSnapshotEvent, teamIndex: number): number {
   const stats = event.team_stats[teamIndex];
   return Math.floor(stats?.['score'] ?? 0);
 }
@@ -206,14 +236,14 @@ export function scoreAt(
   replay: MatchReplay,
   playTimeMs: number,
 ): [number, number] {
-  const { events } = replay;
+  const { statsEvents } = replayEventIndex(replay);
   let low = 0;
-  let high = events.length - 1;
-  let found: ReplayEvent | null = null;
+  let high = statsEvents.length - 1;
+  let found: StatsSnapshotEvent | null = null;
 
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
-    const event = events[mid];
+    const event = statsEvents[mid];
     if (event.timestamp_ms <= playTimeMs) {
       found = event;
       low = mid + 1;
@@ -226,6 +256,79 @@ export function scoreAt(
     return [0, 0];
   }
   return [scoreOf(found, 0), scoreOf(found, 1)];
+}
+
+export function stageAt(
+  replay: MatchReplay,
+  playTimeMs: number,
+): ReplayStage | null {
+  const { stageEvents } = replayEventIndex(replay);
+  let low = 0;
+  let high = stageEvents.length - 1;
+  let found: StageChangeEvent | null = null;
+
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const event = stageEvents[mid];
+    if (event.timestamp_ms <= playTimeMs) {
+      found = event;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+
+  return found ? found.stage : null;
+}
+
+function playbackSpeed(stage: ReplayStage | null): number {
+  return stage === 'setup' ? SETUP_PLAYBACK_SPEED : 1;
+}
+
+export function advancePlayTime(
+  replay: MatchReplay,
+  currentMs: number,
+  deltaMs: number,
+): number {
+  const duration = replay.header.duration_ms;
+  const start = Math.max(0, Math.min(currentMs, duration));
+  if (deltaMs <= 0 || start >= duration) {
+    return start;
+  }
+
+  const { stageEvents } = replayEventIndex(replay);
+  let time = start;
+  let remaining = deltaMs;
+  let speed = playbackSpeed(stageAt(replay, start));
+  const firstTransition = stageEvents.findIndex(
+    (event) => event.timestamp_ms > start,
+  );
+
+  for (
+    let index = firstTransition === -1 ? stageEvents.length : firstTransition;
+    index < stageEvents.length;
+    index += 1
+  ) {
+    const change = stageEvents[index];
+    if (change.timestamp_ms > duration) {
+      break;
+    }
+    const distance = change.timestamp_ms - time;
+    const wallTimeToBoundary = distance / speed;
+    if (remaining < wallTimeToBoundary) {
+      time += remaining * speed;
+      remaining = 0;
+      break;
+    }
+    remaining -= wallTimeToBoundary;
+    time = change.timestamp_ms;
+    speed = playbackSpeed(change.stage);
+  }
+
+  if (remaining > 0) {
+    time += remaining * speed;
+  }
+  return Math.min(duration, time);
 }
 
 export function formatClock(ms: number): string {

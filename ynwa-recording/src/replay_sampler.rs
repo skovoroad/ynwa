@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 use uom::si::angle::radian;
 use uom::si::length::meter;
 use ynwa_core::field::zones::ZoneGeometry as CoreZoneGeometry;
-use ynwa_core::game::Game;
+use ynwa_core::game::{Game, GameStage};
 use ynwa_core::team::Team;
 use ynwa_replay_format::{
     MatchReplay, ReplayBallPos, ReplayEvent, ReplayFrame, ReplayHeader, ReplayPlayer,
-    ReplayPlayerPos, ReplayTeam, ReplayZone, ReplayZoneGeometry,
+    ReplayPlayerPos, ReplayStage, ReplayTeam, ReplayZone, ReplayZoneGeometry,
 };
 
 pub const DEFAULT_SAMPLE_RATE_HZ: u16 = 20;
@@ -21,6 +21,7 @@ pub struct ReplaySampler {
     next_sample_index: u32,
     last_captured_step: u64,
     last_team_stats: Vec<BTreeMap<String, f64>>,
+    last_stage: ReplayStage,
 }
 
 impl ReplaySampler {
@@ -36,14 +37,20 @@ impl ReplaySampler {
             timestamp_ms: 0,
             team_stats: team_stats.clone(),
         };
+        let stage = project_stage(&game.state().stage);
+        let initial_stage = ReplayEvent::StageChange {
+            timestamp_ms: 0,
+            stage,
+        };
 
         Self {
             header,
             frames: vec![initial_frame],
-            events: vec![initial_stats],
+            events: vec![initial_stats, initial_stage],
             next_sample_index: 1,
             last_captured_step: game.state().step_count,
             last_team_stats: team_stats,
+            last_stage: stage,
         }
     }
 
@@ -56,6 +63,15 @@ impl ReplaySampler {
                 team_stats: current_stats.clone(),
             });
             self.last_team_stats = current_stats;
+        }
+
+        let stage = project_stage(&game.state().stage);
+        if stage != self.last_stage {
+            self.events.push(ReplayEvent::StageChange {
+                timestamp_ms,
+                stage,
+            });
+            self.last_stage = stage;
         }
 
         let rate = self.header.sample_rate_hz as f32;
@@ -77,6 +93,13 @@ impl ReplaySampler {
             self.events.push(ReplayEvent::StatsSnapshot {
                 timestamp_ms,
                 team_stats: current_stats,
+            });
+        }
+        let stage = project_stage(&game.state().stage);
+        if stage != self.last_stage {
+            self.events.push(ReplayEvent::StageChange {
+                timestamp_ms,
+                stage,
             });
         }
         if game.state().step_count != self.last_captured_step {
@@ -208,6 +231,13 @@ fn snapshot_team_stats(game: &Game) -> Vec<BTreeMap<String, f64>> {
                 .unwrap_or_default()
         })
         .collect()
+}
+
+fn project_stage(stage: &GameStage) -> ReplayStage {
+    match stage {
+        GameStage::Setup(_) => ReplayStage::Setup,
+        GameStage::Restart(_) | GameStage::Play => ReplayStage::Play,
+    }
 }
 
 fn elapsed_ms(game: &Game) -> u32 {

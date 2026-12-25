@@ -181,11 +181,19 @@ export interface ReplayFrame {
   ball_owner: number | null;
 }
 
-export type ReplayEvent = {
-  kind: 'stats_snapshot';
-  timestamp_ms: number;
-  team_stats: Array<Record<string, number>>;
-};
+export type ReplayStage = 'setup' | 'play';
+
+export type ReplayEvent =
+  | {
+      kind: 'stats_snapshot';
+      timestamp_ms: number;
+      team_stats: Array<Record<string, number>>;
+    }
+  | {
+      kind: 'stage_change';
+      timestamp_ms: number;
+      stage: ReplayStage;
+    };
 
 export interface ReplayHeader {
   width_cm: number;
