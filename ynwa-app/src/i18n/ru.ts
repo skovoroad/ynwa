@@ -74,9 +74,9 @@ export const ru = {
       oppSetPieceCaption: 'Чужой стандарт · все 11 на позициях',
     },
     code: {
-      handlersTab: 'Обработчики',
+      playTab: 'Игра',
+      setPiecesTab: 'Стандарты',
       preambleTab: 'Преамбула',
-      setPieceGroup: 'Стандарты',
       handlers: {
         i_have_ball: 'Владею мячом',
         ball_is_free: 'Свободный мяч',

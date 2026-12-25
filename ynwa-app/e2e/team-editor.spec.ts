@@ -681,15 +681,34 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   const revertButton = page.getByTestId('editor-revert-btn');
   await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
 
+  const playerPill = page.getByTestId('code-player-pill');
+  await expect(playerPill).toBeVisible();
+  await expect(playerPill).toHaveText('#01');
+  await expect(
+    page.getByTestId('code-tab-play').locator('[data-testid="code-player-pill"]'),
+  ).toHaveCount(0);
+
   await clickPitchCell(page, { c: 10, r: 30 });
   await expect(page.getByTestId('tactical-pitch-canvas')).toHaveAttribute(
     'data-selected-player',
     '9',
   );
-  await expect(page.getByTestId('code-player-pill')).toHaveText('#09');
+  await expect(playerPill).toHaveText('#09');
+  await expect(
+    page.getByTestId('code-tab-setpiece').locator('[data-testid="code-player-pill"]'),
+  ).toHaveCount(0);
   const handlerTextarea = page.getByTestId('handler-textarea-i_have_ball');
   await expect(handlerTextarea).toHaveValue('decision: pass_to teammate 7');
   await expect(saveButton).toBeDisabled();
+
+  await page.getByTestId('code-tab-setpiece').click();
+  await expect(playerPill).toBeVisible();
+  await expect(playerPill).toHaveText('#09');
+  await expect(
+    page.getByTestId('handler-textarea-i_have_set_piece'),
+  ).toHaveValue(playerNine.handlers.i_have_set_piece);
+  await page.getByTestId('code-tab-play').click();
+  await expect(page.getByTestId('handler-textarea-i_have_ball')).toBeVisible();
 
   await handlerTextarea.fill('decision: pass_to teammate 11');
   await expect(checkButton).toHaveAttribute('data-check-state', 'stale');
@@ -698,6 +717,7 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   await expect(revertButton).toBeEnabled();
 
   await page.getByTestId('code-tab-preamble').click();
+  await expect(page.getByTestId('code-player-pill')).toHaveCount(0);
   const preambleTextarea = page.getByTestId('preamble-textarea');
   await expect(preambleTextarea).toHaveValue(teamDetails.preamble);
   await preambleTextarea.fill('let press_distance = 20');
@@ -718,7 +738,8 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
     formatDiagnosticText(handlerAndPreambleErrors.errors[1], labels),
   );
 
-  await page.getByTestId('code-tab-handlers').click();
+  await page.getByTestId('code-tab-play').click();
+  await expect(page.getByTestId('code-player-pill')).toHaveText('#09');
   await expect(
     page.getByTestId('handler-error-badge-i_have_ball'),
   ).toHaveText('!');

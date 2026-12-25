@@ -543,11 +543,18 @@
   flex-shrink: 0;
 }
 
+.right-tablist {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
 .right-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 14px;
+  padding: 0 10px;
+  white-space: nowrap;
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -572,6 +579,8 @@
 }
 
 .tab-player-pill {
+  margin-left: auto;
+  align-self: center;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
@@ -585,20 +594,6 @@
   background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
-}
-
-.handler-acc-group {
-  padding: 6px 12px 4px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  background: #080c12;
-  border-bottom: 1px solid var(--hairline);
-  user-select: none;
-  flex-shrink: 0;
 }
 
 .handler-acc-item {

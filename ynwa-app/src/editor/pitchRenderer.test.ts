@@ -70,6 +70,7 @@ function makeTeam(onBallKey?: SetPieceKey): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
+    skill_budget: 500,
     preamble: '',
     players: makePlayers(onBallKey),
   };
@@ -227,6 +228,7 @@ describe('hitTestPitchMarker', () => {
     return {
       team_id: 't',
       display_name: 'T',
+      skill_budget: 500,
       preamble: '',
       players: [
         {

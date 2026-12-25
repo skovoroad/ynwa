@@ -20,6 +20,12 @@ import type { CheckButtonState } from '../editor/session';
 import CodeEditorPane from './CodeEditorPane.svelte';
 
 const HANDLER_IDS: HandlerId[] = HANDLERS.map((handler) => handler.id);
+const PLAY_HANDLER_IDS: HandlerId[] = HANDLERS.filter(
+  (handler) => handler.group === 'play',
+).map((handler) => handler.id);
+const SET_PIECE_HANDLER_IDS: HandlerId[] = HANDLERS.filter(
+  (handler) => handler.group === 'setpiece',
+).map((handler) => handler.id);
 
 function makeHandlers(overrides: Partial<PlayerHandlers> = {}): PlayerHandlers {
   return {
@@ -38,6 +44,7 @@ function makeTeam(): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
+    skill_budget: 500,
     preamble: 'let attack_speed = 2',
     players: [
       {
@@ -162,68 +169,82 @@ afterEach(() => {
 });
 
 describe('CodeEditorPane tabs and handlers accordion', () => {
-  it('renders two tabs with the active player pill and no extra controls', () => {
+  it('renders three tabs with the active player pill outside the tab buttons and hides it on the preamble tab', async () => {
     renderPane();
 
     const pane = screen.getByTestId('code-editor-pane');
     const tabbar = screen.getByTestId('code-tabbar');
-    const handlersTab = screen.getByTestId('code-tab-handlers');
+    const playTab = screen.getByTestId('code-tab-play');
+    const setPieceTab = screen.getByTestId('code-tab-setpiece');
     const preambleTab = screen.getByTestId('code-tab-preamble');
+    const tablist = within(tabbar).getByRole('tablist');
 
     expect(within(tabbar).getAllByRole('tab')).toEqual([
-      handlersTab,
+      playTab,
+      setPieceTab,
       preambleTab,
     ]);
-    expect(tabbar.querySelectorAll('button')).toHaveLength(2);
-    expect(handlersTab.getAttribute('aria-selected')).toBe('true');
+    expect(playTab.getAttribute('aria-selected')).toBe('true');
+    expect(setPieceTab.getAttribute('aria-selected')).toBe('false');
     expect(preambleTab.getAttribute('aria-selected')).toBe('false');
-    expect(within(handlersTab).getByTestId('code-player-pill').textContent).toBe(
-      '#01',
+    expect(playTab.textContent?.trim()).toBe(messages.editor.code.playTab);
+    expect(setPieceTab.textContent?.trim()).toBe(
+      messages.editor.code.setPiecesTab,
     );
-    expect(
-      within(handlersTab).getByText(messages.editor.code.handlersTab),
-    ).toBeTruthy();
     expect(preambleTab.textContent?.trim()).toBe(
       messages.editor.code.preambleTab,
     );
 
+    const pill = within(tabbar).getByTestId('code-player-pill');
+    expect(pill.textContent).toBe('#01');
+    expect(pill.closest('[role="tablist"]')).toBeNull();
+    expect(within(tablist).queryByTestId('code-player-pill')).toBeNull();
+    for (const tab of [playTab, setPieceTab, preambleTab]) {
+      expect(tab.querySelector('[data-testid="code-player-pill"]')).toBeNull();
+    }
+
     expect(pane.querySelectorAll('button')).toHaveLength(
-      2 + HANDLER_IDS.length + 1,
+      3 + PLAY_HANDLER_IDS.length + 1,
     );
     expect(within(pane).getAllByRole('separator')).toHaveLength(1);
+
+    await fireEvent.click(setPieceTab);
+    expect(setPieceTab.getAttribute('aria-selected')).toBe('true');
+    expect(within(tabbar).getByTestId('code-player-pill').textContent).toBe(
+      '#01',
+    );
+
+    await fireEvent.click(preambleTab);
+    expect(preambleTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByTestId('code-player-pill')).toBeNull();
+
+    await fireEvent.click(playTab);
+    expect(screen.getByTestId('code-player-pill').textContent).toBe('#01');
   });
 
-  it('groups 7 handlers into play and set-piece groups with i_have_ball open by default', () => {
+  it('renders only the 4 play handlers on the play tab with all 4 open by default and no group divider', () => {
     renderPane();
 
     const accordion = screen.getByTestId('handler-accordion');
-    const groupHeader = screen.getByTestId('handler-group-setpiece');
-    expect(groupHeader.textContent?.trim()).toBe(
-      messages.editor.code.setPieceGroup,
-    );
+    expect(screen.queryByTestId('handler-group-setpiece')).toBeNull();
 
     const ordered = Array.from(
-      accordion.querySelectorAll(
-        '[data-testid^="handler-header-"],[data-testid="handler-group-setpiece"]',
-      ),
+      accordion.querySelectorAll('[data-testid^="handler-header-"]'),
     ).map((element) => element.getAttribute('data-testid'));
-    expect(ordered).toEqual([
-      'handler-header-i_have_ball',
-      'handler-header-ball_is_free',
-      'handler-header-team_has_ball',
-      'handler-header-opponent_has_ball',
-      'handler-group-setpiece',
-      'handler-header-i_have_set_piece',
-      'handler-header-team_has_set_piece',
-      'handler-header-opponent_has_set_piece',
-    ]);
+    expect(ordered).toEqual(
+      PLAY_HANDLER_IDS.map((id) => `handler-header-${id}`),
+    );
 
-    expect(screen.getByTestId('handler-textarea-i_have_ball')).toBeTruthy();
-    for (const handlerId of HANDLER_IDS.filter((id) => id !== 'i_have_ball')) {
-      expect(screen.queryByTestId(`handler-textarea-${handlerId}`)).toBeNull();
+    for (const handlerId of PLAY_HANDLER_IDS) {
+      expect(textarea(`handler-textarea-${handlerId}`).value).toBe(
+        makeHandlers()[handlerId],
+      );
+    }
+    for (const handlerId of SET_PIECE_HANDLER_IDS) {
+      expect(screen.queryByTestId(`handler-header-${handlerId}`)).toBeNull();
     }
 
-    for (const handlerId of HANDLER_IDS) {
+    for (const handlerId of PLAY_HANDLER_IDS) {
       const header = screen.getByTestId(`handler-header-${handlerId}`);
       expect(header.children).toHaveLength(1);
       expect(header.children[0].children).toHaveLength(3);
@@ -234,6 +255,72 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
         makeHandlers()[handlerId],
       );
     }
+  });
+
+  it('renders only the 3 set-piece handlers on the set-piece tab with all 3 open by default', async () => {
+    renderPane();
+
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+
+    const accordion = screen.getByTestId('handler-accordion');
+    expect(screen.queryByTestId('handler-group-setpiece')).toBeNull();
+
+    const ordered = Array.from(
+      accordion.querySelectorAll('[data-testid^="handler-header-"]'),
+    ).map((element) => element.getAttribute('data-testid'));
+    expect(ordered).toEqual(
+      SET_PIECE_HANDLER_IDS.map((id) => `handler-header-${id}`),
+    );
+
+    for (const handlerId of SET_PIECE_HANDLER_IDS) {
+      expect(textarea(`handler-textarea-${handlerId}`).value).toBe(
+        makeHandlers()[handlerId],
+      );
+    }
+    for (const handlerId of PLAY_HANDLER_IDS) {
+      expect(screen.queryByTestId(`handler-header-${handlerId}`)).toBeNull();
+    }
+    for (const handlerId of SET_PIECE_HANDLER_IDS) {
+      expect(screen.getByTestId(`handler-preview-${handlerId}`).textContent).toBe(
+        makeHandlers()[handlerId],
+      );
+    }
+  });
+
+  it('preserves open handler states across tab switches', async () => {
+    renderPane();
+    await fireEvent.click(
+      screen.getByTestId('handler-header-opponent_has_ball'),
+    );
+    expect(
+      screen.queryByTestId('handler-textarea-opponent_has_ball'),
+    ).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    expect(
+      screen.getByTestId('handler-textarea-team_has_set_piece'),
+    ).toBeTruthy();
+    await fireEvent.click(
+      screen.getByTestId('handler-header-team_has_set_piece'),
+    );
+    expect(
+      screen.queryByTestId('handler-textarea-team_has_set_piece'),
+    ).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('code-tab-play'));
+    expect(screen.getByTestId('handler-textarea-i_have_ball')).toBeTruthy();
+    expect(
+      screen.queryByTestId('handler-textarea-opponent_has_ball'),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId('handler-textarea-team_has_set_piece'),
+    ).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    expect(screen.getByTestId('handler-textarea-i_have_set_piece')).toBeTruthy();
+    expect(
+      screen.queryByTestId('handler-textarea-team_has_set_piece'),
+    ).toBeNull();
   });
 
   it.each(['', '   \n\t\n  '])(
@@ -251,15 +338,13 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
 
   it('supports multi-open handler toggling and switching players updates pill and sources', async () => {
     const { props, rerender } = renderPane({ selectedPlayerNumber: 1 });
-    await fireEvent.click(screen.getByTestId('handler-header-opponent_has_ball'));
 
-    expect(screen.getByTestId('handler-textarea-i_have_ball')).toBeTruthy();
-    expect(
-      screen.getByTestId('handler-textarea-opponent_has_ball'),
-    ).toBeTruthy();
     expect(textarea('handler-textarea-i_have_ball').value).toBe(
       'decision: shoot_to_goal',
     );
+    expect(
+      screen.getByTestId('handler-textarea-opponent_has_ball'),
+    ).toBeTruthy();
 
     await fireEvent.click(screen.getByTestId('handler-header-i_have_ball'));
     expect(screen.queryByTestId('handler-textarea-i_have_ball')).toBeNull();
@@ -277,25 +362,34 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     expect(textarea('handler-textarea-i_have_ball').value).toBe(
       'decision: pass_to teammate 7',
     );
+
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
+    expect(textarea('handler-textarea-i_have_set_piece').value).toBe(
+      'decision: pass_to teammate 9',
+    );
   });
 
   it('switches to the preamble tab showing the team preamble textarea', async () => {
     renderPane();
 
     await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    expect(screen.getByTestId('code-tab-preamble').getAttribute('aria-selected')).toBe(
-      'true',
-    );
-    expect(screen.getByTestId('code-tab-handlers').getAttribute('aria-selected')).toBe(
-      'false',
-    );
+    expect(
+      screen.getByTestId('code-tab-preamble').getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      screen.getByTestId('code-tab-play').getAttribute('aria-selected'),
+    ).toBe('false');
+    expect(
+      screen.getByTestId('code-tab-setpiece').getAttribute('aria-selected'),
+    ).toBe('false');
     expect(screen.getByTestId('preamble-title').textContent?.trim()).toBe(
       messages.editor.code.preambleTitle,
     );
     expect(textarea('preamble-textarea').value).toBe('let attack_speed = 2');
     expect(screen.queryByTestId('handler-accordion')).toBeNull();
 
-    await fireEvent.click(screen.getByTestId('code-tab-handlers'));
+    await fireEvent.click(screen.getByTestId('code-tab-play'));
     expect(screen.getByTestId('handler-accordion')).toBeTruthy();
     expect(screen.queryByTestId('preamble-textarea')).toBeNull();
   });
@@ -309,7 +403,13 @@ describe('CodeEditorPane editing callbacks', () => {
       const originalSource = team.players[0].handlers[handlerId];
       const nextSource = `\n  decision: updated ${handlerId}\nmore`;
       const { props, rerender, onCodeChange } = renderPane({ team });
-      if (handlerId !== 'i_have_ball') {
+      const handlerGroup = HANDLERS.find(
+        (handler) => handler.id === handlerId,
+      )!.group;
+      if (handlerGroup === 'setpiece') {
+        await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+      }
+      if (screen.queryByTestId(`handler-textarea-${handlerId}`) === null) {
         await fireEvent.click(
           screen.getByTestId(`handler-header-${handlerId}`),
         );
@@ -459,6 +559,63 @@ describe('CodeEditorPane diagnostics and errors panel', () => {
     });
     await tick();
     expect(screen.queryByTestId('handler-error-badge-i_have_ball')).toBeNull();
+  });
+
+  it('marks affected handlers on both handler tabs without adding tab-level error badges', async () => {
+    const { props, rerender } = renderPane({
+      diagnostics: cleanResult(),
+      checkState: 'ok',
+    });
+    const failing: CheckTeamResult = {
+      errors: [
+        {
+          location: { scope: 'handler', player: 1, handler: 'i_have_ball' },
+          severity: 'error',
+          line: 1,
+          col: 1,
+          message: 'play handler error',
+        },
+        {
+          location: {
+            scope: 'handler',
+            player: 1,
+            handler: 'i_have_set_piece',
+          },
+          severity: 'error',
+          line: 2,
+          col: 1,
+          message: 'set-piece handler error',
+        },
+      ],
+      warnings: [],
+    };
+
+    await rerender({ ...props, diagnostics: failing, checkState: 'error' });
+    await tick();
+
+    expect(
+      screen.getByTestId('handler-error-badge-i_have_ball').textContent,
+    ).toBe('!');
+    expect(
+      screen.queryByTestId('handler-error-badge-i_have_set_piece'),
+    ).toBeNull();
+    expect(screen.getByTestId('code-tab-play').textContent?.trim()).toBe(
+      messages.editor.code.playTab,
+    );
+    expect(screen.getByTestId('code-tab-setpiece').textContent?.trim()).toBe(
+      messages.editor.code.setPiecesTab,
+    );
+
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    expect(
+      screen.getByTestId('handler-error-badge-i_have_set_piece').textContent,
+    ).toBe('!');
+    expect(
+      screen.queryByTestId('handler-error-badge-i_have_ball'),
+    ).toBeNull();
+    expect(screen.getByTestId('code-tab-setpiece').textContent?.trim()).toBe(
+      messages.editor.code.setPiecesTab,
+    );
   });
 
   it('keeps manual collapse until a subsequent failing check arrives', async () => {

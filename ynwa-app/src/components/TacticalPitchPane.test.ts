@@ -62,6 +62,7 @@ function makeTeam(): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
+    skill_budget: 500,
     preamble: 'let press_distance = 14',
     players: makePlayers(),
   };

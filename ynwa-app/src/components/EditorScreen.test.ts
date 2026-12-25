@@ -19,6 +19,7 @@ import type {
   CheckDiagnostic,
   CheckTeamResult,
   PlayerHandlers,
+  SkillBudgetRules,
   TeamDetails,
   TeamSummary,
 } from '../api/types';
@@ -1551,6 +1552,7 @@ describe('EditorScreen code editor integration', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   function diagnosticLabels(): DiagnosticLabels {
@@ -1574,6 +1576,48 @@ describe('EditorScreen code editor integration', () => {
     expect(
       within(rightBody).getByTestId('inspector-skills-title').textContent?.trim(),
     ).toBe(messages.editor.skills.sectionTitle(1));
+    view.unmount();
+  });
+
+  it('switches between play, set-piece, and preamble tabs while updating the player pill and set-piece sources', async () => {
+    installPitchLayout();
+    const team = makeTeam();
+    team.players[1].handlers.i_have_set_piece = 'decision: shoot_to_goal';
+    const view = await renderLoaded({ team });
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+
+    expect(
+      screen.getByTestId('code-tab-play').getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(screen.getByTestId('code-player-pill').textContent).toBe('#01');
+    expect(screen.getByTestId('handler-textarea-i_have_ball')).toBeTruthy();
+
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    expect(
+      screen.getByTestId('code-tab-setpiece').getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      (screen.getByTestId('handler-textarea-i_have_set_piece') as HTMLTextAreaElement)
+        .value,
+    ).toBe('decision: pass_to teammate 9');
+    expect(screen.getByTestId('code-player-pill').textContent).toBe('#01');
+
+    await pitchPointer(canvas, 'pointerDown', { c: 2, r: 20 });
+    await pitchPointer(canvas, 'pointerUp', { c: 2, r: 20 });
+    expect(canvas.getAttribute('data-selected-player')).toBe('9');
+    expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
+    expect(
+      (screen.getByTestId('handler-textarea-i_have_set_piece') as HTMLTextAreaElement)
+        .value,
+    ).toBe('decision: shoot_to_goal');
+
+    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    expect(screen.queryByTestId('code-player-pill')).toBeNull();
+    expect(screen.getByTestId('preamble-textarea')).toBeTruthy();
+
+    await fireEvent.click(screen.getByTestId('code-tab-play'));
+    expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
+    expect(screen.getByTestId('handler-textarea-i_have_ball')).toBeTruthy();
     view.unmount();
   });
 
@@ -1723,11 +1767,16 @@ describe('EditorScreen code editor integration', () => {
     expect((screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value).toBe(
       'let attack_speed = 2',
     );
-    await fireEvent.click(screen.getByTestId('code-tab-handlers'));
+    await fireEvent.click(screen.getByTestId('code-tab-play'));
     expect(
       (screen.getByTestId('handler-textarea-i_have_ball') as HTMLTextAreaElement)
         .value,
     ).toBe('decision: shoot_to_goal');
+    await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    expect(
+      (screen.getByTestId('handler-textarea-i_have_set_piece') as HTMLTextAreaElement)
+        .value,
+    ).toBe('decision: pass_to teammate 9');
     await waitFor(() => {
       expect(checkButton().dataset.checkState).toBe('ok');
     });

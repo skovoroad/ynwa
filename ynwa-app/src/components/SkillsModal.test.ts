@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   PlayerHandlers,
+  PlayerSkillsUpdate,
   PlayerStaticAttributes,
   SkillBudgetRules,
   TeamDetails,
@@ -96,7 +97,7 @@ function modalProps(
     team: overrides.team ?? makeTeam(),
     activePlayerNumber: overrides.activePlayerNumber ?? 1,
     rules: overrides.rules ?? rulesFixture(),
-    onsave: vi.fn(async () => {}),
+    onsave: vi.fn(async (_players: PlayerSkillsUpdate[]) => {}),
     oncancel: vi.fn(),
   };
 }

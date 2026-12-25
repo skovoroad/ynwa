@@ -15,7 +15,7 @@ context: |
   2. Avoid obvious comments; comment only non-obvious places and API. Function comments must not state where the function is called from.
   3. Use self-explanatory identifiers.
   4. Strive for maximum test coverage, preferably parameterized. Unit tests go in separate *_tests.rs files next to the implementation, included via #[cfg(test)] #[path = "..."] mod tests;. Trivial assignments are not tested; logic, boundaries, and integration are. New code covers all paths; parameterize where input conditions fundamentally affect the result.
-  5. All tests must pass. cargo clippy and cargo fmt produce no warnings.
+  5. All tests must pass. cargo clippy and cargo fmt produce no warnings. Frontend verification must run `npm --prefix ynwa-app run check` (`svelte-check`), `npm --prefix ynwa-app test`, and `npm --prefix ynwa-app run test:e2e` and all must pass.
   6. YAGNI: implement only what the task explicitly asks. Do not add unrequested changes; if needed, discuss with a human first.
   7. When writing tests, reuse existing infrastructure (helpers, builders); extract into a test-utilities file when necessary.
   8. Inherent impl blocks live in the same file where the type is declared; do not add an inherent impl for a type from another module. Trait implementations may live in separate companion modules.
@@ -38,6 +38,7 @@ operations:
       - For each task, write the failing test before the implementation and confirm it is red, then implement and confirm it is green.
       - Prefer idiomatic Rust stubs (todo!() / unimplemented!()) for red tests instead of commenting tests out, so the crate keeps compiling.
       - Every test must trace to a spec scenario or requirement; if a test's expected behavior must change, update the spec delta and discuss rather than weakening the assertion.
+      - Before marking apply tasks complete, run the full verification checklist from context rule 5.
 
 rules:
   proposal:

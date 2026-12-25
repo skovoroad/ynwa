@@ -41,8 +41,10 @@
     handlers: labels.handlers,
   };
 
-  let activeTab = $state<'handlers' | 'preamble'>('handlers');
-  let openHandlers = $state<HandlerId[]>(['i_have_ball']);
+  let activeTab = $state<'play' | 'setpiece' | 'preamble'>('play');
+  let openHandlers = $state<HandlerId[]>(
+    HANDLERS.map((handler) => handler.id),
+  );
   let errorsOpen = $state(false);
   let errorsHeight = $state(ERRORS_PANE_DEFAULT_HEIGHT);
   let paneEl = $state<HTMLElement | undefined>(undefined);
@@ -55,6 +57,11 @@
 
   let player = $derived(
     team.players.find((candidate) => candidate.number === selectedPlayerNumber),
+  );
+  let visibleHandlers = $derived(
+    activeTab === 'preamble'
+      ? []
+      : HANDLERS.filter((handler) => handler.group === activeTab),
   );
   let errorHandlers = $derived(
     getErrorHandlersForPlayer(diagnostics, selectedPlayerNumber),
@@ -146,51 +153,56 @@
 </script>
 
 <div class="code-editor-pane" data-testid="code-editor-pane" bind:this={paneEl}>
-  <div
-    class="right-tabbar"
-    data-testid="code-tabbar"
-    role="tablist"
-    aria-label={labels.handlersTab}
-  >
-    <button
-      class="right-tab-btn"
-      class:active={activeTab === 'handlers'}
-      data-testid="code-tab-handlers"
-      type="button"
-      role="tab"
-      aria-selected={activeTab === 'handlers'}
-      onclick={() => (activeTab = 'handlers')}
-    >
-      <span>{labels.handlersTab}</span>
+  <div class="right-tabbar" data-testid="code-tabbar">
+    <div class="right-tablist" role="tablist">
+      <button
+        class="right-tab-btn"
+        class:active={activeTab === 'play'}
+        data-testid="code-tab-play"
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'play'}
+        onclick={() => (activeTab = 'play')}
+      >
+        {labels.playTab}
+      </button>
+      <button
+        class="right-tab-btn"
+        class:active={activeTab === 'setpiece'}
+        data-testid="code-tab-setpiece"
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'setpiece'}
+        onclick={() => (activeTab = 'setpiece')}
+      >
+        {labels.setPiecesTab}
+      </button>
+      <button
+        class="right-tab-btn"
+        class:active={activeTab === 'preamble'}
+        data-testid="code-tab-preamble"
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'preamble'}
+        onclick={() => (activeTab = 'preamble')}
+      >
+        {labels.preambleTab}
+      </button>
+    </div>
+    {#if activeTab !== 'preamble'}
       <span class="tab-player-pill" data-testid="code-player-pill">
         {playerPill}
       </span>
-    </button>
-    <button
-      class="right-tab-btn"
-      class:active={activeTab === 'preamble'}
-      data-testid="code-tab-preamble"
-      type="button"
-      role="tab"
-      aria-selected={activeTab === 'preamble'}
-      onclick={() => (activeTab = 'preamble')}
-    >
-      <span>{labels.preambleTab}</span>
-    </button>
+    {/if}
   </div>
 
-  {#if activeTab === 'handlers'}
+  {#if activeTab !== 'preamble'}
     <div
       class="handler-accordion"
       data-testid="handler-accordion"
       role="tabpanel"
     >
-      {#each HANDLERS as handler (handler.id)}
-        {#if handler.id === 'i_have_set_piece'}
-          <div class="handler-acc-group" data-testid="handler-group-setpiece">
-            {labels.setPieceGroup}
-          </div>
-        {/if}
+      {#each visibleHandlers as handler (handler.id)}
         <div
           class="handler-acc-item"
           class:open={openHandlers.includes(handler.id)}
