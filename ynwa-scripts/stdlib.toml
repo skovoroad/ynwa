@@ -1,4 +1,6 @@
 # Declarative FootballScript standard-library symbol registry.
+# When this file changes, re-run `tools/generate_fs_catalog.sh` to regenerate
+# `ynwa-app/src/editor/footballScriptCatalog.json`.
 # Every name and Lua target is validated by `ynwa-fs-compiler`; keep this file in sync with
 # `preambles/core.lua` and `preambles/stdlib.lua` (enforced by `ynwa-script-tests`).
 

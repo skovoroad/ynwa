@@ -27,6 +27,7 @@ context: |
 
 Rules: |
   1. AI-assistant ignores documents in context/tmp
+  2. When FootballScript keywords or `ynwa-scripts/stdlib.toml` change, re-run `tools/generate_fs_catalog.sh` to regenerate `ynwa-app/src/editor/footballScriptCatalog.json`
 skillsScope: project
 
 operations:

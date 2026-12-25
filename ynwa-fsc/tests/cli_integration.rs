@@ -3,6 +3,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use ynwa_fs_compiler::lexer::KEYWORDS;
+use ynwa_fs_compiler::registry::StdlibRegistry;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ynwa-fsc");
 const VALID_PROGRAM: &str = "block a\nend block\nlet x = 1\nuse a";
@@ -148,6 +150,77 @@ fn registry_prints_the_builtin_catalog_as_json_and_exits_with_zero() {
         for section in ["globals", "functions", "actions", "order_by_keys"] {
             assert!(catalog[section].is_object(), "{section}: {catalog}");
         }
+    }
+}
+
+#[test]
+fn catalog_prints_the_sorted_language_catalog_and_exits_with_zero() {
+    let output = run(&["catalog"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+
+    let catalog = json(&stdout(&output));
+    assert_eq!(
+        catalog
+            .as_object()
+            .expect("catalog must be an object")
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        vec![
+            "actions",
+            "functions",
+            "globals",
+            "keywords",
+            "order_by_keys"
+        ]
+    );
+    assert_eq!(catalog["keywords"], serde_json::json!(KEYWORDS));
+
+    let registry = StdlibRegistry::builtin();
+    let globals: Vec<&str> = registry.globals().map(|(name, _)| name).collect();
+    let functions: Vec<&str> = registry.functions().map(|(name, _)| name).collect();
+    let actions: Vec<&str> = registry.actions().map(|(name, _)| name).collect();
+    let order_by_keys: Vec<&str> = registry.order_by_keys().map(|(name, _)| name).collect();
+    assert_eq!(catalog["globals"], serde_json::json!(globals));
+    assert_eq!(catalog["functions"], serde_json::json!(functions));
+    assert_eq!(catalog["actions"], serde_json::json!(actions));
+    assert_eq!(catalog["order_by_keys"], serde_json::json!(order_by_keys));
+
+    for section in [
+        "keywords",
+        "globals",
+        "functions",
+        "actions",
+        "order_by_keys",
+    ] {
+        let entries = catalog[section]
+            .as_array()
+            .unwrap_or_else(|| panic!("{section} must be an array"));
+        assert!(!entries.is_empty(), "{section} must not be empty");
+        let names: Vec<&str> = entries
+            .iter()
+            .map(|entry| entry.as_str().expect("catalog entries must be strings"))
+            .collect();
+        assert!(
+            names.windows(2).all(|pair| pair[0] < pair[1]),
+            "{section} must be sorted and duplicate-free: {names:?}"
+        );
+    }
+}
+
+#[test]
+fn catalog_rejects_extra_arguments_and_exits_with_two() {
+    for args in [&["catalog", "extra"][..], &["catalog", "--verbose"][..]] {
+        let output = run(args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(!output.stderr.is_empty(), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
     }
 }
 

@@ -146,6 +146,38 @@ async function dragHorizontalSplitter(
   await page.mouse.up();
 }
 
+function codeEditor(page: Page, testId: string) {
+  return page.getByTestId(testId);
+}
+
+function codeEditorContent(page: Page, testId: string) {
+  return codeEditor(page, testId).locator('.cm-content');
+}
+
+async function codeEditorText(page: Page, testId: string): Promise<string> {
+  return (
+    await codeEditor(page, testId).locator('.cm-line').allTextContents()
+  ).join('\n');
+}
+
+async function replaceEditorText(page: Page, testId: string, text: string) {
+  await codeEditorContent(page, testId).click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(text);
+}
+
+async function clearEditorText(page: Page, testId: string) {
+  await codeEditorContent(page, testId).click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+}
+
+async function expectEditorText(page: Page, testId: string, expected: string) {
+  await expect
+    .poll(() => codeEditorText(page, testId))
+    .toBe(expected);
+}
+
 function codeDiagnosticLabels(): DiagnosticLabels {
   return {
     preamble: messages.editor.code.diagnostic.preamble,
@@ -696,20 +728,29 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   await expect(
     page.getByTestId('code-tab-setpiece').locator('[data-testid="code-player-pill"]'),
   ).toHaveCount(0);
-  const handlerTextarea = page.getByTestId('handler-textarea-i_have_ball');
-  await expect(handlerTextarea).toHaveValue('decision: pass_to teammate 7');
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: pass_to teammate 7',
+  );
   await expect(saveButton).toBeDisabled();
 
   await page.getByTestId('code-tab-setpiece').click();
   await expect(playerPill).toBeVisible();
   await expect(playerPill).toHaveText('#09');
-  await expect(
-    page.getByTestId('handler-textarea-i_have_set_piece'),
-  ).toHaveValue(playerNine.handlers.i_have_set_piece);
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_set_piece',
+    playerNine.handlers.i_have_set_piece,
+  );
   await page.getByTestId('code-tab-play').click();
   await expect(page.getByTestId('handler-textarea-i_have_ball')).toBeVisible();
 
-  await handlerTextarea.fill('decision: pass_to teammate 11');
+  await replaceEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: pass_to teammate 11',
+  );
   await expect(checkButton).toHaveAttribute('data-check-state', 'stale');
   await expect(checkButton).toBeEnabled();
   await expect(saveButton).toBeEnabled();
@@ -717,10 +758,13 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
 
   await page.getByTestId('code-tab-preamble').click();
   await expect(page.getByTestId('code-player-pill')).toHaveCount(0);
-  const preambleTextarea = page.getByTestId('preamble-textarea');
-  await expect(preambleTextarea).toHaveValue(teamDetails.preamble);
-  await preambleTextarea.fill('let press_distance = 20');
-  await expect(preambleTextarea).toHaveValue('let press_distance = 20');
+  await expectEditorText(page, 'preamble-textarea', teamDetails.preamble);
+  await replaceEditorText(
+    page,
+    'preamble-textarea',
+    'let press_distance = 20',
+  );
+  await expectEditorText(page, 'preamble-textarea', 'let press_distance = 20');
 
   await checkButton.click();
   await expect(checkButton).toHaveAttribute('data-check-state', 'error');
@@ -771,10 +815,11 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   expect(collapsedHeightBox).not.toBeNull();
   expect(collapsedHeightBox!.height).toBeCloseTo(90, 0);
 
-  const fixedHandlerTextarea = page.getByTestId(
+  await replaceEditorText(
+    page,
     'handler-textarea-i_have_ball',
+    'decision: shoot_to_goal',
   );
-  await fixedHandlerTextarea.fill('decision: shoot_to_goal');
   await expect(checkButton).toHaveAttribute('data-check-state', 'stale');
   await expect(page.getByTestId('editor-check-error-dot')).toHaveCount(0);
   await checkButton.click();
@@ -808,7 +853,7 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
     lastCheckRequest.request.players.find((player) => player.number === 9)
       ?.handlers.i_have_ball,
   ).toBe('decision: pass_to teammate 7');
-  await expect(preambleTextarea).toHaveValue(teamDetails.preamble);
+  await expectEditorText(page, 'preamble-textarea', teamDetails.preamble);
   await expect(saveButton).toBeDisabled();
   await expect(revertButton).toBeDisabled();
   await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
@@ -829,13 +874,17 @@ test('saving edited handler and preamble code sends save_team without re-checkin
   const checkButton = page.getByTestId('editor-check-btn');
   await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
 
-  await page
-    .getByTestId('handler-textarea-i_have_ball')
-    .fill('decision: shoot_to_goal');
+  await replaceEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: shoot_to_goal',
+  );
   await page.getByTestId('code-tab-preamble').click();
-  await page
-    .getByTestId('preamble-textarea')
-    .fill('let press_distance = 21');
+  await replaceEditorText(
+    page,
+    'preamble-textarea',
+    'let press_distance = 21',
+  );
   await page.getByTestId('editor-save-btn').click();
 
   await expect
@@ -1391,4 +1440,221 @@ test('unlimited team displays the no-limit budget bar and keeps Save enabled at 
     expect(playerOne?.static_attributes[skillId]).toBe(100);
   }
   await expect(saveButton).toBeDisabled();
+});
+
+test('mounts CodeMirror editors with line numbers and four semantic syntax colors for handlers and preamble', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, { teams });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+
+  for (const handlerId of [
+    'i_have_ball',
+    'ball_is_free',
+    'team_has_ball',
+    'opponent_has_ball',
+  ]) {
+    const editor = codeEditor(page, `handler-textarea-${handlerId}`);
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('.cm-editor')).toBeVisible();
+    await expect(editor.locator('.cm-lineNumbers')).toBeVisible();
+    await expect(editor.locator('.cm-lineNumbers')).toContainText('1');
+  }
+
+  const sample =
+    'player_near_ball decision: pass_to teammate 7 because "open" distance(ball_position, A1) < 20.5 # note';
+  await replaceEditorText(page, 'handler-textarea-i_have_ball', sample);
+  await expectEditorText(page, 'handler-textarea-i_have_ball', sample);
+
+  const tokenGroups = {
+    keyword: ['decision'],
+    stdlib: ['pass_to', 'distance', 'ball_position'],
+    literal: ['A1', '"open"', '7'],
+    comment: ['# note'],
+  };
+  const expectedTokens = [
+    ...tokenGroups.keyword,
+    ...tokenGroups.stdlib,
+    ...tokenGroups.literal,
+    ...tokenGroups.comment,
+    'player_near_ball',
+  ];
+  await expect
+    .poll(async () => {
+      const spans = await codeEditor(page, 'handler-textarea-i_have_ball')
+        .locator('.cm-line span')
+        .evaluateAll((elements) =>
+          elements.map((element) => ({
+            text: element.textContent ?? '',
+            color: getComputedStyle(element).color,
+          })),
+        );
+      return expectedTokens.map(
+        (token) => spans.find((span) => span.text === token)?.color ?? null,
+      );
+    })
+    .not.toContain(null);
+  const tokenColors = await codeEditor(page, 'handler-textarea-i_have_ball')
+    .locator('.cm-line span')
+    .evaluateAll((elements) =>
+      elements.map((element) => ({
+        text: element.textContent ?? '',
+        color: getComputedStyle(element).color,
+      })),
+    );
+  const colorOf = (token: string) =>
+    tokenColors.find((span) => span.text === token)?.color;
+  const groupColors = Object.values(tokenGroups).map((tokens) => {
+    const colors = tokens.map(colorOf);
+    expect(colors.every((color) => color === colors[0])).toBe(true);
+    return colors[0]!;
+  });
+  expect(new Set(groupColors).size).toBe(4);
+  expect(colorOf('player_near_ball')).not.toBeUndefined();
+  expect(groupColors).not.toContain(colorOf('player_near_ball'));
+
+  await page.getByTestId('code-tab-setpiece').click();
+  for (const handlerId of [
+    'i_have_set_piece',
+    'team_has_set_piece',
+    'opponent_has_set_piece',
+  ]) {
+    const editor = codeEditor(page, `handler-textarea-${handlerId}`);
+    await expect(editor).toBeVisible();
+    await expect(editor.locator('.cm-editor')).toBeVisible();
+    await expect(editor.locator('.cm-lineNumbers')).toBeVisible();
+  }
+
+  await page.getByTestId('code-tab-preamble').click();
+  const preamble = codeEditor(page, 'preamble-textarea');
+  await expect(preamble).toBeVisible();
+  await expect(preamble.locator('.cm-editor')).toBeVisible();
+  await expect(preamble.locator('.cm-lineNumbers')).toBeVisible();
+  await expect(preamble.locator('.cm-lineNumbers')).toContainText('1');
+});
+
+test('inserts four spaces on Tab and does not auto-close brackets or quotes in CodeMirror', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, { teams });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+
+  await clearEditorText(page, 'handler-textarea-i_have_ball');
+  await expectEditorText(page, 'handler-textarea-i_have_ball', '');
+  await page.keyboard.press('Tab');
+  await expectEditorText(page, 'handler-textarea-i_have_ball', '    ');
+
+  await clearEditorText(page, 'handler-textarea-i_have_ball');
+  await page.keyboard.type('(');
+  await page.keyboard.type('[');
+  await page.keyboard.type('"');
+  await expectEditorText(page, 'handler-textarea-i_have_ball', '(["');
+});
+
+test('highlights the active line and matching brackets in CodeMirror', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, { teams });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+  const editor = codeEditor(page, 'handler-textarea-i_have_ball');
+
+  await clearEditorText(page, 'handler-textarea-i_have_ball');
+  await page.keyboard.type('first');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('second');
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'first\nsecond',
+  );
+  await expect(editor.locator('.cm-line.cm-activeLine')).toHaveText('second');
+  await expect(
+    editor.locator('.cm-lineNumbers .cm-activeLineGutter'),
+  ).toHaveText('2');
+
+  await page.keyboard.press('ArrowUp');
+  await expect(editor.locator('.cm-line.cm-activeLine')).toHaveText('first');
+  await expect(
+    editor.locator('.cm-lineNumbers .cm-activeLineGutter'),
+  ).toHaveText('1');
+
+  await clearEditorText(page, 'handler-textarea-i_have_ball');
+  await page.keyboard.type('()');
+  await expectEditorText(page, 'handler-textarea-i_have_ball', '()');
+  await expect
+    .poll(() => editor.locator('.cm-matchingBracket').allTextContents())
+    .toEqual(['(', ')']);
+
+  await clearEditorText(page, 'handler-textarea-i_have_ball');
+  await page.keyboard.type('[]');
+  await expectEditorText(page, 'handler-textarea-i_have_ball', '[]');
+  await expect
+    .poll(() => editor.locator('.cm-matchingBracket').allTextContents())
+    .toEqual(['[', ']']);
+});
+
+test('switching players resets CodeMirror undo history without leaking edits across players', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  const playerNine = teamDetails.players.find((player) => player.number === 9)!;
+  playerNine.play_positions.basic = 'J30';
+  playerNine.handlers.i_have_ball = 'decision: pass_to teammate 7';
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  await waitForPitchCanvas(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+
+  await replaceEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: shoot_to_goal',
+  );
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: shoot_to_goal',
+  );
+
+  await clickPitchCell(page, { c: 10, r: 30 });
+  await expect(page.getByTestId('tactical-pitch-canvas')).toHaveAttribute(
+    'data-selected-player',
+    '9',
+  );
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: pass_to teammate 7',
+  );
+
+  await codeEditorContent(page, 'handler-textarea-i_have_ball').click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: pass_to teammate 7',
+  );
 });

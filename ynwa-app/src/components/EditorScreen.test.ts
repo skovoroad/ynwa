@@ -36,6 +36,10 @@ import {
 } from '../editor/session';
 import { SKILL_IDS, type SkillId } from '../editor/skillsModel';
 import { formatGridCell } from '../editor/pitchModel';
+import {
+  getCodeEditorValue,
+  setCodeEditorValue,
+} from './codeEditorTestUtils';
 
 vi.mock('../api/teams', () => ({
   getTeam: vi.fn(),
@@ -1608,20 +1612,18 @@ describe('EditorScreen code editor integration', () => {
     expect(
       screen.getByTestId('code-tab-setpiece').getAttribute('aria-selected'),
     ).toBe('true');
-    expect(
-      (screen.getByTestId('handler-textarea-i_have_set_piece') as HTMLTextAreaElement)
-        .value,
-    ).toBe('decision: pass_to teammate 9');
+    expect(getCodeEditorValue('handler-textarea-i_have_set_piece')).toBe(
+      'decision: pass_to teammate 9',
+    );
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#01');
 
     await pitchPointer(canvas, 'pointerDown', { c: 2, r: 20 });
     await pitchPointer(canvas, 'pointerUp', { c: 2, r: 20 });
     expect(canvas.getAttribute('data-selected-player')).toBe('9');
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
-    expect(
-      (screen.getByTestId('handler-textarea-i_have_set_piece') as HTMLTextAreaElement)
-        .value,
-    ).toBe('decision: shoot_to_goal');
+    expect(getCodeEditorValue('handler-textarea-i_have_set_piece')).toBe(
+      'decision: shoot_to_goal',
+    );
 
     await fireEvent.click(screen.getByTestId('code-tab-preamble'));
     expect(screen.queryByTestId('code-player-pill')).toBeNull();
@@ -1644,15 +1646,13 @@ describe('EditorScreen code editor integration', () => {
       expect(screen.getByTestId('editor-check-error-dot')).toBeTruthy();
 
       if (target === 'handler') {
-        await fireEvent.input(
-          screen.getByTestId('handler-textarea-i_have_ball'),
-          { target: { value: 'decision: stop' } },
-        );
+        setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
+        await tick();
       } else {
         await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-        await fireEvent.input(screen.getByTestId('preamble-textarea'), {
-          target: { value: 'let attack_speed = 3' },
-        });
+        await tick();
+        setCodeEditorValue('preamble-textarea', 'let attack_speed = 3');
+        await tick();
       }
 
       expect(checkButton().dataset.checkState).toBe('stale');
@@ -1690,10 +1690,8 @@ describe('EditorScreen code editor integration', () => {
     );
     expect(screen.getByTestId('code-errors-status').textContent).toBe('✓');
 
-    await fireEvent.input(
-      screen.getByTestId('handler-textarea-i_have_ball'),
-      { target: { value: 'decision: stop' } },
-    );
+    setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
+    await tick();
     await fireEvent.click(checkButton());
     await waitFor(() => {
       expect(checkButton().dataset.checkState).toBe('error');
@@ -1724,14 +1722,15 @@ describe('EditorScreen code editor integration', () => {
       expect(checkButton().dataset.checkState).toBe('ok');
     });
 
-    await fireEvent.input(
-      screen.getByTestId('handler-textarea-i_have_ball'),
-      { target: { value: 'decision: pass_to teammate 7' } },
+    setCodeEditorValue(
+      'handler-textarea-i_have_ball',
+      'decision: pass_to teammate 7',
     );
+    await tick();
     await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
-      target: { value: 'let attack_speed = 9' },
-    });
+    await tick();
+    setCodeEditorValue('preamble-textarea', 'let attack_speed = 9');
+    await tick();
     await fireEvent.click(saveButton());
     await waitFor(() => {
       expect(saveTeamMock).toHaveBeenCalledTimes(1);
@@ -1756,15 +1755,13 @@ describe('EditorScreen code editor integration', () => {
       expect(checkButton().dataset.checkState).toBe('ok');
     });
 
-    await fireEvent.input(
-      screen.getByTestId('handler-textarea-i_have_ball'),
-      { target: { value: 'decision: stop' } },
-    );
+    setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
+    await tick();
     await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
-      target: { value: 'let attack_speed = 9' },
-    });
-    expect((screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value).toBe(
+    await tick();
+    setCodeEditorValue('preamble-textarea', 'let attack_speed = 9');
+    await tick();
+    expect(getCodeEditorValue('preamble-textarea')).toBe(
       'let attack_speed = 9',
     );
 
@@ -1776,19 +1773,17 @@ describe('EditorScreen code editor integration', () => {
     expect(checkTeamMock.mock.calls[1][0]).toEqual(
       toCheckTeamRequest(makeTeam()),
     );
-    expect((screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value).toBe(
-      'let attack_speed = 2',
-    );
+    expect(getCodeEditorValue('preamble-textarea')).toBe('let attack_speed = 2');
     await fireEvent.click(screen.getByTestId('code-tab-play'));
-    expect(
-      (screen.getByTestId('handler-textarea-i_have_ball') as HTMLTextAreaElement)
-        .value,
-    ).toBe('decision: shoot_to_goal');
+    await tick();
+    expect(getCodeEditorValue('handler-textarea-i_have_ball')).toBe(
+      'decision: shoot_to_goal',
+    );
     await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
-    expect(
-      (screen.getByTestId('handler-textarea-i_have_set_piece') as HTMLTextAreaElement)
-        .value,
-    ).toBe('decision: pass_to teammate 9');
+    await tick();
+    expect(getCodeEditorValue('handler-textarea-i_have_set_piece')).toBe(
+      'decision: pass_to teammate 9',
+    );
     await waitFor(() => {
       expect(checkButton().dataset.checkState).toBe('ok');
     });
@@ -2220,10 +2215,8 @@ describe('EditorScreen inline skills editing and over-budget handling', () => {
     await clickSkillCube('speed_rate', 100);
     expectSaveBlockedByOverflow(1);
 
-    await fireEvent.input(
-      screen.getByTestId('handler-textarea-i_have_ball'),
-      { target: { value: 'decision: stop' } },
-    );
+    setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
+    await tick();
 
     expect(checkButton().dataset.checkState).toBe('stale');
     expect(checkButton().disabled).toBe(false);

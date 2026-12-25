@@ -24,7 +24,7 @@ fn span((offset, line, col): (usize, u32, u32), (off2, line2, col2): (usize, u32
     )
 }
 
-const KEYWORDS: [(&str, TokenKind); 28] = [
+const KEYWORD_CASES: [(&str, TokenKind); 28] = [
     ("let", TokenKind::Let),
     ("set", TokenKind::Set),
     ("if", TokenKind::If),
@@ -57,11 +57,41 @@ const KEYWORDS: [(&str, TokenKind); 28] = [
 
 #[test]
 fn tokenizes_every_reserved_keyword() {
-    for (keyword, expected) in KEYWORDS {
+    for (keyword, expected) in KEYWORD_CASES {
         assert!(is_keyword(keyword), "`{keyword}` must be reserved");
         assert_eq!(
             kinds(keyword),
             vec![expected, TokenKind::Eof],
+            "for `{keyword}`"
+        );
+    }
+}
+
+#[test]
+fn exported_keywords_are_sorted_unique_and_match_every_keyword_token() {
+    let exported = crate::lexer::KEYWORDS;
+    assert!(!exported.is_empty());
+    assert!(
+        exported.windows(2).all(|pair| pair[0] < pair[1]),
+        "KEYWORDS must be sorted and duplicate-free: {exported:?}"
+    );
+
+    let mut expected: Vec<&str> = KEYWORD_CASES.iter().map(|(keyword, _)| *keyword).collect();
+    expected.sort_unstable();
+    assert_eq!(exported, expected.as_slice());
+
+    for (keyword, kind) in KEYWORD_CASES {
+        assert_eq!(kind.keyword_name(), Some(keyword));
+        assert!(
+            exported.contains(&keyword),
+            "KEYWORDS is missing `{keyword}`"
+        );
+        let tokens = tokenize(keyword).expect("keyword must lex");
+        assert_eq!(tokens.len(), 2, "for `{keyword}`");
+        assert_eq!(tokens[0].kind, kind, "for `{keyword}`");
+        assert_eq!(
+            tokens[0].kind.keyword_name(),
+            Some(keyword),
             "for `{keyword}`"
         );
     }

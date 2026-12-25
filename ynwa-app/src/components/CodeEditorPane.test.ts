@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { undo } from '@codemirror/commands';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   CheckTeamResult,
@@ -18,6 +19,12 @@ import {
 } from '../editor/layout';
 import type { CheckButtonState } from '../editor/session';
 import CodeEditorPane from './CodeEditorPane.svelte';
+import {
+  getCodeEditorValue,
+  getCodeEditorView,
+  isCodeMirrorMounted,
+  setCodeEditorValue,
+} from './codeEditorTestUtils';
 
 const HANDLER_IDS: HandlerId[] = HANDLERS.map((handler) => handler.id);
 const PLAY_HANDLER_IDS: HandlerId[] = HANDLERS.filter(
@@ -160,10 +167,6 @@ function renderPane(
   return { ...view, props, onCodeChange };
 }
 
-function textarea(testId: string): HTMLTextAreaElement {
-  return screen.getByTestId(testId) as HTMLTextAreaElement;
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -222,8 +225,9 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#01');
   });
 
-  it('renders only the 4 play handlers on the play tab with all 4 open by default and no group divider', () => {
+  it('renders only the 4 play handlers on the play tab with all 4 open by default and no group divider', async () => {
     renderPane();
+    await tick();
 
     const accordion = screen.getByTestId('handler-accordion');
     expect(screen.queryByTestId('handler-group-setpiece')).toBeNull();
@@ -236,7 +240,8 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     );
 
     for (const handlerId of PLAY_HANDLER_IDS) {
-      expect(textarea(`handler-textarea-${handlerId}`).value).toBe(
+      expect(isCodeMirrorMounted(`handler-textarea-${handlerId}`)).toBe(true);
+      expect(getCodeEditorValue(`handler-textarea-${handlerId}`)).toBe(
         makeHandlers()[handlerId],
       );
     }
@@ -259,8 +264,10 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
 
   it('renders only the 3 set-piece handlers on the set-piece tab with all 3 open by default', async () => {
     renderPane();
+    await tick();
 
     await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
+    await tick();
 
     const accordion = screen.getByTestId('handler-accordion');
     expect(screen.queryByTestId('handler-group-setpiece')).toBeNull();
@@ -273,7 +280,8 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     );
 
     for (const handlerId of SET_PIECE_HANDLER_IDS) {
-      expect(textarea(`handler-textarea-${handlerId}`).value).toBe(
+      expect(isCodeMirrorMounted(`handler-textarea-${handlerId}`)).toBe(true);
+      expect(getCodeEditorValue(`handler-textarea-${handlerId}`)).toBe(
         makeHandlers()[handlerId],
       );
     }
@@ -338,8 +346,9 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
 
   it('supports multi-open handler toggling and switching players updates pill and sources', async () => {
     const { props, rerender } = renderPane({ selectedPlayerNumber: 1 });
+    await tick();
 
-    expect(textarea('handler-textarea-i_have_ball').value).toBe(
+    expect(getCodeEditorValue('handler-textarea-i_have_ball')).toBe(
       'decision: shoot_to_goal',
     );
     expect(
@@ -354,26 +363,29 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
 
     await rerender({ ...props, selectedPlayerNumber: 9 });
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
-    expect(textarea('handler-textarea-opponent_has_ball').value).toBe(
+    expect(getCodeEditorValue('handler-textarea-opponent_has_ball')).toBe(
       'decision: defend',
     );
 
     await fireEvent.click(screen.getByTestId('handler-header-i_have_ball'));
-    expect(textarea('handler-textarea-i_have_ball').value).toBe(
+    await tick();
+    expect(getCodeEditorValue('handler-textarea-i_have_ball')).toBe(
       'decision: pass_to teammate 7',
     );
 
     await fireEvent.click(screen.getByTestId('code-tab-setpiece'));
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
-    expect(textarea('handler-textarea-i_have_set_piece').value).toBe(
+    expect(getCodeEditorValue('handler-textarea-i_have_set_piece')).toBe(
       'decision: pass_to teammate 9',
     );
   });
 
-  it('switches to the preamble tab showing the team preamble textarea', async () => {
+  it('switches to the preamble tab showing the team preamble CodeMirror editor', async () => {
     renderPane();
+    await tick();
 
     await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    await tick();
     expect(
       screen.getByTestId('code-tab-preamble').getAttribute('aria-selected'),
     ).toBe('true');
@@ -386,7 +398,8 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     expect(screen.getByTestId('preamble-title').textContent?.trim()).toBe(
       messages.editor.code.preambleTitle,
     );
-    expect(textarea('preamble-textarea').value).toBe('let attack_speed = 2');
+    expect(isCodeMirrorMounted('preamble-textarea')).toBe(true);
+    expect(getCodeEditorValue('preamble-textarea')).toBe('let attack_speed = 2');
     expect(screen.queryByTestId('handler-accordion')).toBeNull();
 
     await fireEvent.click(screen.getByTestId('code-tab-play'));
@@ -415,10 +428,8 @@ describe('CodeEditorPane editing callbacks', () => {
         );
       }
 
-      await fireEvent.input(
-        screen.getByTestId(`handler-textarea-${handlerId}`),
-        { target: { value: nextSource } },
-      );
+      setCodeEditorValue(`handler-textarea-${handlerId}`, nextSource);
+      await tick();
       expect(onCodeChange).toHaveBeenCalledTimes(1);
       const emitted = onCodeChange.mock.calls[0][0] as TeamDetails;
       expect(emitted.players[0].handlers[handlerId]).toBe(nextSource);
@@ -432,14 +443,14 @@ describe('CodeEditorPane editing callbacks', () => {
     },
   );
 
-  it('emits a preamble update when typing in the preamble textarea', async () => {
+  it('emits a preamble update when editing in the preamble CodeMirror editor', async () => {
     const team = makeTeam();
     const { onCodeChange } = renderPane({ team });
     await fireEvent.click(screen.getByTestId('code-tab-preamble'));
+    await tick();
 
-    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
-      target: { value: 'let press_distance = 10' },
-    });
+    setCodeEditorValue('preamble-textarea', 'let press_distance = 10');
+    await tick();
 
     expect(onCodeChange).toHaveBeenCalledTimes(1);
     const emitted = onCodeChange.mock.calls[0][0] as TeamDetails;
@@ -447,6 +458,34 @@ describe('CodeEditorPane editing callbacks', () => {
     expect(emitted.players).toEqual(team.players);
     expect(emitted).not.toBe(team);
     expect(team.preamble).toBe('let attack_speed = 2');
+  });
+});
+
+describe('CodeEditorPane undo history isolation', () => {
+  it('resets undo history when switching players so edits do not leak across players', async () => {
+    const { props, rerender, onCodeChange } = renderPane({
+      selectedPlayerNumber: 1,
+    });
+    await tick();
+
+    setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
+    await tick();
+    expect(onCodeChange).toHaveBeenCalledTimes(1);
+    const editedTeam = onCodeChange.mock.calls[0][0] as TeamDetails;
+
+    await rerender({
+      ...props,
+      team: editedTeam,
+      selectedPlayerNumber: 9,
+    });
+    await tick();
+
+    expect(getCodeEditorValue('handler-textarea-i_have_ball')).toBe(
+      'decision: pass_to teammate 7',
+    );
+    const view = getCodeEditorView('handler-textarea-i_have_ball');
+    expect(undo(view)).toBe(false);
+    expect(view.state.doc.toString()).toBe('decision: pass_to teammate 7');
   });
 });
 

@@ -16,6 +16,7 @@
     clampErrorsPaneHeight,
   } from '../editor/layout';
   import type { CheckButtonState } from '../editor/session';
+  import FootballScriptEditor from './FootballScriptEditor.svelte';
 
   interface Props {
     team: TeamDetails;
@@ -94,21 +95,14 @@
       : [...openHandlers, handlerId];
   }
 
-  function handleHandlerInput(handlerId: HandlerId, event: Event) {
-    const target = event.currentTarget as HTMLTextAreaElement;
+  function handleHandlerChange(handlerId: HandlerId, source: string) {
     onCodeChange(
-      updatePlayerHandler(
-        team,
-        selectedPlayerNumber,
-        handlerId,
-        target.value,
-      ),
+      updatePlayerHandler(team, selectedPlayerNumber, handlerId, source),
     );
   }
 
-  function handlePreambleInput(event: Event) {
-    const target = event.currentTarget as HTMLTextAreaElement;
-    onCodeChange(updateTeamPreamble(team, target.value));
+  function handlePreambleChange(source: string) {
+    onCodeChange(updateTeamPreamble(team, source));
   }
 
   function toggleErrors() {
@@ -244,13 +238,13 @@
           </button>
           {#if openHandlers.includes(handler.id)}
             <div class="handler-acc-body">
-              <textarea
-                class="handler-acc-textarea"
-                data-testid={`handler-textarea-${handler.id}`}
-                spellcheck="false"
+              <FootballScriptEditor
                 value={handlerSource(handler.id)}
-                oninput={(event) => handleHandlerInput(handler.id, event)}
-              ></textarea>
+                resetKey={`${team.team_id}:${selectedPlayerNumber}:${handler.id}`}
+                testId={`handler-textarea-${handler.id}`}
+                variant="handler"
+                onChange={(source) => handleHandlerChange(handler.id, source)}
+              />
             </div>
           {/if}
         </div>
@@ -266,13 +260,13 @@
         <span data-testid="preamble-title">{labels.preambleTitle}</span>
       </div>
       <div class="code-panel-body">
-        <textarea
-          class="code-textarea"
-          data-testid="preamble-textarea"
-          spellcheck="false"
+        <FootballScriptEditor
           value={team.preamble}
-          oninput={handlePreambleInput}
-        ></textarea>
+          resetKey={`${team.team_id}:preamble`}
+          testId="preamble-textarea"
+          variant="preamble"
+          onChange={handlePreambleChange}
+        />
       </div>
     </div>
   {/if}

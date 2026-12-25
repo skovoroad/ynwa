@@ -10,6 +10,7 @@ Commands:
   check <file | ->   Type-check a preamble or handler
   compile <file | -> Compile FootballScript source to Lua
   registry           Print the builtin standard-library registry as JSON
+  catalog            Print the editor language catalog as JSON
 
 Options:
   --json              Emit JSON output
@@ -71,6 +72,7 @@ pub enum Command {
     Check(CheckCommand),
     Compile(CompileCommand),
     Registry,
+    Catalog,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Command, String> {
@@ -86,6 +88,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
         "check" => parse_check(rest),
         "compile" => parse_compile(rest),
         "registry" => parse_registry(rest),
+        "catalog" => parse_catalog(rest),
         other => Err(format!("unknown command `{other}`")),
     }
 }
@@ -246,6 +249,16 @@ fn parse_registry(args: &[String]) -> Result<Command, String> {
         }
     }
     Ok(Command::Registry)
+}
+
+fn parse_catalog(args: &[String]) -> Result<Command, String> {
+    if let Some(arg) = args.first() {
+        if is_flag(arg) {
+            return Err(format!("unknown flag `{arg}`"));
+        }
+        return Err(format!("unexpected argument `{arg}`"));
+    }
+    Ok(Command::Catalog)
 }
 
 fn set_json(current: bool) -> Result<bool, String> {

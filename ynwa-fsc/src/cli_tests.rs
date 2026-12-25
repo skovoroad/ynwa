@@ -80,12 +80,33 @@ fn registry_is_accepted_with_and_without_json() {
 }
 
 #[test]
+fn catalog_is_accepted_without_arguments() {
+    assert_eq!(parse(&["catalog"]), Command::Catalog);
+}
+
+#[test]
+fn catalog_rejects_arguments() {
+    for values in [
+        &["catalog", "--json"][..],
+        &["catalog", "--verbose"][..],
+        &["catalog", "player.fs"][..],
+    ] {
+        let error = parse_error(values);
+        assert!(
+            error.contains("unknown flag") || error.contains("unexpected argument"),
+            "{values:?}: unexpected error: {error}"
+        );
+    }
+}
+
+#[test]
 fn help_flags_are_recognized() {
     for values in [
         &["--help"][..],
         &["-h"][..],
         &["parse", "--help"][..],
         &["registry", "-h"][..],
+        &["catalog", "-h"][..],
     ] {
         assert_eq!(parse(values), Command::Help);
     }

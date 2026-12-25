@@ -28,11 +28,11 @@ The Team Editor center pane SHALL render a three-tab code editor ("Игра", "�
 
 ### Requirement: Team Editor FootballScript Syntax Highlighting and CodeMirror Integration
 
-Every FootballScript handler and preamble input in the Team Editor SHALL be powered by CodeMirror 6 with syntax highlighting driven by an autonomous static catalog inside `ynwa-app/`, line numbers, standard bracket matching, subtle active-line highlighting, and 4-space `Tab` indentation, without auto-closing brackets, inline lint diagnostics, or autocomplete.
+Every FootballScript handler and preamble input in the Team Editor SHALL be powered by CodeMirror 6 with syntax highlighting driven by an autonomous static catalog inside `ynwa-app/`, a calm four-color green IDE palette, line numbers, standard bracket matching, subtle active-line highlighting, and 4-space `Tab` indentation, without auto-closing brackets, inline lint diagnostics, or autocomplete.
 
-#### Scenario: FootballScript syntax highlighting classifies all language token categories
-- **WHEN** a handler or preamble code editor contains FootballScript keywords, actions, stdlib functions, `order by` keys, stdlib globals, string literals, numeric literals, `#` line comments, and grid cell/range tokens (`A1..Z40`)
-- **THEN** the editor assigns distinct syntax highlight styles to keywords, actions, functions/order-by keys, globals, strings, numbers, comments, and grid cell tokens using the dark IDE palette, without misclassifying identifiers that merely start with a keyword prefix or text inside strings and comments
+#### Scenario: FootballScript syntax highlighting classifies language tokens into four semantic colors
+- **WHEN** a handler or preamble code editor contains FootballScript keywords, actions, stdlib functions, `order by` keys, stdlib globals, string literals, numeric and boolean literals, `#` line comments, and grid cell/range tokens (`A1..Z40`)
+- **THEN** the editor applies a calm four-color green IDE palette with one color for keywords, one shared color for standard-library symbols (actions, functions, order-by keys, globals), one shared color for literals (strings, numbers, booleans, grid cells), and one muted color for comments, while identifiers, operators, punctuation, and brackets keep the default text color, without misclassifying identifiers that merely start with a keyword prefix or text inside strings and comments
 
 #### Scenario: Code editor provides line numbers, bracket matching, subtle active-line highlight, 4-space Tab indentation, and no auto-closing brackets
 - **WHEN** the user interacts with a handler or preamble code editor

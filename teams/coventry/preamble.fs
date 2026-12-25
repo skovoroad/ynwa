@@ -1,3 +1,4 @@
+# common begavior
 block press_ball_or_defend
     let d = distance(from = my_position, to = ball_position)
     if d < 15 then

@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use ynwa_fs_compiler::codegen::{emit_handler, emit_preamble};
 use ynwa_fs_compiler::diagnostics::Diagnostic;
 use ynwa_fs_compiler::ir::CheckedPreamble;
+use ynwa_fs_compiler::lexer::KEYWORDS;
 use ynwa_fs_compiler::parser::parse;
 use ynwa_fs_compiler::registry::StdlibRegistry;
 use ynwa_fs_compiler::sema::{check_handler, check_preamble, AnalysisConfig, GridDimensions};
@@ -54,6 +55,7 @@ fn execute(
         Command::Check(check) => check_source(check, stdin, stdout, stderr),
         Command::Compile(compile) => compile_source(compile, stdin, stdout, stderr),
         Command::Registry => registry(stdout, stderr),
+        Command::Catalog => catalog(stdout, stderr),
     }
 }
 
@@ -312,6 +314,28 @@ fn registry(stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
             ExitCode::from(EXIT_OK)
         }
         Err(error) => fail(stderr, &format!("failed to render registry: {error}")),
+    }
+}
+
+fn catalog(stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
+    let registry = StdlibRegistry::builtin();
+    let globals: Vec<&str> = registry.globals().map(|(name, _)| name).collect();
+    let functions: Vec<&str> = registry.functions().map(|(name, _)| name).collect();
+    let actions: Vec<&str> = registry.actions().map(|(name, _)| name).collect();
+    let order_by_keys: Vec<&str> = registry.order_by_keys().map(|(name, _)| name).collect();
+    let catalog = serde_json::json!({
+        "keywords": KEYWORDS,
+        "globals": globals,
+        "functions": functions,
+        "actions": actions,
+        "order_by_keys": order_by_keys,
+    });
+    match serde_json::to_string_pretty(&catalog) {
+        Ok(text) => {
+            write_line(stdout, &text);
+            ExitCode::from(EXIT_OK)
+        }
+        Err(error) => fail(stderr, &format!("failed to render catalog: {error}")),
     }
 }
 

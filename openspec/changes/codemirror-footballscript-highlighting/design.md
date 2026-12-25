@@ -56,7 +56,7 @@ Tokenization rules (aligned with `ynwa-fs-compiler/src/lexer.rs`):
 2. **Line comments:** `#` to end of line -> `comment`.
 3. **Strings:** `"` until closing `"` (handling `\"` / `\\` escapes; stopping cleanly at EOL if unterminated so highlighting never bleeds across lines) -> `string`.
 4. **Numbers:** integer or float literals (`\d+(\.\d+)?`) -> `number`.
-5. **Grid cell coordinates:** uppercase column `A`–`Z` followed by row `1`–`40` as a standalone word (e.g. `A1`, `K20`, `Z40`, and ranges `A1:Z40` where `:` is punctuation between two cell tokens) -> `atom` (distinct color from plain identifiers and numbers). Must reject invalid cells like `A0`, `A41`, `AA1`, or `A1x`.
+5. **Grid cell coordinates:** uppercase column `A`–`Z` followed by row `1`–`40` as a standalone word (e.g. `A1`, `K20`, `Z40`, and ranges `A1:Z40` where `:` is punctuation between two cell tokens) -> `atom` (styled as a positional literal, distinct from plain identifiers). Must reject invalid cells like `A0`, `A41`, `AA1`, or `A1x`.
 6. **Words (`[A-Za-z_][A-Za-z0-9_]*`):** classified strictly by exact membership in `Set`s built from `footballScriptCatalog.json`:
    - `true` / `false` -> `bool`
    - other `keywords` -> `keyword`
@@ -69,19 +69,16 @@ Tokenization rules (aligned with `ynwa-fs-compiler/src/lexer.rs`):
 ### 3. Dark IDE theme (`footballScriptTheme.ts`)
 
 Build a CodeMirror `EditorView.theme(...)` + `HighlightStyle.define(...)` harmonized with `ynwa-app/src/styles/tokens.css`:
-- Monospace font `var(--font-mono)`, background `var(--bg-canvas)` / `var(--bg-surface)`, primary text `var(--text-primary)`.
-- Line number gutter in `var(--text-muted)` with hairline border.
-- Subtle active-line background `rgba(214, 226, 236, 0.035)` (and subtle active-line gutter highlight).
+- Monospace font `var(--font-mono)`, dark green-tinted editor/gutter background `#080d0b`, and calm base text `#b3c7ba`.
+- Line number gutter in muted green-gray with a hairline border.
+- Subtle green-tinted active-line background (`rgba(134, 199, 154, 0.045)`) and subtle active-line gutter highlight.
 - Matching bracket highlight (`()`, `[]`) using soft emerald outline/tint (`var(--ide-accent-soft)` / `var(--ide-accent-border)`).
-- Distinct, accessible high-contrast syntax colors on `#0a0e13`:
-  - `keyword`: soft violet/lavender
-  - `action`: terminal emerald (`var(--ide-accent-text)`)
-  - `function` / `order_by_key`: sky blue
-  - `global`: warm amber/gold
-  - `grid cell (atom)`: cyan/teal
-  - `string`: soft green-yellow / sage
-  - `number` / `bool`: peach / orange
-  - `comment`: muted slate (`var(--text-muted)`, italic)
+- Calm, green-leaning syntax palette collapsed to exactly four semantic colors:
+  - `keyword`: soft mint green (`#86c79a`, semibold)
+  - standard-library symbols (`action`, `function`, `order_by_key`, `global`): muted emerald (`#58b889`; actions semibold)
+  - literals (`string`, `number`, `bool`, `grid cell (atom)`): pale olive green (`#a9c978`)
+  - `comment`: dark muted green-gray (`#526b5c`, italic)
+- Identifiers, operators, punctuation, and brackets keep the default base text color (`#b3c7ba`), with bracket matching handled by decorations rather than a separate syntax color.
 
 ### 4. `FootballScriptEditor.svelte` wrapper and `CodeEditorPane.svelte` integration
 
@@ -124,7 +121,7 @@ Every requirement and edge case is covered across four independent layers:
      - `ynwa-fsc catalog` CLI test verifying exit code `0`, valid JSON output containing sorted, duplicate-free `keywords`, `globals`, `functions`, `actions`, and `order_by_keys` matching `KEYWORDS` and `StdlibRegistry::builtin()`, and verifying invalid extra flags/args exit with status `2`.
 
 2. **Pure TypeScript tokenizer & catalog unit tests (`ynwa-app/src/editor/footballScriptLanguage.test.ts`):**
-   - *Traces to `FootballScript syntax highlighting classifies all language token categories` and `Autonomous frontend language catalog loads statically without backend or cross-repo coupling`:*
+   - *Traces to `FootballScript syntax highlighting classifies language tokens into four semantic colors` and `Autonomous frontend language catalog loads statically without backend or cross-repo coupling`:*
      - Structural integrity test on `footballScriptCatalog.json`: non-empty arrays, sorted entries, zero duplicates within or across disjoint categories.
      - Parameterized test verifying every entry in `footballScriptCatalog.json` (`keywords`, `actions`, `functions`, `order_by_keys`, `globals`) resolves to its expected token class.
      - Parameterized literal & operator tests: integers, floats (`0.5`, `15.25`), booleans (`true`, `false`), strings with spaces/punctuation/escaped quotes (`"say \"hi\""`), unterminated string at end of line (does not bleed into next line), `#` comments (full-line and inline trailing comments containing keywords/quotes).
@@ -148,7 +145,7 @@ Every requirement and edge case is covered across four independent layers:
 4. **Playwright E2E tests (`ynwa-app/e2e/`):**
    - *Traces to all `Team Editor FootballScript Syntax Highlighting and CodeMirror Integration` and `Team Editor Code Pane and Compiler Errors Panel` scenarios:*
      - Opens Team Editor in real browser, verifies CodeMirror editors mount on "Игра", "Стандарты", and "Преамбула" with line-number gutters.
-     - Verifies syntax highlighting renders distinct token elements/styles for keywords, actions, functions, globals, strings, numbers, comments, and grid cells.
+     - Verifies syntax highlighting renders four semantic colors: keywords, standard-library symbols (actions, functions, globals), literals (strings, numbers, grid cells), and comments, with shared colors inside each group.
      - Types real FootballScript code including `Tab` (verifying 4 spaces inserted) and `(` / `"` (verifying no auto-closing character inserted).
      - Edits handler for player `#1`, switches to player `#9`, presses `Control+z` / `Meta+z`, and verifies player `#9`'s handler is unchanged (no cross-player undo leak).
      - Verifies existing E2E editor flows (Check, Save, Revert, dirty indicators) continue passing cleanly.

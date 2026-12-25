@@ -1,6 +1,38 @@
 use crate::diagnostics::{Diagnostic, DiagnosticKind, Span};
 use std::fmt;
 
+/// Every reserved FootballScript keyword in sorted order.
+pub const KEYWORDS: &[&str] = &[
+    "and",
+    "asc",
+    "because",
+    "block",
+    "by",
+    "decision",
+    "desc",
+    "do",
+    "else",
+    "end",
+    "false",
+    "for",
+    "if",
+    "in",
+    "let",
+    "not",
+    "opponent",
+    "opponents",
+    "or",
+    "order",
+    "region",
+    "set",
+    "teammate",
+    "teammates",
+    "then",
+    "true",
+    "use",
+    "where",
+];
+
 /// A single token with its source span.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
