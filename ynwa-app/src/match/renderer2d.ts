@@ -34,6 +34,7 @@ export interface RenderSceneOptions {
   size: PitchSize;
   playTimeMs?: number;
   reaction?: ReactionScene | null;
+  dpr?: number;
 }
 
 interface Projection {
@@ -247,22 +248,19 @@ function drawGrid(
 ): void {
   ctx.strokeStyle = GRID_COLOR;
   ctx.lineWidth = 1;
-
+  // Performance: one path and one stroke for the whole grid instead of 68 draws.
+  ctx.beginPath();
   for (let column = 0; column <= GRID_COLUMNS; column += 1) {
     const x = size.padX + (size.pitchW * column) / GRID_COLUMNS;
-    ctx.beginPath();
     ctx.moveTo(x, size.padY);
     ctx.lineTo(x, size.padY + size.pitchH);
-    ctx.stroke();
   }
-
   for (let row = 0; row <= GRID_ROWS; row += 1) {
     const y = size.padY + (size.pitchH * row) / GRID_ROWS;
-    ctx.beginPath();
     ctx.moveTo(size.padX, y);
     ctx.lineTo(size.padX + size.pitchW, y);
-    ctx.stroke();
   }
+  ctx.stroke();
 }
 
 function drawLabels(ctx: CanvasRenderingContext2D, size: PitchSize): void {
@@ -291,19 +289,25 @@ function drawLabels(ctx: CanvasRenderingContext2D, size: PitchSize): void {
   }
 }
 
+let cachedMonoFont: string | null = null;
+
 function monoFont(): string {
+  if (cachedMonoFont !== null) {
+    return cachedMonoFont;
+  }
+  // Performance: getComputedStyle forces synchronous style recalculation, so
+  // resolve the font once per session rather than on every animation frame.
+  let value = '';
   if (
     typeof document !== 'undefined' &&
     typeof getComputedStyle === 'function'
   ) {
-    const value = getComputedStyle(document.body)
+    value = getComputedStyle(document.body)
       .getPropertyValue('--font-mono')
       .trim();
-    if (value) {
-      return value;
-    }
   }
-  return 'monospace';
+  cachedMonoFont = value || 'monospace';
+  return cachedMonoFont;
 }
 
 function ballOwnerOffset(facing: PlayerFacing): { x: number; y: number } {
@@ -400,24 +404,146 @@ function drawEntities(
   );
 }
 
+interface StaticPitchKey {
+  width: number;
+  height: number;
+  padX: number;
+  padY: number;
+  pitchW: number;
+  pitchH: number;
+  dpr: number;
+  widthCm: number;
+  lengthCm: number;
+  zones: ReplayZone[] | null;
+}
+
+interface StaticPitchCache {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  key: StaticPitchKey;
+}
+
+let staticPitchCache: StaticPitchCache | null = null;
+let offscreenUnavailable = false;
+
+// Test-only hook to isolate module-level caches between test cases.
+export function resetRendererCache(): void {
+  cachedMonoFont = null;
+  staticPitchCache = null;
+  offscreenUnavailable = false;
+}
+
+function sameStaticPitchKey(a: StaticPitchKey, b: StaticPitchKey): boolean {
+  return (
+    a.width === b.width &&
+    a.height === b.height &&
+    a.padX === b.padX &&
+    a.padY === b.padY &&
+    a.pitchW === b.pitchW &&
+    a.pitchH === b.pitchH &&
+    a.dpr === b.dpr &&
+    a.widthCm === b.widthCm &&
+    a.lengthCm === b.lengthCm &&
+    a.zones === b.zones
+  );
+}
+
+function drawStaticPitch(
+  ctx: CanvasRenderingContext2D,
+  zones: ReplayZone[],
+  size: PitchSize,
+  projection: Projection,
+): void {
+  drawTurf(ctx, size);
+  drawZones(ctx, zones, projection);
+  drawGrid(ctx, size);
+  drawLabels(ctx, size);
+}
+
+function rebuildStaticPitchCache(
+  key: StaticPitchKey,
+  zones: ReplayZone[],
+  size: PitchSize,
+  projection: Projection,
+): StaticPitchCache | null {
+  if (offscreenUnavailable || typeof document === 'undefined') {
+    return null;
+  }
+  const canvas = staticPitchCache?.canvas ?? document.createElement('canvas');
+  const offCtx =
+    staticPitchCache?.ctx ??
+    (canvas.getContext('2d') as CanvasRenderingContext2D | null);
+  if (!offCtx) {
+    offscreenUnavailable = true;
+    return null;
+  }
+
+  const pixelWidth = Math.max(1, Math.round(size.width * key.dpr));
+  const pixelHeight = Math.max(1, Math.round(size.height * key.dpr));
+  if (canvas.width !== pixelWidth) {
+    canvas.width = pixelWidth;
+  }
+  if (canvas.height !== pixelHeight) {
+    canvas.height = pixelHeight;
+  }
+  offCtx.setTransform(key.dpr, 0, 0, key.dpr, 0, 0);
+  drawStaticPitch(offCtx, zones, size, projection);
+
+  const cache: StaticPitchCache = { canvas, ctx: offCtx, key };
+  staticPitchCache = cache;
+  return cache;
+}
+
 export function renderMatch(
   ctx: CanvasRenderingContext2D,
   options: RenderSceneOptions,
 ): void {
-  const { replay, frame, size, playTimeMs = 0, reaction = null } = options;
+  const {
+    replay,
+    frame,
+    size,
+    playTimeMs = 0,
+    reaction = null,
+    dpr = 1,
+  } = options;
   if (size.width <= 0 || size.height <= 0) {
     return;
   }
 
   const widthCm = replay?.header.width_cm ?? DEFAULT_WIDTH_CM;
   const lengthCm = replay?.header.length_cm ?? DEFAULT_LENGTH_CM;
-  const zones = replay ? replay.header.zones : fallbackZones();
+  const zones = replay?.header.zones ?? null;
   const projection = createProjection(widthCm, lengthCm, size);
+  const key: StaticPitchKey = {
+    width: size.width,
+    height: size.height,
+    padX: size.padX,
+    padY: size.padY,
+    pitchW: size.pitchW,
+    pitchH: size.pitchH,
+    dpr,
+    widthCm,
+    lengthCm,
+    zones,
+  };
 
-  drawTurf(ctx, size);
-  drawZones(ctx, zones, projection);
-  drawGrid(ctx, size);
-  drawLabels(ctx, size);
+  // Performance: the pitch background is static between resizes/replays, so
+  // redraw it offscreen once and blit it with a single drawImage per frame.
+  const cache =
+    staticPitchCache && sameStaticPitchKey(staticPitchCache.key, key)
+      ? staticPitchCache
+      : rebuildStaticPitchCache(
+          key,
+          zones ?? fallbackZones(),
+          size,
+          projection,
+        );
+
+  if (cache) {
+    ctx.drawImage(cache.canvas, 0, 0, size.width, size.height);
+  } else {
+    drawStaticPitch(ctx, zones ?? fallbackZones(), size, projection);
+  }
 
   if (replay && frame) {
     drawEntities(ctx, replay, frame, size, projection, playTimeMs, reaction);

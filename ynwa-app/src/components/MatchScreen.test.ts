@@ -5,6 +5,7 @@ import MatchScreen from './MatchScreen.svelte';
 import { runMatch } from '../api/simulation';
 import type { MatchReplay, ReplayStage, TeamSummary } from '../api/types';
 import { messages } from '../i18n';
+import { resetRendererCache } from '../match/renderer2d';
 import {
   FULLTIME_REACTION_DURATION_MS,
   GOAL_REACTION_DURATION_MS,
@@ -25,6 +26,14 @@ const runMatchMock = vi.mocked(runMatch);
 const renderMatchMock = vi.mocked(
   (await import('../match/renderer2d')).renderMatch,
 );
+
+beforeEach(() => {
+  resetRendererCache();
+});
+
+afterEach(() => {
+  resetRendererCache();
+});
 
 const homeTeam: TeamSummary = { team_id: 'arsenal', display_name: 'Arsenal' };
 const awayTeam: TeamSummary = { team_id: 'chelsea', display_name: 'Chelsea' };
@@ -192,6 +201,7 @@ function createCanvasContext() {
     save: vi.fn(),
     restore: vi.fn(),
     setTransform: vi.fn(),
+    drawImage: vi.fn(),
   };
   return ctx as unknown as CanvasRenderingContext2D & {
     fillText: ReturnType<typeof vi.fn>;
@@ -1052,4 +1062,127 @@ describe('MatchScreen layout', () => {
       expect(screen.getByTestId('match-score').textContent?.trim()).toBe('1 : 0');
     },
   );
+});
+
+describe('match playback performance', () => {
+  let ctx: ReturnType<typeof createCanvasContext>;
+
+  function steadyReplay(durationMs = 5000): MatchReplay {
+    const replay = sampleReplay(durationMs);
+    replay.events = [
+      {
+        kind: 'stats_snapshot',
+        timestamp_ms: 0,
+        team_stats: [{ score: 0 }, { score: 0 }],
+      },
+    ];
+    return replay;
+  }
+
+  function stubViewport(width: number, height: number) {
+    const rect = {
+      x: 0,
+      y: 0,
+      width,
+      height,
+      top: 0,
+      left: 0,
+      right: width,
+      bottom: height,
+      toJSON: () => ({}),
+    };
+    const widthSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(width);
+    const heightSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(height);
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(rect);
+    return {
+      resize(nextWidth: number, nextHeight: number) {
+        widthSpy.mockReturnValue(nextWidth);
+        heightSpy.mockReturnValue(nextHeight);
+        rectSpy.mockReturnValue({
+          ...rect,
+          width: nextWidth,
+          height: nextHeight,
+          right: nextWidth,
+          bottom: nextHeight,
+        });
+      },
+    };
+  }
+
+  beforeEach(() => {
+    runMatchMock.mockReset();
+    renderMatchMock.mockClear();
+    ctx = createCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      ctx as unknown as CanvasRenderingContext2D,
+    );
+    vi.stubGlobal('ResizeObserver', undefined);
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('passes the raw MatchReplay reference to renderMatch on initial draw and RAF ticks', async () => {
+    const replay = steadyReplay();
+    runMatchMock.mockResolvedValue(replay);
+    const raf = installRaf();
+    stubViewport(800, 600);
+    renderScreen();
+    await waitReady();
+
+    const initialCall = renderMatchMock.mock.calls.at(-1);
+    expect(initialCall?.[1].replay).toBe(replay);
+
+    raf.step(0);
+    raf.step(33);
+    await tick();
+
+    const tickCall = renderMatchMock.mock.calls.at(-1);
+    expect(tickCall?.[1].replay).toBe(replay);
+  });
+
+  it('does not reassign canvas backing-store dimensions on steady-state RAF frames but does on viewport resize', async () => {
+    const replay = steadyReplay();
+    runMatchMock.mockResolvedValue(replay);
+    const raf = installRaf();
+    const viewport = stubViewport(800, 600);
+    const widthSetter = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'set');
+    const heightSetter = vi.spyOn(HTMLCanvasElement.prototype, 'height', 'set');
+    renderScreen();
+    await waitReady();
+
+    const canvas = screen.getByTestId('match-pitch-canvas') as HTMLCanvasElement;
+    await waitFor(() => {
+      expect(canvas.width).toBeGreaterThan(0);
+    });
+    const widthCallsAfterMount = widthSetter.mock.calls.length;
+    const heightCallsAfterMount = heightSetter.mock.calls.length;
+
+    let now = 0;
+    for (let frameIndex = 0; frameIndex < 10; frameIndex += 1) {
+      raf.step(now);
+      now += 33;
+      await tick();
+    }
+    expect(widthSetter).toHaveBeenCalledTimes(widthCallsAfterMount);
+    expect(heightSetter).toHaveBeenCalledTimes(heightCallsAfterMount);
+
+    viewport.resize(1200, 600);
+    await fireEvent(window, new Event('resize'));
+    await waitFor(() => {
+      expect(canvas.width).toBeGreaterThan(0);
+    });
+    await tick();
+    expect(widthSetter.mock.calls.length).toBeGreaterThan(widthCallsAfterMount);
+  });
 });

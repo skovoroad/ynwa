@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchReplay, ReplayZone } from '../api/types';
 import { computePitchSize } from './layout';
 import { sampleReplayAt, type SampledFrame } from './replay';
@@ -10,6 +10,7 @@ import {
   GRID_COLUMNS,
   GRID_ROWS,
   renderMatch,
+  resetRendererCache,
 } from './renderer2d';
 import {
   AWAY_COLOR,
@@ -98,6 +99,9 @@ function createMockContext() {
     ellipse: (...args: number[]) => record('ellipse', args),
     fill: () => record('fill', []),
     stroke: () => record('stroke', []),
+    setTransform: (...args: number[]) => record('setTransform', args),
+    drawImage: (_source: unknown, ...args: number[]) =>
+      record('drawImage', args),
     fillText: (text: string, x: number, y: number) =>
       record('fillText', [x, y], text),
     strokeText: (text: string, x: number, y: number) =>
@@ -444,7 +448,9 @@ describe('renderMatch grid and labels', () => {
       );
     }
     const gridStrokes = callsMatching(calls, (call) => call.op === 'stroke');
-    expect(gridStrokes.length).toBeGreaterThanOrEqual(GRID_COLUMNS + GRID_ROWS);
+    expect(gridStrokes).toHaveLength(1);
+    const gridLines = callsMatching(calls, (call) => call.op === 'lineTo');
+    expect(gridLines.length).toBe(GRID_COLUMNS + GRID_ROWS + 2);
   });
 });
 
@@ -902,5 +908,162 @@ describe('renderMatch reaction scenes', () => {
 
     expect(activeEarly).toEqual(activeLater);
     expect(runningEarly).not.toEqual(runningLater);
+  });
+});
+
+describe('renderMatch playback performance', () => {
+  beforeEach(() => {
+    resetRendererCache();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetRendererCache();
+  });
+
+  function perfReplay(): MatchReplay {
+    return replayWith({
+      players: [
+        { team_index: 0, number: 7, name: 'Home 7' },
+        { team_index: 1, number: 9, name: 'Away 9' },
+      ],
+    });
+  }
+
+  function perfFrame(x_cm: number): SampledFrame {
+    return {
+      players: [
+        { x_cm, z_cm: 400, facing: 'right', phase: 0, stride: 0 },
+        { x_cm, z_cm: 800, facing: 'left', phase: 1, stride: 0 },
+      ],
+      ball: { x_cm: 500, z_cm: 1000 },
+      ball_owner: null,
+    };
+  }
+
+  function installOffscreenContexts() {
+    const contexts: Array<ReturnType<typeof createMockContext>> = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => {
+        const mock = createMockContext();
+        contexts.push(mock);
+        return mock.ctx;
+      },
+    );
+    return {
+      contexts,
+      offscreenTextCalls: () =>
+        contexts.reduce(
+          (total, mock) =>
+            total +
+            mock.calls.filter((call) => call.op === 'fillText').length,
+          0,
+        ),
+    };
+  }
+
+  it('resolves the mono font via getComputedStyle at most once across repeated renders', () => {
+    const { ctx } = createMockContext();
+    const styleSpy = vi.spyOn(window, 'getComputedStyle');
+    const replay = perfReplay();
+
+    for (let index = 0; index < 5; index += 1) {
+      renderMatch(ctx, {
+        replay,
+        frame: perfFrame(400 + index),
+        size: BASE_SIZE,
+        dpr: 1,
+      });
+    }
+
+    expect(styleSpy.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('blits the cached static pitch and only draws player numbers on subsequent frames', () => {
+    const offscreen = installOffscreenContexts();
+    const { ctx, calls } = createMockContext();
+    const replay = perfReplay();
+
+    renderMatch(ctx, { replay, frame: perfFrame(400), size: BASE_SIZE, dpr: 1 });
+    const textCallsAfterFirst = offscreen.offscreenTextCalls();
+    expect(textCallsAfterFirst).toBeGreaterThan(0);
+
+    calls.length = 0;
+    renderMatch(ctx, { replay, frame: perfFrame(500), size: BASE_SIZE, dpr: 1 });
+
+    expect(offscreen.offscreenTextCalls()).toBe(textCallsAfterFirst);
+    const drawImageCalls = callsMatching(
+      calls,
+      (call) => call.op === 'drawImage',
+    );
+    expect(drawImageCalls).toHaveLength(1);
+    expect(drawImageCalls[0].args).toEqual([
+      0,
+      0,
+      BASE_SIZE.width,
+      BASE_SIZE.height,
+    ]);
+    const texts = callsMatching(calls, (call) => call.op === 'fillText').map(
+      (call) => call.text,
+    );
+    expect(texts.sort()).toEqual(['7', '9']);
+  });
+
+  it.each(['size', 'dpr', 'replay'] as const)(
+    'invalidates and rebuilds the offscreen cache when %s changes',
+    (change) => {
+      const offscreen = installOffscreenContexts();
+      const { ctx, calls } = createMockContext();
+      const firstReplay = perfReplay();
+      const firstSize = BASE_SIZE;
+      const firstDpr = 1;
+
+      renderMatch(ctx, {
+        replay: firstReplay,
+        frame: perfFrame(400),
+        size: firstSize,
+        dpr: firstDpr,
+      });
+      const buildsAfterFirst = offscreen.offscreenTextCalls();
+      expect(buildsAfterFirst).toBeGreaterThan(0);
+
+      calls.length = 0;
+      const secondReplay = change === 'replay' ? perfReplay() : firstReplay;
+      const secondSize =
+        change === 'size'
+          ? computePitchSize(900, 600, 1000, 2000)
+          : firstSize;
+      const secondDpr = change === 'dpr' ? 2 : firstDpr;
+      renderMatch(ctx, {
+        replay: secondReplay,
+        frame: perfFrame(500),
+        size: secondSize,
+        dpr: secondDpr,
+      });
+
+      expect(offscreen.offscreenTextCalls()).toBeGreaterThan(buildsAfterFirst);
+      expect(
+        callsMatching(calls, (call) => call.op === 'drawImage').length,
+      ).toBeGreaterThan(0);
+    },
+  );
+
+  it('draws static layers directly on ctx when offscreen canvas context is unavailable', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const { ctx, calls } = createMockContext();
+    const replay = perfReplay();
+
+    renderMatch(ctx, { replay, frame: perfFrame(500), size: BASE_SIZE, dpr: 1 });
+
+    const labels = callsMatching(calls, (call) => call.op === 'fillText').map(
+      (call) => call.text,
+    );
+    expect(labels).toContain('1');
+    expect(labels).toContain(String(GRID_COLUMNS));
+    expect(labels).toContain('A');
+    expect(labels).toContain(String.fromCharCode(64 + GRID_ROWS));
+    expect(callsMatching(calls, (call) => call.op === 'drawImage')).toHaveLength(
+      0,
+    );
   });
 });

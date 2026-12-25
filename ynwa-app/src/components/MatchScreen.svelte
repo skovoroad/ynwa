@@ -32,10 +32,12 @@
 
   let loadState = $state<'loading' | 'ready' | 'error'>('loading');
   let playbackState = $state<'paused' | 'playing' | 'finished'>('paused');
-  let replay = $state<MatchReplay | null>(null);
-  let frame = $state<SampledFrame | null>(null);
+  // Performance: immutable snapshots are replaced by reference, so $state.raw
+  // avoids deep proxies, keeps WeakMap cache identity, and reduces reactivity cost.
+  let replay = $state.raw<MatchReplay | null>(null);
+  let frame = $state.raw<SampledFrame | null>(null);
   let playTimeMs = $state(0);
-  let reaction = $state<ReactionScene | null>(null);
+  let reaction = $state.raw<ReactionScene | null>(null);
   let errorModalOpen = $state(false);
   let errorMessage = $state('');
   let exitConfirmOpen = $state(false);
@@ -101,15 +103,27 @@
     const size = pitchSize;
     const ctx = canvasEl.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
-    canvasEl.width = Math.max(0, Math.round(size.width * dpr));
-    canvasEl.height = Math.max(0, Math.round(size.height * dpr));
-    canvasEl.style.width = `${size.width}px`;
-    canvasEl.style.height = `${size.height}px`;
+    const targetWidth = Math.max(0, Math.round(size.width * dpr));
+    const targetHeight = Math.max(0, Math.round(size.height * dpr));
+    const targetCssWidth = `${size.width}px`;
+    const targetCssHeight = `${size.height}px`;
+    // Performance: reassigning canvas dimensions reallocates its backing buffer,
+    // so only touch them when the rendered size actually changes.
+    if (canvasEl.width !== targetWidth || canvasEl.height !== targetHeight) {
+      canvasEl.width = targetWidth;
+      canvasEl.height = targetHeight;
+    }
+    if (canvasEl.style.width !== targetCssWidth) {
+      canvasEl.style.width = targetCssWidth;
+    }
+    if (canvasEl.style.height !== targetCssHeight) {
+      canvasEl.style.height = targetCssHeight;
+    }
     if (!ctx) {
       return;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderMatch(ctx, { replay, frame, size, playTimeMs, reaction });
+    renderMatch(ctx, { replay, frame, size, playTimeMs, reaction, dpr });
   }
 
   $effect(() => {
