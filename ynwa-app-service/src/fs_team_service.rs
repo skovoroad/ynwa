@@ -5,16 +5,13 @@ use ynwa_core::repository::{PlayerSkills, PlayerStatic, PlayerTactical};
 use ynwa_core::skill_budget::{skill_cost_table, validate_team_budget};
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::team::PlayerSource;
-use ynwa_repository::{
-    FsPlayerData, FsPlayerStaticUpdate, FsStorageError, FsTeamData, FsTeamStorage,
-};
+use ynwa_repository::{FsPlayerData, FsStorageError, FsTeamData, FsTeamStorage};
 
 use crate::contracts::{
-    PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes, ServiceError, SkillBudgetRules,
-    SkillCostEntry, TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
+    PlayerHandlers, PlayerStaticAttributes, ServiceError, SkillBudgetRules, SkillCostEntry,
+    TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
 use crate::handlers::player_source_from_handlers;
-use crate::roster_validation::validate_roster_numbers;
 
 pub struct FsTeamService {
     storage: FsTeamStorage,
@@ -69,38 +66,6 @@ impl TeamService for FsTeamService {
                 })
                 .collect(),
         })
-    }
-
-    async fn save_team_skills(
-        &self,
-        team_id: &str,
-        players: Vec<PlayerSkillsUpdate>,
-    ) -> Result<(), ServiceError> {
-        ynwa_repository::validate_team_id(team_id).map_err(ServiceError::InvalidInput)?;
-        let numbers: Vec<u32> = players.iter().map(|player| player.number).collect();
-        validate_roster_numbers(&numbers)?;
-        let existing = self
-            .storage
-            .load_team(team_id)
-            .map_err(ServiceError::Storage)?;
-
-        let statics: Vec<PlayerSkills> = players
-            .iter()
-            .map(|player| skills_from_attributes(&player.static_attributes))
-            .collect();
-        validate_team_budget(&statics, existing.skill_budget)
-            .map_err(|error| ServiceError::InvalidInput(error.to_string()))?;
-
-        let updates: Vec<FsPlayerStaticUpdate> = players
-            .into_iter()
-            .map(|player| FsPlayerStaticUpdate {
-                number: player.number,
-                skills: skills_from_attributes(&player.static_attributes),
-            })
-            .collect();
-        self.storage
-            .save_team_skills(team_id, &updates)
-            .map_err(service_error_from_storage)
     }
 }
 

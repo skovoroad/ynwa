@@ -1,6 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  PlayerSkillsUpdate,
   SkillBudgetRules,
   TeamDetails,
   TeamSummary,
@@ -25,13 +24,4 @@ export async function saveTeam(
 
 export async function getSkillBudgetRules(): Promise<SkillBudgetRules> {
   return invoke<SkillBudgetRules>('get_skill_budget_rules');
-}
-
-export async function saveTeamSkills(
-  teamId: string,
-  players: PlayerSkillsUpdate[],
-): Promise<void> {
-  return invoke<void>('save_team_skills', {
-    request: { team_id: teamId, players },
-  });
 }

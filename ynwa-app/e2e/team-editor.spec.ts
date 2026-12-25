@@ -7,7 +7,7 @@ import {
 } from '../src/editor/codeModel';
 import {
   SKILL_IDS,
-  buildSkillSegments,
+  SKILL_LEVEL_COLORS,
   getSkillColor,
 } from '../src/editor/skillsModel';
 import {
@@ -15,7 +15,6 @@ import {
   getCheckTeamCalls,
   getGetTeamCalls,
   getSaveTeamCalls,
-  getSaveTeamSkillsCalls,
   isCheckTeamPending,
   isGetTeamPending,
   isSaveTeamPending,
@@ -914,7 +913,7 @@ test('save_team error injection shows a localized modal and preserves the draft 
   expect(await getCheckTeamCalls(page)).toHaveLength(1);
 });
 
-test('right skills inspector renders #01 attributes with 5 rows, edit button, and no AI controls', async ({
+test('right skills inspector renders compact team budget and 5 two-row skill rows with 50 interactive cubes and no edit button', async ({
   page,
 }) => {
   const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
@@ -939,6 +938,18 @@ test('right skills inspector renders #01 attributes with 5 rows, edit button, an
     messages.editor.skills.sectionTitle(1),
   );
 
+  const budget = page.getByTestId('inspector-team-budget');
+  await expect(budget).toHaveAttribute('data-over-budget', 'false');
+  await expect(page.getByTestId('inspector-team-budget-label')).toHaveText(
+    messages.editor.skills.teamBudget,
+  );
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
+    '275 / 500',
+  );
+  await expect(page.getByTestId('inspector-team-budget-status')).toHaveText(
+    messages.editor.skills.remaining(225),
+  );
+
   const rows = inspector.locator('[data-testid^="inspector-skill-row-"]');
   await expect(rows).toHaveCount(5);
   const playerOne = teamDetails.players.find(
@@ -947,22 +958,28 @@ test('right skills inspector renders #01 attributes with 5 rows, edit button, an
   for (const skillId of SKILL_IDS) {
     const row = page.getByTestId(`inspector-skill-row-${skillId}`);
     const value = playerOne.static_attributes[skillId];
-    const segments = buildSkillSegments(value);
-    await expect(row).toContainText(
-      messages.editor.skills.items[skillId].name,
+    await expect(row).toContainText(messages.editor.skills.items[skillId].name);
+    await expect(
+      row.getByTestId(`inspector-skill-head-${skillId}`),
+    ).toBeVisible();
+    await expect(
+      row.getByTestId(`inspector-skill-cubes-${skillId}`),
+    ).toBeVisible();
+    const cubes = row.locator('[data-testid^="inspector-skill-cube-"]');
+    await expect(cubes).toHaveCount(10);
+    await expect(row.locator('.inspector-skill-cube.filled')).toHaveCount(
+      value / 10,
     );
-    await expect(row.getByTestId('inspector-skill-bar')).toHaveCount(10);
-    await expect(row.locator('.inspector-skill-bar.filled')).toHaveCount(
-      segments.filter((segment) => segment.filled).length,
+    const stepCosts = await cubes.evaluateAll((cubeEls) =>
+      cubeEls.map((cube) => cube.textContent?.trim() ?? ''),
     );
-    const barColors = await row
-      .getByTestId('inspector-skill-bar')
-      .evaluateAll((bars) =>
-        bars.map((bar) =>
-          (bar as HTMLElement).style.getPropertyValue('--bar-color').trim(),
-        ),
-      );
-    expect(barColors).toEqual(segments.map((segment) => segment.color));
+    expect([...new Set(stepCosts)].sort()).toEqual(['0', '1', '2', '4', '8']);
+    const cubeColors = await cubes.evaluateAll((cubeEls) =>
+      cubeEls.map((cube) =>
+        (cube as HTMLElement).style.getPropertyValue('--cube-color').trim(),
+      ),
+    );
+    expect(cubeColors).toEqual([...SKILL_LEVEL_COLORS]);
     const valueLocator = page.getByTestId(`inspector-skill-val-${skillId}`);
     await expect(valueLocator).toHaveText(String(value));
     expect(
@@ -972,10 +989,7 @@ test('right skills inspector renders #01 attributes with 5 rows, edit button, an
     ).toBe(getSkillColor(value));
   }
 
-  const editButton = page.getByTestId('inspector-edit-skills');
-  await expect(editButton).toBeVisible();
-  await expect(editButton).toHaveText(messages.editor.skills.edit);
-  await expect(inspector.getByRole('button')).toHaveCount(2);
+  await expect(inspector.getByRole('button')).toHaveCount(51);
   await expect(inspector.locator('textarea, input, select')).toHaveCount(0);
 });
 
@@ -1052,10 +1066,12 @@ test('skills accordion toggles independently and right panel collapse hides and 
   const header = page.getByTestId('inspector-skills-header');
   const rows = page.locator('[data-testid^="inspector-skill-row-"]');
   await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('inspector-team-budget')).toBeVisible();
   await expect(rows).toHaveCount(5);
 
   await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('inspector-team-budget')).toHaveCount(0);
   await expect(rows).toHaveCount(0);
   await expect(page.getByTestId('inspector-skills-title')).toHaveText(
     messages.editor.skills.sectionTitle(9),
@@ -1063,6 +1079,7 @@ test('skills accordion toggles independently and right panel collapse hides and 
 
   await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('inspector-team-budget')).toBeVisible();
   await expect(rows).toHaveCount(5);
 
   const collapseButton = page.getByTestId('editor-collapse-inspector-btn');
@@ -1086,7 +1103,7 @@ test('skills accordion toggles independently and right panel collapse hides and 
   await expect(rows).toHaveCount(5);
 });
 
-test('opens the skills modal from the editor, edits across soft-cap overflow and back, saves immediately while preserving unsaved tactic and code edits, and updates the inspector', async ({
+test('inline inspector soft-cap overflow blocks Save in red, shows the collapsed rail indicator, and saves via save_team with revert', async ({
   page,
 }) => {
   const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
@@ -1103,93 +1120,157 @@ test('opens the skills modal from the editor, edits across soft-cap overflow and
     'data-check-state',
     'ok',
   );
-  await waitForPitchCanvas(page);
 
-  await dragPitchMarker(page, { c: 2, r: 5 }, { c: 6, r: 20 });
-  await page.getByTestId('code-tab-preamble').click();
-  await page
-    .getByTestId('preamble-textarea')
-    .fill('let press_distance = 21');
-  await expect(page.getByTestId('editor-save-btn')).toBeEnabled();
-  await expect(page.getByTestId('editor-revert-btn')).toBeEnabled();
-
-  await page.getByTestId('editor-toolbar-skills').click();
-  const modal = page.getByTestId('skills-modal');
-  await expect(modal).toBeVisible();
-  await expect(page.getByTestId('skills-modal-title')).toHaveText(
-    teamDetails.display_name,
-  );
-  await expect(page.getByTestId('skills-detail-title')).toHaveText(
-    messages.editor.skills.playerTitle(1, 'Player 1'),
-  );
-  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+  const saveButton = page.getByTestId('editor-save-btn');
+  const revertButton = page.getByTestId('editor-revert-btn');
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
     '275 / 300',
   );
+  await expect(saveButton).toBeDisabled();
+  await expect(saveButton).toHaveAttribute('data-over-budget', 'false');
 
-  await page.getByTestId('skill-cube-speed_rate-100').click();
-  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+  await page.getByTestId('inspector-skill-cube-speed_rate-100').click();
+  await expect(page.getByTestId('inspector-skill-val-speed_rate')).toHaveText(
+    '100',
+  );
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
     '301 / 300',
   );
-  await expect(page.getByTestId('skills-team-budget-status')).toHaveText(
+  await expect(page.getByTestId('inspector-team-budget')).toHaveAttribute(
+    'data-over-budget',
+    'true',
+  );
+  await expect(page.getByTestId('inspector-team-budget-status')).toHaveText(
     messages.editor.skills.overBudget(1),
   );
-  await expect(page.getByTestId('skills-validation-msg')).toHaveText(
+  await expect(saveButton).toBeDisabled();
+  await expect(saveButton).toHaveClass(/is-over-budget/);
+  await expect(saveButton).toHaveAttribute('data-over-budget', 'true');
+  await expect(saveButton).toHaveAttribute(
+    'title',
     messages.editor.skills.overBudget(1),
   );
-  await expect(page.getByTestId('skills-save-btn')).toBeDisabled();
+  await expect(revertButton).toBeEnabled();
 
-  await page.getByTestId('skill-cube-speed_rate-50').click();
-  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+  await page.getByTestId('editor-collapse-inspector-btn').click();
+  await expect(
+    page
+      .getByTestId('editor-right-expand-rail')
+      .getByTestId('editor-right-rail-over-budget'),
+  ).toBeVisible();
+  await page.getByTestId('editor-expand-inspector-btn').click();
+  await expect(page.getByTestId('editor-right-rail-over-budget')).toHaveCount(0);
+
+  await page.getByTestId('inspector-skill-cube-speed_rate-50').click();
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
     '275 / 300',
   );
-  await expect(page.getByTestId('skills-save-btn')).toBeEnabled();
+  await expect(page.getByTestId('inspector-team-budget')).toHaveAttribute(
+    'data-over-budget',
+    'false',
+  );
+  await expect(saveButton).toBeEnabled();
+  await expect(saveButton).not.toHaveClass(/is-over-budget/);
+  await expect(saveButton).toHaveAttribute('data-over-budget', 'false');
+  await expect(saveButton).not.toHaveAttribute('title');
 
-  await page.getByTestId('skill-cube-speed_rate-60').click();
-  await expect(page.getByTestId('skills-team-budget-spent')).toHaveText(
+  await page.getByTestId('inspector-skill-cube-speed_rate-60').click();
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
     '277 / 300',
   );
-  await page.getByTestId('skills-save-btn').click();
-  await expect(modal).toHaveCount(0);
+  await saveButton.click();
   await expect
-    .poll(async () => (await getSaveTeamSkillsCalls(page)).length)
+    .poll(async () => (await getSaveTeamCalls(page)).length)
     .toBe(1);
-  const saveSkillsCalls = await getSaveTeamSkillsCalls(page);
+  const saveCalls = await getSaveTeamCalls(page);
   const request = (
-    saveSkillsCalls[0] as {
-      request: {
-        team_id: string;
-        players: Array<{
-          number: number;
-          static_attributes: Record<string, number>;
-        }>;
-      };
-    }
+    saveCalls[0] as { request: { team_id: string; team: TeamDetailsLike } }
   ).request;
   expect(request.team_id).toBe('arsenal');
-  expect(request.players).toHaveLength(11);
   expect(
-    request.players.find((player) => player.number === 1)?.static_attributes
-      .speed_rate,
+    request.team.players.find((player) => player.number === 1)
+      ?.static_attributes.speed_rate,
   ).toBe(60);
-  expect(await getSaveTeamCalls(page)).toHaveLength(0);
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
   await expect(page.getByTestId('inspector-skill-val-speed_rate')).toHaveText(
     '60',
   );
-  await expect(page.getByTestId('editor-save-btn')).toBeEnabled();
-  await expect(page.getByTestId('editor-revert-btn')).toBeEnabled();
 
-  const checkCallsBeforeRevert = (await getCheckTeamCalls(page)).length;
-  await page.getByTestId('editor-revert-btn').click();
+  await page.getByTestId('inspector-skill-cube-speed_rate-70').click();
+  await expect(saveButton).toBeEnabled();
+  await revertButton.click();
   await page.getByTestId('editor-revert-confirm-btn').click();
-  await expect
-    .poll(async () => (await getCheckTeamCalls(page)).length)
-    .toBe(checkCallsBeforeRevert + 1);
   await expect(page.getByTestId('inspector-skill-val-speed_rate')).toHaveText(
     '60',
   );
-  await expect(page.getByTestId('preamble-textarea')).toHaveValue(
-    teamDetails.preamble,
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
+    '277 / 300',
   );
-  await expect(page.getByTestId('editor-save-btn')).toBeDisabled();
-  await expect(page.getByTestId('editor-revert-btn')).toBeDisabled();
+  expect(await getCheckTeamCalls(page)).toHaveLength(1);
+  await expect(saveButton).toBeDisabled();
+  await expect(revertButton).toBeDisabled();
+});
+
+test('unlimited team displays the no-limit budget bar and keeps Save enabled at any valid skill combination', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  teamDetails.skill_budget = null;
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+    saveTeam: [{}],
+  });
+  await page.goto('/');
+  await openEditor(page);
+  await expect(page.getByTestId('editor-check-btn')).toHaveAttribute(
+    'data-check-state',
+    'ok',
+  );
+
+  await expect(page.getByTestId('inspector-team-budget-label')).toHaveText(
+    messages.editor.skills.unlimited,
+  );
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
+    '275 / 1705',
+  );
+  await expect(page.getByTestId('inspector-team-budget')).toHaveAttribute(
+    'data-over-budget',
+    'false',
+  );
+  await expect(page.getByTestId('inspector-team-budget-status')).toHaveCount(0);
+
+  for (const skillId of SKILL_IDS) {
+    await page.getByTestId(`inspector-skill-cube-${skillId}-100`).click();
+  }
+  await expect(page.getByTestId('inspector-team-budget-spent')).toHaveText(
+    '405 / 1705',
+  );
+  const saveButton = page.getByTestId('editor-save-btn');
+  await expect(saveButton).toBeEnabled();
+  await expect(saveButton).not.toHaveClass(/is-over-budget/);
+  await expect(saveButton).toHaveAttribute('data-over-budget', 'false');
+
+  await page.getByTestId('editor-collapse-inspector-btn').click();
+  await expect(page.getByTestId('editor-right-rail-over-budget')).toHaveCount(0);
+  await page.getByTestId('editor-expand-inspector-btn').click();
+
+  await saveButton.click();
+  await expect
+    .poll(async () => (await getSaveTeamCalls(page)).length)
+    .toBe(1);
+  const saveCalls = await getSaveTeamCalls(page);
+  const request = (
+    saveCalls[0] as { request: { team_id: string; team: TeamDetailsLike } }
+  ).request;
+  const playerOne = request.team.players.find(
+    (player) => player.number === 1,
+  );
+  for (const skillId of SKILL_IDS) {
+    expect(playerOne?.static_attributes[skillId]).toBe(100);
+  }
+  await expect(saveButton).toBeDisabled();
 });

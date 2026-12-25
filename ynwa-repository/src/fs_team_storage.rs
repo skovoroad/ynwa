@@ -64,13 +64,6 @@ impl std::fmt::Display for FsStorageError {
 
 impl std::error::Error for FsStorageError {}
 
-/// Updated static attributes for one player, preserving the player's stored name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FsPlayerStaticUpdate {
-    pub number: u32,
-    pub skills: PlayerSkills,
-}
-
 impl FsTeamStorage {
     pub fn new(base: impl Into<PathBuf>) -> Self {
         Self {
@@ -152,56 +145,6 @@ impl FsTeamStorage {
             preamble,
             players,
         })
-    }
-
-    pub fn save_team_skills(
-        &self,
-        team_id: &str,
-        players: &[FsPlayerStaticUpdate],
-    ) -> Result<(), FsStorageError> {
-        validate_team_id(team_id).map_err(FsStorageError::InvalidInput)?;
-        let mut seen_numbers = HashSet::new();
-        for update in players {
-            if !(1..=11).contains(&update.number) {
-                return Err(FsStorageError::InvalidInput(format!(
-                    "Player {}: tactical number must be in 1..=11",
-                    update.number
-                )));
-            }
-            if !seen_numbers.insert(update.number) {
-                return Err(FsStorageError::InvalidInput(format!(
-                    "Duplicate player number {}",
-                    update.number
-                )));
-            }
-            validate_discrete_rates(update.number, &update.skills)
-                .map_err(FsStorageError::InvalidInput)?;
-        }
-
-        let players_dir = self.base.join(team_id).join("players");
-        let mut prepared = Vec::with_capacity(players.len());
-        for update in players {
-            let static_path = players_dir
-                .join(format!("{:02}", update.number))
-                .join("static.toml");
-            let existing: StaticTomlDto =
-                read_toml(&static_path).map_err(FsStorageError::Storage)?;
-            prepared.push((
-                static_path,
-                StaticTomlDto {
-                    name: existing.name,
-                    reaction_rate: update.skills.reaction_rate,
-                    speed_rate: update.skills.speed_rate,
-                    tackle_rate: update.skills.tackle_rate,
-                    shot_power: update.skills.shot_power,
-                    shot_accuracy: update.skills.shot_accuracy,
-                },
-            ));
-        }
-        for (path, dto) in prepared {
-            write_toml(&path, &dto).map_err(FsStorageError::Storage)?;
-        }
-        Ok(())
     }
 
     pub fn save_team(&self, team_id: &str, data: &FsTeamData) -> Result<(), FsStorageError> {
@@ -400,24 +343,6 @@ fn validate_rates(number: u32, skills: &PlayerSkills) -> Result<(), String> {
         if !(10..=100).contains(&rate) {
             return Err(format!(
                 "Player {number}: {label} must be in 10..=100, found {rate}"
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_discrete_rates(number: u32, skills: &PlayerSkills) -> Result<(), String> {
-    validate_rates(number, skills)?;
-    for (label, rate) in [
-        ("reaction_rate", skills.reaction_rate),
-        ("speed_rate", skills.speed_rate),
-        ("tackle_rate", skills.tackle_rate),
-        ("shot_power", skills.shot_power),
-        ("shot_accuracy", skills.shot_accuracy),
-    ] {
-        if !rate.is_multiple_of(10) {
-            return Err(format!(
-                "Player {number}: {label} must be a multiple of 10, found {rate}"
             ));
         }
     }

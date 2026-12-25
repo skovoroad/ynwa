@@ -4,9 +4,8 @@ use ynwa_app_service::{HandlerId, ServiceError, TeamSummary};
 use crate::dto::{
     ApiErrorDto, CheckDiagnosticDto, CheckDiagnosticLocationDto, CheckPlayerSourceDto,
     CheckTeamRequestDto, CheckTeamResultDto, DiagnosticSeverityDto, HandlerIdDto,
-    PlayerHandlersDto, PlayerSkillsUpdateDto, PlayerStaticAttributesDto, SaveTeamRequestDto,
-    SaveTeamSkillsRequestDto, SkillBudgetRulesDto, SkillCostEntryDto, TeamDetailsDto,
-    TeamPlayerDto, TeamSummaryDto,
+    PlayerHandlersDto, PlayerStaticAttributesDto, SaveTeamRequestDto, SkillBudgetRulesDto,
+    SkillCostEntryDto, TeamDetailsDto, TeamPlayerDto, TeamSummaryDto,
 };
 
 fn sample_handlers() -> PlayerHandlersDto {
@@ -321,46 +320,5 @@ fn skill_budget_rules_dto_uses_expected_wire_shape() {
                 { "value": 100, "step_cost": 8, "cumulative_cost": 31 },
             ],
         })
-    );
-}
-
-#[test]
-fn save_team_skills_request_dto_uses_expected_wire_shape() {
-    let dto = SaveTeamSkillsRequestDto {
-        team_id: "arsenal".to_string(),
-        players: vec![PlayerSkillsUpdateDto {
-            number: 1,
-            static_attributes: PlayerStaticAttributesDto {
-                reaction_rate: 80,
-                speed_rate: 50,
-                tackle_rate: 40,
-                shot_power: 30,
-                shot_accuracy: 20,
-            },
-        }],
-    };
-
-    assert_eq!(
-        serde_json::to_value(&dto).unwrap(),
-        json!({
-            "team_id": "arsenal",
-            "players": [{
-                "number": 1,
-                "static_attributes": {
-                    "reaction_rate": 80,
-                    "speed_rate": 50,
-                    "tackle_rate": 40,
-                    "shot_power": 30,
-                    "shot_accuracy": 20,
-                },
-            }],
-        })
-    );
-    assert_eq!(
-        serde_json::from_value::<SaveTeamSkillsRequestDto>(
-            serde_json::to_value(&dto).unwrap()
-        )
-        .unwrap(),
-        dto
     );
 }

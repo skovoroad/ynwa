@@ -3,9 +3,8 @@ use std::fs;
 use std::path::Path;
 
 use crate::{
-    FsTeamService, PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes, ServiceError,
-    SkillBudgetRules, SkillCostEntry, TeamDetails, TeamPlayer, TeamService, TeamSummary,
-    ALLOWED_SKILL_BUDGETS,
+    FsTeamService, PlayerHandlers, PlayerStaticAttributes, ServiceError, SkillBudgetRules,
+    SkillCostEntry, TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
 
 #[test]
@@ -215,14 +214,6 @@ fn save_team(
     futures::executor::block_on(service.save_team(team_id, team))
 }
 
-fn save_team_skills(
-    service: &FsTeamService,
-    team_id: &str,
-    players: Vec<PlayerSkillsUpdate>,
-) -> Result<(), ServiceError> {
-    futures::executor::block_on(service.save_team_skills(team_id, players))
-}
-
 fn get_skill_budget_rules(service: &FsTeamService) -> Result<SkillBudgetRules, ServiceError> {
     futures::executor::block_on(service.get_skill_budget_rules())
 }
@@ -241,16 +232,6 @@ fn static_attributes(
         shot_power,
         shot_accuracy,
     }
-}
-
-fn all_skill_updates(team: &TeamDetails) -> Vec<PlayerSkillsUpdate> {
-    team.players
-        .iter()
-        .map(|player| PlayerSkillsUpdate {
-            number: player.number,
-            static_attributes: player.static_attributes.clone(),
-        })
-        .collect()
 }
 
 #[test]
@@ -603,30 +584,21 @@ fn get_skill_budget_rules_returns_preset_budgets_and_service_owned_cost_table() 
 }
 
 #[test]
-fn save_team_skills_persists_only_static_attributes_within_budget() {
+fn save_team_persists_updated_skills_within_budget_and_preserves_tactic_and_code() {
     let tmp = tempfile::tempdir().unwrap();
     let mut original = team_details("arsenal");
     original.skill_budget = Some(500);
     persist_team(tmp.path(), "arsenal", &original);
     let service = FsTeamService::new(tmp.path());
 
-    let mut updates = all_skill_updates(&original);
-    updates[0].static_attributes = static_attributes(60, 60, 60, 60, 60);
-    updates[1].static_attributes = static_attributes(90, 50, 50, 50, 50);
-    updates[8].static_attributes = static_attributes(50, 80, 50, 70, 50);
-    save_team_skills(&service, "arsenal", updates.clone()).unwrap();
+    let mut edited = get_team(&service, "arsenal").unwrap();
+    edited.players[0].static_attributes = static_attributes(60, 60, 60, 60, 60);
+    edited.players[1].static_attributes = static_attributes(90, 50, 50, 50, 50);
+    edited.players[8].static_attributes = static_attributes(50, 80, 50, 70, 50);
+    save_team(&service, "arsenal", edited.clone()).unwrap();
 
-    let mut expected = original.clone();
-    for update in &updates {
-        let player = expected
-            .players
-            .iter_mut()
-            .find(|player| player.number == update.number)
-            .unwrap();
-        player.static_attributes = update.static_attributes.clone();
-    }
     let loaded = get_team(&service, "arsenal").unwrap();
-    assert_eq!(loaded, expected);
+    assert_eq!(loaded, edited);
     assert_eq!(loaded.skill_budget, Some(500));
     assert_eq!(loaded.preamble, original.preamble);
     for (loaded_player, original_player) in loaded.players.iter().zip(&original.players) {
@@ -641,22 +613,18 @@ fn save_team_skills_persists_only_static_attributes_within_budget() {
 }
 
 #[test]
-fn save_team_skills_allows_any_valid_combination_for_unlimited_team() {
+fn save_team_allows_any_valid_skill_combination_for_unlimited_team() {
     let tmp = tempfile::tempdir().unwrap();
     let mut team = team_details("arsenal");
     team.skill_budget = None;
     persist_team(tmp.path(), "arsenal", &team);
     let service = FsTeamService::new(tmp.path());
 
-    let maxed: Vec<PlayerSkillsUpdate> = team
-        .players
-        .iter()
-        .map(|player| PlayerSkillsUpdate {
-            number: player.number,
-            static_attributes: static_attributes(100, 100, 100, 100, 100),
-        })
-        .collect();
-    save_team_skills(&service, "arsenal", maxed).unwrap();
+    let mut maxed = get_team(&service, "arsenal").unwrap();
+    for player in &mut maxed.players {
+        player.static_attributes = static_attributes(100, 100, 100, 100, 100);
+    }
+    save_team(&service, "arsenal", maxed).unwrap();
 
     let loaded = get_team(&service, "arsenal").unwrap();
     assert_eq!(loaded.skill_budget, None);
@@ -664,118 +632,6 @@ fn save_team_skills_allows_any_valid_combination_for_unlimited_team() {
         assert_eq!(
             player.static_attributes,
             static_attributes(100, 100, 100, 100, 100)
-        );
-    }
-}
-
-#[test]
-fn save_team_skills_rejects_invalid_requests_without_modifying_team() {
-    let valid = team_details("arsenal");
-    let base_updates = all_skill_updates(&valid);
-    let mut cases: Vec<(String, String, Vec<PlayerSkillsUpdate>, String)> = Vec::new();
-
-    for team_id in ["", " ", "../escape", "a/b", "Arsenal!", "Команда"] {
-        cases.push((
-            team_id.to_string(),
-            "arsenal".to_string(),
-            base_updates.clone(),
-            format!("team_id {team_id:?}"),
-        ));
-    }
-
-    for count in [0usize, 10, 12] {
-        let players = (1..=11)
-            .map(|number| PlayerSkillsUpdate {
-                number,
-                static_attributes: attributes(number),
-            })
-            .take(count)
-            .chain((1..=11).map(|number| PlayerSkillsUpdate {
-                number: number + 11,
-                static_attributes: attributes(number),
-            }))
-            .take(count)
-            .collect();
-        cases.push((
-            "arsenal".to_string(),
-            "arsenal".to_string(),
-            players,
-            format!("roster size {count}"),
-        ));
-    }
-
-    let mut duplicate = base_updates.clone();
-    duplicate[10].number = 10;
-    cases.push((
-        "arsenal".to_string(),
-        "arsenal".to_string(),
-        duplicate,
-        "duplicate player number".to_string(),
-    ));
-
-    for number in [0u32, 12] {
-        let mut updates = base_updates.clone();
-        updates[0].number = number;
-        cases.push((
-            "arsenal".to_string(),
-            "arsenal".to_string(),
-            updates,
-            format!("player number {number}"),
-        ));
-    }
-
-    for rate in [0u32, 9, 55, 101, 110] {
-        for field in 0..5 {
-            let mut updates = base_updates.clone();
-            let attrs = &mut updates[0].static_attributes;
-            match field {
-                0 => attrs.reaction_rate = rate,
-                1 => attrs.speed_rate = rate,
-                2 => attrs.tackle_rate = rate,
-                3 => attrs.shot_power = rate,
-                4 => attrs.shot_accuracy = rate,
-                _ => unreachable!("five static attributes"),
-            }
-            cases.push((
-                "arsenal".to_string(),
-                "arsenal".to_string(),
-                updates,
-                format!("static attribute {field} = {rate}"),
-            ));
-        }
-    }
-
-    let overflow: Vec<PlayerSkillsUpdate> = valid
-        .players
-        .iter()
-        .map(|player| PlayerSkillsUpdate {
-            number: player.number,
-            static_attributes: static_attributes(100, 100, 100, 100, 100),
-        })
-        .collect();
-    cases.push((
-        "arsenal".to_string(),
-        "arsenal".to_string(),
-        overflow,
-        "budget overflow".to_string(),
-    ));
-
-    for (request_team_id, persisted_team_id, updates, label) in cases {
-        let tmp = tempfile::tempdir().unwrap();
-        let original = team_details(&persisted_team_id);
-        persist_team(tmp.path(), &persisted_team_id, &original);
-        let service = FsTeamService::new(tmp.path());
-
-        match save_team_skills(&service, &request_team_id, updates) {
-            Err(ServiceError::InvalidInput(message)) => {
-                assert!(!message.is_empty(), "{label}: message must be non-empty");
-            }
-            other => panic!("{label}: expected InvalidInput, got {other:?}"),
-        }
-        assert_eq!(
-            get_team(&service, &persisted_team_id).unwrap(),
-            original,
-            "{label}: rejected request must not modify the team"
         );
     }
 }

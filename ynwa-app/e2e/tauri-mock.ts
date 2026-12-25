@@ -56,7 +56,6 @@ export interface TauriTeamsMockConfig {
   getSkillBudgetRules?:
     | MockSkillBudgetRulesResponse
     | MockSkillBudgetRulesResponse[];
-  saveTeamSkills?: MockSaveTeamResponse | MockSaveTeamResponse[];
 }
 
 const PLAYER_NUMBERS = [1, 7, 1, 9] as const;
@@ -292,7 +291,6 @@ interface BrowserMockControls {
   isSaveTeamPending(index: number): boolean;
   releaseSaveTeam(index: number): void;
   getSaveTeamCalls(): unknown[];
-  getSaveTeamSkillsCalls(): unknown[];
 }
 
 export async function mockTauriTeams(
@@ -309,12 +307,10 @@ export async function mockTauriTeams(
     const getTeamCalls: unknown[] = [];
     const checkTeamCalls: unknown[] = [];
     const saveTeamCalls: unknown[] = [];
-    const saveTeamSkillsCalls: unknown[] = [];
     let runMatchIndex = 0;
     let getTeamIndex = 0;
     let checkTeamIndex = 0;
     let saveTeamIndex = 0;
-    let saveTeamSkillsIndex = 0;
     let skillBudgetRulesIndex = 0;
     const defaultSkillBudgetRules = {
       preset_budgets: [300, 500, 750, 1000, null],
@@ -459,7 +455,6 @@ export async function mockTauriTeams(
         }
       },
       getSaveTeamCalls: () => saveTeamCalls,
-      getSaveTeamSkillsCalls: () => saveTeamSkillsCalls,
     };
 
     const internals = {
@@ -585,24 +580,6 @@ export async function mockTauriTeams(
             throw response.error;
           }
           return response.rules ?? defaultSkillBudgetRules;
-        }
-        if (cmd === 'save_team_skills') {
-          saveTeamSkillsCalls.push(args);
-          const responses =
-            mockConfig.saveTeamSkills === undefined
-              ? []
-              : Array.isArray(mockConfig.saveTeamSkills)
-                ? mockConfig.saveTeamSkills
-                : [mockConfig.saveTeamSkills];
-          const response =
-            responses.length === 0
-              ? {}
-              : responses[Math.min(saveTeamSkillsIndex, responses.length - 1)];
-          saveTeamSkillsIndex += 1;
-          if (response.error) {
-            throw response.error;
-          }
-          return undefined;
         }
         if (cmd === 'save_team') {
           saveTeamCalls.push(args);
@@ -833,15 +810,5 @@ export async function getSaveTeamCalls(page: Page): Promise<unknown[]> {
         __tauriMock: { getSaveTeamCalls(): unknown[] };
       }
     ).__tauriMock.getSaveTeamCalls(),
-  );
-}
-
-export async function getSaveTeamSkillsCalls(page: Page): Promise<unknown[]> {
-  return page.evaluate(() =>
-    (
-      window as unknown as {
-        __tauriMock: { getSaveTeamSkillsCalls(): unknown[] };
-      }
-    ).__tauriMock.getSaveTeamSkillsCalls(),
   );
 }

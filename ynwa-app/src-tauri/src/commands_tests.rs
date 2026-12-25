@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use ynwa_app_service::{
     CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes,
+    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes,
     ServiceError, SimulationRequest, SimulationService, SkillBudgetRules, TeamDetails, TeamPlayer,
     TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
@@ -15,21 +15,18 @@ use tauri::Manager;
 use crate::commands::{
     check_team, check_team_for_state, get_skill_budget_rules, get_skill_budget_rules_for_state,
     get_team, get_team_for_state, run_match, run_match_for_state, save_team, save_team_for_state,
-    save_team_skills, save_team_skills_for_state,
 };
 use crate::config::AppState;
 use crate::dto::{
     CheckDiagnosticDto, CheckDiagnosticLocationDto, CheckPlayerSourceDto, CheckTeamRequestDto,
     CheckTeamResultDto, DiagnosticSeverityDto, HandlerIdDto, PlayerHandlersDto,
-    PlayerSkillsUpdateDto, PlayerStaticAttributesDto, RunMatchRequestDto, SaveTeamRequestDto,
-    SaveTeamSkillsRequestDto, SkillBudgetRulesDto, TeamDetailsDto,
-    TeamPlayerDto,
+    PlayerStaticAttributesDto, RunMatchRequestDto, SaveTeamRequestDto, SkillBudgetRulesDto,
+    TeamDetailsDto, TeamPlayerDto,
 };
 
 type RecordedRequests = Arc<Mutex<Vec<(String, String)>>>;
 type RecordedTeamIds = Arc<Mutex<Vec<String>>>;
 type RecordedSavedTeams = Arc<Mutex<Vec<(String, TeamDetails)>>>;
-type RecordedSavedSkills = Arc<Mutex<Vec<(String, Vec<PlayerSkillsUpdate>)>>>;
 type RecordedCheckRequests = Arc<Mutex<Vec<CheckTeamRequest>>>;
 
 #[derive(Clone)]
@@ -90,14 +87,6 @@ impl TeamService for NoTeams {
             "get_skill_budget_rules".to_string(),
         ))
     }
-
-    async fn save_team_skills(
-        &self,
-        _team_id: &str,
-        _players: Vec<PlayerSkillsUpdate>,
-    ) -> Result<(), ServiceError> {
-        Err(ServiceError::NotImplemented("save_team_skills".to_string()))
-    }
 }
 
 struct NoSimulation;
@@ -122,18 +111,12 @@ struct StubTeamService {
     rules: SkillBudgetRules,
     loaded_ids: RecordedTeamIds,
     saved: RecordedSavedTeams,
-    saved_skills: RecordedSavedSkills,
 }
 
 fn team_stub(
     team: Option<TeamDetails>,
     error: Option<StubError>,
-) -> (
-    StubTeamService,
-    RecordedTeamIds,
-    RecordedSavedTeams,
-    RecordedSavedSkills,
-) {
+) -> (StubTeamService, RecordedTeamIds, RecordedSavedTeams) {
     team_stub_with_rules(sample_rules(), team, error)
 }
 
@@ -141,24 +124,17 @@ fn team_stub_with_rules(
     rules: SkillBudgetRules,
     team: Option<TeamDetails>,
     error: Option<StubError>,
-) -> (
-    StubTeamService,
-    RecordedTeamIds,
-    RecordedSavedTeams,
-    RecordedSavedSkills,
-) {
+) -> (StubTeamService, RecordedTeamIds, RecordedSavedTeams) {
     let loaded_ids = Arc::new(Mutex::new(Vec::new()));
     let saved = Arc::new(Mutex::new(Vec::new()));
-    let saved_skills = Arc::new(Mutex::new(Vec::new()));
     let service = StubTeamService {
         team,
         error,
         rules,
         loaded_ids: Arc::clone(&loaded_ids),
         saved: Arc::clone(&saved),
-        saved_skills: Arc::clone(&saved_skills),
     };
-    (service, loaded_ids, saved, saved_skills)
+    (service, loaded_ids, saved)
 }
 
 #[async_trait]
@@ -191,21 +167,6 @@ impl TeamService for StubTeamService {
             return Err(error.to_service_error());
         }
         Ok(self.rules.clone())
-    }
-
-    async fn save_team_skills(
-        &self,
-        team_id: &str,
-        players: Vec<PlayerSkillsUpdate>,
-    ) -> Result<(), ServiceError> {
-        self.saved_skills
-            .lock()
-            .unwrap()
-            .push((team_id.to_string(), players));
-        if let Some(error) = &self.error {
-            return Err(error.to_service_error());
-        }
-        Ok(())
     }
 }
 
@@ -477,20 +438,6 @@ fn save_request() -> SaveTeamRequestDto {
     }
 }
 
-fn sample_skill_updates() -> Vec<PlayerSkillsUpdateDto> {
-    vec![PlayerSkillsUpdateDto {
-        number: 1,
-        static_attributes: sample_static_attributes_dto(),
-    }]
-}
-
-fn save_skills_request() -> SaveTeamSkillsRequestDto {
-    SaveTeamSkillsRequestDto {
-        team_id: "arsenal".to_string(),
-        players: sample_skill_updates(),
-    }
-}
-
 fn assert_api_error(error: crate::dto::ApiErrorDto, expected_code: &str, expected_message: &str) {
     assert_eq!(
         serde_json::to_value(&error).unwrap(),
@@ -563,7 +510,7 @@ fn run_match_command_delegates_through_tauri_state() {
 
 #[test]
 fn get_team_delegates_team_id_and_returns_dto() {
-    let (team_service, loaded_ids, _saved, _saved_skills) = team_stub(Some(sample_team_details()), None);
+    let (team_service, loaded_ids, _saved) = team_stub(Some(sample_team_details()), None);
     let state = AppState {
         team_service: Arc::new(team_service),
         simulation_service: Arc::new(NoSimulation),
@@ -581,7 +528,7 @@ fn get_team_delegates_team_id_and_returns_dto() {
 
 #[test]
 fn save_team_delegates_request_and_saves_team() {
-    let (team_service, _loaded_ids, saved, _saved_skills) = team_stub(None, None);
+    let (team_service, _loaded_ids, saved) = team_stub(None, None);
     let state = AppState {
         team_service: Arc::new(team_service),
         simulation_service: Arc::new(NoSimulation),
@@ -631,7 +578,7 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
         let expected_code = error.expected_code();
         let expected_message = error.message().to_string();
 
-        let (team_service, _, _, _) = team_stub(None, Some(error.clone()));
+        let (team_service, _, _) = team_stub(None, Some(error.clone()));
         let team_state = AppState {
             team_service: Arc::new(team_service),
             simulation_service: Arc::new(NoSimulation),
@@ -641,7 +588,7 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
                 .expect_err("get_team must fail");
         assert_api_error(get_error, expected_code, &expected_message);
 
-        let (team_service, _, _, _) = team_stub(None, Some(error.clone()));
+        let (team_service, _, _) = team_stub(None, Some(error.clone()));
         let save_state = AppState {
             team_service: Arc::new(team_service),
             simulation_service: Arc::new(NoSimulation),
@@ -651,7 +598,7 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
                 .expect_err("save_team must fail");
         assert_api_error(save_error, expected_code, &expected_message);
 
-        let (team_service, _, _, _) = team_stub(None, Some(error.clone()));
+        let (team_service, _, _) = team_stub(None, Some(error.clone()));
         let rules_state = AppState {
             team_service: Arc::new(team_service),
             simulation_service: Arc::new(NoSimulation),
@@ -661,18 +608,6 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
         ))
         .expect_err("get_skill_budget_rules must fail");
         assert_api_error(rules_error, expected_code, &expected_message);
-
-        let (team_service, _, _, _) = team_stub(None, Some(error.clone()));
-        let skills_state = AppState {
-            team_service: Arc::new(team_service),
-            simulation_service: Arc::new(NoSimulation),
-        };
-        let skills_error = tauri::async_runtime::block_on(save_team_skills_for_state(
-            &skills_state,
-            save_skills_request(),
-        ))
-        .expect_err("save_team_skills must fail");
-        assert_api_error(skills_error, expected_code, &expected_message);
 
         let (simulation_service, _) = check_simulation_stub(None, Some(error.clone()));
         let check_state = AppState {
@@ -690,7 +625,7 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
 
 #[test]
 fn editor_commands_delegate_through_tauri_state() {
-    let (team_service, loaded_ids, saved, saved_skills) = team_stub(Some(sample_team_details()), None);
+    let (team_service, loaded_ids, saved) = team_stub(Some(sample_team_details()), None);
     let (simulation_service, check_requests) =
         check_simulation_stub(Some(sample_check_result()), None);
     let app = tauri::test::mock_app();
@@ -726,24 +661,8 @@ fn editor_commands_delegate_through_tauri_state() {
         serde_json::to_value(SkillBudgetRulesDto::from(sample_rules())).unwrap()
     );
 
-    tauri::async_runtime::block_on(save_team_skills(
-        save_skills_request(),
-        app.state::<AppState>(),
-    ))
-    .unwrap();
-
     assert_eq!(*loaded_ids.lock().unwrap(), vec!["arsenal".to_string()]);
     assert_eq!(saved.lock().unwrap().len(), 1);
-    assert_eq!(
-        *saved_skills.lock().unwrap(),
-        vec![(
-            "arsenal".to_string(),
-            vec![PlayerSkillsUpdate {
-                number: 1,
-                static_attributes: sample_static_attributes(),
-            }],
-        )]
-    );
     assert_eq!(
         *check_requests.lock().unwrap(),
         vec![sample_check_request()]
@@ -752,8 +671,7 @@ fn editor_commands_delegate_through_tauri_state() {
 
 #[test]
 fn get_skill_budget_rules_delegates_and_returns_serialized_dto() {
-    let (team_service, _loaded_ids, _saved, _saved_skills) =
-        team_stub_with_rules(sample_rules(), None, None);
+    let (team_service, _loaded_ids, _saved) = team_stub_with_rules(sample_rules(), None, None);
     let state = AppState {
         team_service: Arc::new(team_service),
         simulation_service: Arc::new(NoSimulation),
@@ -769,25 +687,3 @@ fn get_skill_budget_rules_delegates_and_returns_serialized_dto() {
     assert_eq!(result.cost_table.len(), 10);
 }
 
-#[test]
-fn save_team_skills_delegates_team_id_and_updates() {
-    let (team_service, _loaded_ids, _saved, saved_skills) = team_stub(None, None);
-    let state = AppState {
-        team_service: Arc::new(team_service),
-        simulation_service: Arc::new(NoSimulation),
-    };
-
-    tauri::async_runtime::block_on(save_team_skills_for_state(&state, save_skills_request()))
-        .unwrap();
-
-    let saved_skills = saved_skills.lock().unwrap();
-    assert_eq!(saved_skills.len(), 1);
-    assert_eq!(saved_skills[0].0, "arsenal");
-    assert_eq!(
-        saved_skills[0].1,
-        vec![PlayerSkillsUpdate {
-            number: 1,
-            static_attributes: sample_static_attributes(),
-        }]
-    );
-}

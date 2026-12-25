@@ -68,12 +68,6 @@ pub struct TeamDetails {
     pub players: Vec<TeamPlayer>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlayerSkillsUpdate {
-    pub number: u32,
-    pub static_attributes: PlayerStaticAttributes,
-}
-
 pub const ALLOWED_SKILL_BUDGETS: &[Option<u32>] =
     &[Some(300), Some(500), Some(750), Some(1000), None];
 
@@ -97,11 +91,6 @@ pub trait TeamService: Send + Sync {
     async fn get_team(&self, team_id: &str) -> Result<TeamDetails, ServiceError>;
     async fn save_team(&self, team_id: &str, team: TeamDetails) -> Result<(), ServiceError>;
     async fn get_skill_budget_rules(&self) -> Result<SkillBudgetRules, ServiceError>;
-    async fn save_team_skills(
-        &self,
-        team_id: &str,
-        players: Vec<PlayerSkillsUpdate>,
-    ) -> Result<(), ServiceError>;
 }
 
 pub struct SimulationRequest {

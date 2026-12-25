@@ -1,16 +1,16 @@
 number = 11
 
 [play_positions]
-basic   = "R25"
-attack  = "R35"
+basic = "R25"
+attack = "R35"
 defence = "R15"
 
 [set_piece_positions]
-"kick off opp"                = "R18"
-"kick off own"                = "R18"
-"goal kick own"               = "R35"
-"goal kick opp"               = "R35"
-"corner own left"             = "R35"
-"corner own right"            = "R35"
-"corner opp left"             = "R35"
-"corner opp right"            = "R35"
+"corner own left" = "R35"
+"kick off own" = "R18"
+"corner own right" = "R35"
+"kick off opp" = "R18"
+"corner opp right" = "R35"
+"goal kick own" = "R35"
+"corner opp left" = "R35"
+"goal kick opp" = "R35"

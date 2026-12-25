@@ -11,12 +11,12 @@ import {
   applyCheckResult,
   applyRevert,
   applySaveSuccess,
-  applySkillsSaved,
   cloneTeam,
   getErrorPlayerNumbers,
   hasCodeChanged,
   markCodeEdited,
   markPositionsEdited,
+  markSkillsEdited,
   toCheckTeamRequest,
   type CheckButtonState,
   type EditorSessionState,
@@ -279,6 +279,21 @@ describe.each(CHECK_STATES)('session transitions from %s', (checkState) => {
     expect(state.isDirty).toBe(false);
   });
 
+  it('markSkillsEdited sets dirty while preserving check state and diagnostics', () => {
+    const diagnostics = checkResult([diagnostic('error')]);
+    const state = makeState(checkState, { diagnostics });
+    const originalDraft = cloneTeam(state.draftTeam);
+
+    const result = markSkillsEdited(state);
+
+    expect(result.isDirty).toBe(true);
+    expect(result.checkState).toBe(checkState);
+    expect(result.diagnostics).toBe(diagnostics);
+    expect(result.draftTeam).toEqual(originalDraft);
+    expect(result.savedTeam).toBe(state.savedTeam);
+    expect(state.isDirty).toBe(false);
+  });
+
   it('markCodeEdited sets dirty and stale regardless of prior state', () => {
     const state = makeState(checkState);
 
@@ -370,6 +385,43 @@ describe.each(CHECK_STATES)('session transitions from %s', (checkState) => {
     ).toBe('on_ball');
   });
 
+  it.each<[string, (team: TeamDetails) => void, boolean]>([
+    [
+      'skills only',
+      (team) => {
+        team.players[0].static_attributes.speed_rate = 100;
+      },
+      false,
+    ],
+    [
+      'skills and code',
+      (team) => {
+        team.players[0].static_attributes.speed_rate = 100;
+        team.preamble = 'let changed = true';
+      },
+      true,
+    ],
+  ])(
+    'applyRevert restores skills edited together with %s and returns shouldRecheck=%s',
+    (_label, mutate, expectedRecheck) => {
+      const state = makeState(checkState);
+      state.draftTeam.players[0].static_attributes.tackle_rate = 100;
+      state.draftTeam.players[1].play_positions.basic = 'A1';
+      state.isDirty = true;
+      mutate(state.draftTeam);
+
+      const result = applyRevert(state);
+
+      expect(result.shouldRecheck).toBe(expectedRecheck);
+      expect(result.state.isDirty).toBe(false);
+      expect(result.state.checkState).toBe(checkState);
+      expect(result.state.draftTeam).toEqual(state.savedTeam);
+      expect(result.state.draftTeam.players[0].static_attributes).toEqual(
+        state.savedTeam.players[0].static_attributes,
+      );
+    },
+  );
+
   it.each<[string, (team: TeamDetails) => void]>([
     [
       'preamble',
@@ -456,111 +508,5 @@ describe('getErrorPlayerNumbers', () => {
     ['preamble error only', checkResult([diagnostic('error')])],
   ])('returns an empty set for %s', (_label, result) => {
     expect([...getErrorPlayerNumbers(result)]).toEqual([]);
-  });
-});
-
-describe('applySkillsSaved', () => {
-  it('updates static attributes in both saved and draft teams while preserving session state and draft edits', () => {
-    const state = makeState('stale');
-    state.isDirty = true;
-    state.diagnostics = checkResult([diagnostic('error')]);
-    state.draftTeam.players[0].play_positions.basic = 'A1';
-    state.draftTeam.players[0].handlers.i_have_ball = 'decision: draft';
-    state.draftTeam.preamble = 'let draft = true';
-    const original = cloneTeam(state.savedTeam);
-    const updatedAttributes = {
-      reaction_rate: 100,
-      speed_rate: 90,
-      tackle_rate: 80,
-      shot_power: 70,
-      shot_accuracy: 60,
-    };
-
-    const next = applySkillsSaved(state, [
-      { number: 9, static_attributes: updatedAttributes },
-    ]);
-
-    for (const team of [next.savedTeam, next.draftTeam]) {
-      const player = team.players.find((candidate) => candidate.number === 9)!;
-      expect(player.static_attributes).toEqual(updatedAttributes);
-      expect(player.name).toBe('Striker');
-      expect(player.play_positions).toEqual({ basic: 'B20', defence: 'A18' });
-      expect(player.set_piece_positions).toEqual({
-        'kick off opp': 'C15',
-      });
-      expect(player.handlers.i_have_ball).toBe('decision: pass_to teammate 7');
-      expect(
-        team.players.find((candidate) => candidate.number === 1)!
-          .static_attributes,
-      ).toEqual(original.players[0].static_attributes);
-    }
-
-    expect(next.isDirty).toBe(true);
-    expect(next.checkState).toBe('stale');
-    expect(next.diagnostics).toEqual(state.diagnostics);
-    expect(next.savedTeam.preamble).toBe('let attack_speed = 2');
-    expect(next.draftTeam.preamble).toBe('let draft = true');
-    expect(next.draftTeam.players[0].play_positions.basic).toBe('A1');
-    expect(next.draftTeam.players[0].handlers.i_have_ball).toBe(
-      'decision: draft',
-    );
-    expect(next.savedTeam.players[0].play_positions.basic).toBe('K1');
-    expect(next.savedTeam.players[0].handlers.i_have_ball).toBe(
-      'decision: shoot_to_goal',
-    );
-    expect(state.savedTeam.players[1].static_attributes.reaction_rate).toBe(90);
-    expect(next.savedTeam).not.toBe(state.savedTeam);
-    expect(next.draftTeam).not.toBe(state.draftTeam);
-  });
-
-  it('keeps clean state clean and ignores updates for unknown player numbers', () => {
-    const state = makeState('ok');
-    const before = cloneTeam(state.draftTeam);
-
-    const next = applySkillsSaved(state, [
-      {
-        number: 7,
-        static_attributes: {
-          reaction_rate: 100,
-          speed_rate: 100,
-          tackle_rate: 100,
-          shot_power: 100,
-          shot_accuracy: 100,
-        },
-      },
-    ]);
-
-    expect(next.isDirty).toBe(false);
-    expect(next.checkState).toBe('ok');
-    expect(next.savedTeam).toEqual(before);
-    expect(next.draftTeam).toEqual(before);
-  });
-
-  it('keeps saved skills when main revert restores dirty positions and code', () => {
-    const state = makeState('stale');
-    state.isDirty = true;
-    state.draftTeam.players[0].play_positions.basic = 'A1';
-    state.draftTeam.preamble = 'let draft = true';
-    const updatedAttributes = {
-      reaction_rate: 100,
-      speed_rate: 90,
-      tackle_rate: 80,
-      shot_power: 70,
-      shot_accuracy: 60,
-    };
-    const saved = applySkillsSaved(state, [
-      { number: 9, static_attributes: updatedAttributes },
-    ]);
-
-    const reverted = applyRevert(saved);
-
-    expect(reverted.shouldRecheck).toBe(true);
-    expect(reverted.state.isDirty).toBe(false);
-    expect(reverted.state.draftTeam.players[0].play_positions.basic).toBe('K1');
-    expect(reverted.state.draftTeam.preamble).toBe('let attack_speed = 2');
-    expect(
-      reverted.state.draftTeam.players.find((player) => player.number === 9)!
-        .static_attributes,
-    ).toEqual(updatedAttributes);
   });
 });

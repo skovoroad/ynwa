@@ -12,7 +12,6 @@ import {
   getSkillBudgetRules,
   getTeam,
   saveTeam,
-  saveTeamSkills,
 } from '../api/teams';
 import { checkTeam } from '../api/simulation';
 import type {
@@ -35,14 +34,13 @@ import {
   toCheckTeamRequest,
   type EditorPaneContext,
 } from '../editor/session';
-import { SKILL_IDS } from '../editor/skillsModel';
+import { SKILL_IDS, type SkillId } from '../editor/skillsModel';
 import { formatGridCell } from '../editor/pitchModel';
 
 vi.mock('../api/teams', () => ({
   getTeam: vi.fn(),
   saveTeam: vi.fn(),
   getSkillBudgetRules: vi.fn(),
-  saveTeamSkills: vi.fn(),
 }));
 
 vi.mock('../api/simulation', () => ({
@@ -52,7 +50,6 @@ vi.mock('../api/simulation', () => ({
 const getTeamMock = vi.mocked(getTeam);
 const saveTeamMock = vi.mocked(saveTeam);
 const getSkillBudgetRulesMock = vi.mocked(getSkillBudgetRules);
-const saveTeamSkillsMock = vi.mocked(saveTeamSkills);
 const checkTeamMock = vi.mocked(checkTeam);
 
 const teamSummary: TeamSummary = {
@@ -493,23 +490,17 @@ describe('EditorScreen shell layout', () => {
     ).toBeTruthy();
 
     const toolbarButtons = within(toolbar).getAllByRole('button');
-    expect(toolbarButtons).toHaveLength(5);
+    expect(toolbarButtons).toHaveLength(4);
     expect(toolbarButtons.map((button) => button.textContent?.trim())).toEqual([
-      messages.editor.skills.toolbarButton,
       messages.editor.check,
       messages.editor.save,
       messages.editor.revert,
       messages.editor.back,
     ]);
-    const skillsButton = screen.getByTestId(
-      'editor-toolbar-skills',
-    ) as HTMLButtonElement;
-    expect(toolbarButtons[0]).toBe(skillsButton);
-    expect(skillsButton.disabled).toBe(true);
-    expect(toolbarButtons[1]).toBe(checkButton());
-    expect(toolbarButtons[2]).toBe(saveButton());
-    expect(toolbarButtons[3]).toBe(revertButton());
-    expect(toolbarButtons[4]).toBe(backButton());
+    expect(toolbarButtons[0]).toBe(checkButton());
+    expect(toolbarButtons[1]).toBe(saveButton());
+    expect(toolbarButtons[2]).toBe(revertButton());
+    expect(toolbarButtons[3]).toBe(backButton());
     const actions = within(toolbar).getByTestId('editor-toolbar-actions');
     expect(within(actions).getAllByRole('button')).toEqual([
       checkButton(),
@@ -518,9 +509,8 @@ describe('EditorScreen shell layout', () => {
     ]);
     expect((actions as HTMLElement).style.right).toBe('285px');
     expect(within(right).getByTestId('editor-back-btn')).toBe(backButton());
-    expect(left.children).toHaveLength(2);
+    expect(left.children).toHaveLength(1);
     expect(left.children[0]).toBe(teamName);
-    expect(left.children[1]).toBe(skillsButton);
     expect(toolbar.querySelectorAll('select, input, textarea')).toHaveLength(0);
 
     const workspace = screen.getByTestId('editor-workspace');
@@ -1127,6 +1117,28 @@ describe('EditorScreen error modals', () => {
       expect(screen.getByTestId('editor-error-dialog').getAttribute('aria-label')).toBe(
         messages.editor.errorTitle,
       );
+
+      await fireEvent.click(screen.getByTestId('editor-error-close-btn'));
+      expect(screen.queryByTestId('editor-error-dialog')).toBeNull();
+      expect(onexit).toHaveBeenCalledTimes(1);
+      unmount();
+    },
+  );
+
+  it.each(failures)(
+    'shows a localized getSkillBudgetRules error modal for %s and exits on close',
+    async (_label, failure) => {
+      getTeamMock.mockResolvedValue(makeTeam());
+      getSkillBudgetRulesMock.mockRejectedValueOnce(failure);
+      const { onexit, unmount } = renderEditor();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('editor-error-dialog')).toBeTruthy();
+      });
+      expect(screen.getByTestId('editor-error-message').textContent?.trim()).toBe(
+        formatApiError(failure, messages.editor.loadErrors),
+      );
+      expect(checkTeamMock).not.toHaveBeenCalled();
 
       await fireEvent.click(screen.getByTestId('editor-error-close-btn'));
       expect(screen.queryByTestId('editor-error-dialog')).toBeNull();
@@ -1939,14 +1951,12 @@ describe('EditorScreen skills inspector integration', () => {
   });
 });
 
-describe('EditorScreen skills modal integration', () => {
+describe('EditorScreen inline skills editing and over-budget handling', () => {
   beforeEach(() => {
     getTeamMock.mockReset();
     saveTeamMock.mockReset();
     getSkillBudgetRulesMock.mockReset();
-    saveTeamSkillsMock.mockReset();
     checkTeamMock.mockReset();
-    saveTeamSkillsMock.mockResolvedValue(undefined);
     installPitchLayout();
   });
 
@@ -1955,151 +1965,327 @@ describe('EditorScreen skills modal integration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens the modal from the toolbar and inspector buttons with the active player preselected', async () => {
-    const view = await renderLoaded({ team: makeFullTeam() });
-    const skillsButton = screen.getByTestId(
-      'editor-toolbar-skills',
-    ) as HTMLButtonElement;
-    expect(skillsButton.textContent?.trim()).toBe(
-      messages.editor.skills.toolbarButton,
+  function overBudgetTeam(): TeamDetails {
+    const team = makeFullTeam();
+    team.skill_budget = 300;
+    return team;
+  }
+
+  async function clickSkillCube(skillId: SkillId, tier: number) {
+    await fireEvent.click(
+      screen.getByTestId(`inspector-skill-cube-${skillId}-${tier}`),
     );
-    expect(skillsButton.disabled).toBe(false);
+  }
 
-    const canvas = screen.getByTestId('tactical-pitch-canvas');
-    await pitchPointer(canvas, 'pointerDown', { c: 9, r: 11 });
-    await pitchPointer(canvas, 'pointerUp', { c: 9, r: 11 });
-    expect(canvas.getAttribute('data-selected-player')).toBe('9');
-
-    await fireEvent.click(skillsButton);
-    expect(screen.getByTestId('skills-modal')).toBeTruthy();
-    expect(screen.getByTestId('skills-detail-title').textContent?.trim()).toBe(
-      messages.editor.skills.playerTitle(9, 'Player 9'),
-    );
-    await fireEvent.click(screen.getByTestId('skills-cancel-btn'));
-    expect(screen.queryByTestId('skills-modal')).toBeNull();
-
-    await fireEvent.click(screen.getByTestId('inspector-edit-skills'));
-    expect(screen.getByTestId('skills-modal')).toBeTruthy();
-    expect(screen.getByTestId('skills-detail-title').textContent?.trim()).toBe(
-      messages.editor.skills.playerTitle(9, 'Player 9'),
-    );
-    await fireEvent.click(screen.getByTestId('skills-modal-close'));
-    expect(screen.queryByTestId('skills-modal')).toBeNull();
-    view.unmount();
-  });
-
-  it('saves skills immediately while preserving unsaved position and code edits so main revert keeps the saved skills', async () => {
-    const view = await renderLoaded({ team: makeFullTeam() });
-    const canvas = screen.getByTestId('tactical-pitch-canvas');
-
-    await dragPitchMarker(canvas, { c: 9, r: 11 }, { c: 9, r: 20 });
-    expect(canvas.getAttribute('data-selected-player')).toBe('9');
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await fireEvent.input(screen.getByTestId('preamble-textarea'), {
-      target: { value: 'let draft_preamble = true' },
-    });
-    expect(revertButton().disabled).toBe(false);
-
-    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
-    expect(screen.getByTestId('skills-modal')).toBeTruthy();
-    await fireEvent.click(screen.getByTestId('skill-cube-speed_rate-100'));
-    await fireEvent.click(screen.getByTestId('skills-save-btn'));
-
-    await waitFor(() => {
-      expect(saveTeamSkillsMock).toHaveBeenCalledTimes(1);
-    });
-    const [savedTeamId, savedUpdates] = saveTeamSkillsMock.mock.calls[0];
-    expect(savedTeamId).toBe('arsenal');
-    expect(savedUpdates).toHaveLength(11);
-    expect(
-      savedUpdates.find((update) => update.number === 9)!.static_attributes
-        .speed_rate,
-    ).toBe(100);
-    await waitFor(() => {
-      expect(screen.queryByTestId('skills-modal')).toBeNull();
-    });
-    expect(saveTeamMock).not.toHaveBeenCalled();
-    expect(saveButton().disabled).toBe(false);
-    expect(revertButton().disabled).toBe(false);
-    expect(
-      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
-    ).toBe('100');
-
-    const checkCallsBeforeRevert = checkTeamMock.mock.calls.length;
-    await fireEvent.click(revertButton());
-    await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
-    await waitFor(() => {
-      expect(checkTeamMock.mock.calls.length).toBe(checkCallsBeforeRevert + 1);
-    });
+  function expectSaveDisabledWithinBudget() {
     expect(saveButton().disabled).toBe(true);
+    expect(saveButton().classList.contains('is-over-budget')).toBe(false);
+    expect(saveButton().dataset.overBudget).toBe('false');
+    expect(saveButton().getAttribute('title')).toBeNull();
+  }
+
+  function expectSaveBlockedByOverflow(overflow: number) {
+    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().classList.contains('is-over-budget')).toBe(true);
+    expect(saveButton().dataset.overBudget).toBe('true');
+    expect(saveButton().getAttribute('title')).toBe(
+      messages.editor.skills.overBudget(overflow),
+    );
+  }
+
+  it.each<[string, CheckTeamResult, string, boolean]>([
+    ['clean', cleanResult(), 'ok', false],
+    ['compiler errors', errorResult(), 'error', true],
+  ])(
+    'inline skill cube edits mark the editor dirty without changing %s check state',
+    async (_label, initialCheck, expectedState, hasDot) => {
+      const view = await renderLoaded({
+        team: makeFullTeam(),
+        initialCheck,
+      });
+      expect(checkButton().dataset.checkState).toBe(expectedState);
+
+      await clickSkillCube('speed_rate', 100);
+
+      expect(saveButton().disabled).toBe(false);
+      expect(revertButton().disabled).toBe(false);
+      expect(checkButton().dataset.checkState).toBe(expectedState);
+      expect(checkButton().disabled).toBe(true);
+      expect(screen.queryByTestId('editor-check-error-dot') !== null).toBe(
+        hasDot,
+      );
+      expect(
+        screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+      ).toBe('100');
+      view.unmount();
+    },
+  );
+
+  it('saves inline skill edits through the unified saveTeam operation without rechecking', async () => {
+    const view = await renderLoaded({ team: makeFullTeam() });
+    saveTeamMock.mockResolvedValue(undefined);
+
+    await clickSkillCube('speed_rate', 100);
+    expect(saveButton().disabled).toBe(false);
+    await fireEvent.click(saveButton());
+
+    await waitFor(() => {
+      expect(saveTeamMock).toHaveBeenCalledTimes(1);
+    });
+    const [savedTeamId, savedTeam] = saveTeamMock.mock.calls[0];
+    expect(savedTeamId).toBe('arsenal');
+    expect(
+      savedTeam.players.find((player) => player.number === 1)!
+        .static_attributes.speed_rate,
+    ).toBe(100);
+    expect(checkTeamMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(saveButton().disabled).toBe(true);
+    });
     expect(revertButton().disabled).toBe(true);
     expect(
       screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
     ).toBe('100');
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    expect(
-      (screen.getByTestId('preamble-textarea') as HTMLTextAreaElement).value,
-    ).toBe('let attack_speed = 2');
     view.unmount();
   });
 
-  it('keeps the modal open with the draft on save errors and discards edits on cancel', async () => {
-    const error = { code: 'STORAGE_ERROR', message: 'disk full' };
-    saveTeamSkillsMock.mockRejectedValue(error);
+  it('blocks Save in red with an overflow tooltip during soft-cap overflow and restores Save once back within budget', async () => {
+    const view = await renderLoaded({ team: overBudgetTeam() });
+    saveTeamMock.mockResolvedValue(undefined);
+
+    expectSaveDisabledWithinBudget();
+    await clickSkillCube('speed_rate', 100);
+
+    expectSaveBlockedByOverflow(1);
+    expect(
+      screen.getByTestId('inspector-team-budget').dataset.overBudget,
+    ).toBe('true');
+    expect(
+      screen.getByTestId('inspector-team-budget-status').textContent?.trim(),
+    ).toBe(messages.editor.skills.overBudget(1));
+    expect(revertButton().disabled).toBe(false);
+
+    await fireEvent.click(saveButton());
+    expect(saveTeamMock).not.toHaveBeenCalled();
+
+    await clickSkillCube('speed_rate', 50);
+
+    expect(
+      screen.getByTestId('inspector-team-budget').dataset.overBudget,
+    ).toBe('false');
+    expect(
+      screen.getByTestId('inspector-team-budget-status').textContent?.trim(),
+    ).toBe(messages.editor.skills.remaining(25));
+    expect(saveButton().disabled).toBe(false);
+    expect(saveButton().classList.contains('is-over-budget')).toBe(false);
+    expect(saveButton().dataset.overBudget).toBe('false');
+    expect(saveButton().getAttribute('title')).toBeNull();
+    expect(revertButton().disabled).toBe(false);
+    view.unmount();
+  });
+
+  it('keeps Check available after a code edit while over-budget Save stays blocked in red', async () => {
+    const view = await renderLoaded({ team: overBudgetTeam() });
+    checkTeamMock.mockResolvedValue(cleanResult());
+
+    await clickSkillCube('speed_rate', 100);
+    expectSaveBlockedByOverflow(1);
+
+    await fireEvent.input(
+      screen.getByTestId('handler-textarea-i_have_ball'),
+      { target: { value: 'decision: stop' } },
+    );
+
+    expect(checkButton().dataset.checkState).toBe('stale');
+    expect(checkButton().disabled).toBe(false);
+    expectSaveBlockedByOverflow(1);
+    expect(revertButton().disabled).toBe(false);
+
+    await fireEvent.click(checkButton());
+    await waitFor(() => {
+      expect(checkTeamMock).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(checkButton().dataset.checkState).toBe('ok');
+    });
+    expectSaveBlockedByOverflow(1);
+    expect(saveTeamMock).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('shows the red over-budget indicator on the collapsed rail if and only if the rail is collapsed and over budget', async () => {
+    const view = await renderLoaded({ team: overBudgetTeam() });
+
+    expect(screen.queryByTestId('editor-right-rail-over-budget')).toBeNull();
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).queryByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
+    await clickSkillCube('speed_rate', 100);
+    expect(screen.queryByTestId('editor-right-rail-over-budget')).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).getByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
+    expect(screen.queryByTestId('editor-right-rail-over-budget')).toBeNull();
+
+    await clickSkillCube('speed_rate', 50);
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).queryByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeNull();
+    view.unmount();
+  });
+
+  it('preserves overflow on canceled revert and clears it without rechecking on confirmed revert', async () => {
+    const view = await renderLoaded({ team: overBudgetTeam() });
+
+    await clickSkillCube('speed_rate', 100);
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).getByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.click(revertButton());
+    await fireEvent.click(screen.getByTestId('editor-revert-cancel-btn'));
+
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).getByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeTruthy();
+    expectSaveBlockedByOverflow(1);
+    expect(revertButton().disabled).toBe(false);
+
+    await fireEvent.click(revertButton());
+    await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
+
+    expect(checkTeamMock).toHaveBeenCalledTimes(1);
+    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().classList.contains('is-over-budget')).toBe(false);
+    expect(saveButton().dataset.overBudget).toBe('false');
+    expect(saveButton().getAttribute('title')).toBeNull();
+    expect(revertButton().disabled).toBe(true);
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).queryByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
+    expect(
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+    ).toBe('50');
+    expect(
+      screen
+        .getByTestId('inspector-team-budget-spent')
+        .textContent?.trim(),
+    ).toBe('275 / 300');
+    view.unmount();
+  });
+
+  it('allows an unlimited team to max every skill without blocking Save or showing overflow indicators', async () => {
+    const team = makeFullTeam();
+    team.skill_budget = null;
+    for (const player of team.players) {
+      if (player.number === 1) {
+        player.static_attributes = {
+          reaction_rate: 10,
+          speed_rate: 10,
+          tackle_rate: 10,
+          shot_power: 10,
+          shot_accuracy: 10,
+        };
+      } else {
+        player.static_attributes = {
+          reaction_rate: 100,
+          speed_rate: 100,
+          tackle_rate: 100,
+          shot_power: 100,
+          shot_accuracy: 100,
+        };
+      }
+    }
+    const view = await renderLoaded({ team });
+    saveTeamMock.mockResolvedValue(undefined);
+
+    for (const skillId of SKILL_IDS) {
+      await clickSkillCube(skillId, 100);
+    }
+
+    expect(
+      screen.getByTestId('inspector-team-budget-label').textContent?.trim(),
+    ).toBe(messages.editor.skills.unlimited);
+    expect(
+      screen
+        .getByTestId('inspector-team-budget-spent')
+        .textContent?.trim(),
+    ).toBe('1705 / 1705');
+    expect(
+      screen.getByTestId('inspector-team-budget').dataset.overBudget,
+    ).toBe('false');
+    expect(saveButton().disabled).toBe(false);
+    expect(saveButton().classList.contains('is-over-budget')).toBe(false);
+    expect(saveButton().dataset.overBudget).toBe('false');
+    expect(saveButton().getAttribute('title')).toBeNull();
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(
+      within(screen.getByTestId('editor-right-expand-rail')).queryByTestId(
+        'editor-right-rail-over-budget',
+      ),
+    ).toBeNull();
+    await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
+
+    await fireEvent.click(saveButton());
+    await waitFor(() => {
+      expect(saveTeamMock).toHaveBeenCalledTimes(1);
+    });
+    const savedTeam = saveTeamMock.mock.calls[0][1];
+    for (const player of savedTeam.players) {
+      expect(player.static_attributes).toEqual({
+        reaction_rate: 100,
+        speed_rate: 100,
+        tackle_rate: 100,
+        shot_power: 100,
+        shot_accuracy: 100,
+      });
+    }
+    view.unmount();
+  });
+
+  it('prompts on Back when skills are dirty, keeps edits on cancel, and exits without saving on confirm', async () => {
     const view = await renderLoaded({ team: makeFullTeam() });
 
-    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
-    await fireEvent.click(screen.getByTestId('skill-cube-speed_rate-100'));
-    await fireEvent.click(screen.getByTestId('skills-save-btn'));
+    await clickSkillCube('speed_rate', 100);
+    await fireEvent.click(backButton());
+    expect(screen.getByTestId('editor-exit-dialog')).toBeTruthy();
 
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('skills-validation-msg').textContent?.trim(),
-      ).toBe(formatApiError(error, messages.editor.skills.saveErrors));
-    });
-    expect(screen.getByTestId('skills-modal')).toBeTruthy();
+    await fireEvent.click(screen.getByTestId('editor-exit-cancel-btn'));
+    expect(screen.queryByTestId('editor-exit-dialog')).toBeNull();
+    expect(view.onexit).not.toHaveBeenCalled();
     expect(
-      screen.getByTestId('skill-value-speed_rate').textContent?.trim(),
+      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
     ).toBe('100');
-    expect(
-      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
-    ).toBe('50');
+    expect(saveButton().disabled).toBe(false);
 
-    await fireEvent.click(screen.getByTestId('skills-cancel-btn'));
-    expect(screen.queryByTestId('skills-modal')).toBeNull();
-    expect(
-      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
-    ).toBe('50');
-
-    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
-    expect(
-      screen.getByTestId('skill-value-speed_rate').textContent?.trim(),
-    ).toBe('50');
-    view.unmount();
-  });
-
-  it('discards a late saveTeamSkills response after exiting while the modal save is in flight', async () => {
-    const pending = deferred<void>();
-    saveTeamSkillsMock.mockReturnValue(pending.promise);
-    const view = await renderLoaded({ team: makeFullTeam() });
-
-    await fireEvent.click(screen.getByTestId('editor-toolbar-skills'));
-    await fireEvent.click(screen.getByTestId('skill-cube-speed_rate-100'));
-    await fireEvent.click(screen.getByTestId('skills-save-btn'));
-    await waitFor(() => {
-      expect(saveTeamSkillsMock).toHaveBeenCalledTimes(1);
-    });
-
-    await fireEvent.click(screen.getByTestId('editor-back-btn'));
+    await fireEvent.click(backButton());
+    await fireEvent.click(screen.getByTestId('editor-exit-confirm-btn'));
+    expect(screen.queryByTestId('editor-exit-dialog')).toBeNull();
     expect(view.onexit).toHaveBeenCalledTimes(1);
-    pending.resolve(undefined);
-    await tick();
-    await waitFor(() => {
-      expect(saveTeamSkillsMock).toHaveBeenCalledTimes(1);
-    });
-    expect(
-      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
-    ).toBe('50');
+    expect(saveTeamMock).not.toHaveBeenCalled();
     view.unmount();
   });
 });

@@ -2,24 +2,22 @@ import { describe, expect, it } from 'vitest';
 import type {
   PlayerStaticAttributes,
   SkillBudgetRules,
+  TeamDetails,
   TeamPlayer,
 } from '../api/types';
 import {
   SKILL_IDS,
   SKILL_LEVEL_COLORS,
-  SKILL_MAX,
-  SKILL_MIN,
   SKILL_STEP,
   SKILL_TIERS,
-  buildSkillSegments,
   getMaxTeamCost,
   getPlayerSkillCost,
   getSkillColor,
   getSkillCumulativeCost,
   getSkillStepCost,
-  getSkillTeamCost,
   getSkillTierIndex,
   getTeamSkillCost,
+  updatePlayerSkill,
 } from './skillsModel';
 
 function attributesFixture(): PlayerStaticAttributes {
@@ -47,8 +45,6 @@ describe('skills model constants', () => {
   });
 
   it('defines the 10-tier scale constants', () => {
-    expect(SKILL_MIN).toBe(10);
-    expect(SKILL_MAX).toBe(100);
     expect(SKILL_STEP).toBe(10);
     expect(SKILL_TIERS).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
   });
@@ -111,36 +107,6 @@ describe('getSkillColor', () => {
   });
 });
 
-describe('buildSkillSegments', () => {
-  it.each([
-    [0, 0],
-    [10, 1],
-    [50, 5],
-    [85, 8],
-    [100, 10],
-    [105, 10],
-  ])(
-    'builds 10 segments for value %i with %i filled',
-    (value, filledCount) => {
-      const segments = buildSkillSegments(value);
-
-      expect(segments).toHaveLength(10);
-      expect(segments.map((segment) => segment.tier)).toEqual([
-        10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
-      ]);
-      expect(segments.map((segment) => segment.filled)).toEqual(
-        SKILL_TIERS.map((tier) => value >= tier),
-      );
-      expect(segments.filter((segment) => segment.filled)).toHaveLength(
-        filledCount,
-      );
-      expect(segments.map((segment) => segment.color)).toEqual(
-        SKILL_LEVEL_COLORS,
-      );
-    },
-  );
-});
-
 function rulesFixture(): SkillBudgetRules {
   const costs = [
     [10, 0, 0],
@@ -161,6 +127,16 @@ function rulesFixture(): SkillBudgetRules {
       step_cost,
       cumulative_cost,
     })),
+  };
+}
+
+function teamFixture(): TeamDetails {
+  return {
+    team_id: 'arsenal',
+    display_name: 'Arsenal',
+    skill_budget: 500,
+    preamble: 'let attack_speed = 2',
+    players: playersFixture(),
   };
 }
 
@@ -240,12 +216,10 @@ describe('skill cost helpers driven by SkillBudgetRules', () => {
     ).toBe(31);
   });
 
-  it('computes per-skill team cost and total team cost', () => {
+  it('computes total team cost across all players and skills', () => {
     const rules = rulesFixture();
     const players = playersFixture();
 
-    expect(getSkillTeamCost(players, 'speed_rate', rules)).toBe(36);
-    expect(getSkillTeamCost(players, 'reaction_rate', rules)).toBe(5);
     expect(getTeamSkillCost(players, rules)).toBe(69);
   });
 
@@ -254,5 +228,69 @@ describe('skill cost helpers driven by SkillBudgetRules', () => {
 
     expect(getMaxTeamCost(11, rules)).toBe(1705);
     expect(getMaxTeamCost(2, rules)).toBe(310);
+  });
+});
+
+describe('updatePlayerSkill', () => {
+  it.each(SKILL_IDS)(
+    'updates %s for the target player across boundary tiers 10 and 100',
+    (skillId) => {
+      for (const value of [10, 100]) {
+        const team = teamFixture();
+        const originalValue = team.players[1].static_attributes[skillId];
+
+        const updated = updatePlayerSkill(team, 2, skillId, value);
+
+        const player = updated.players.find((candidate) => candidate.number === 2)!;
+        expect(player.static_attributes[skillId]).toBe(value);
+        expect(team.players[1].static_attributes[skillId]).toBe(originalValue);
+      }
+    },
+  );
+
+  it('updates only the target player skill and preserves every other player and field', () => {
+    const team = teamFixture();
+    const original = structuredClone(team);
+
+    const updated = updatePlayerSkill(team, 2, 'shot_power', 100);
+
+    expect(updated).not.toBe(team);
+    expect(updated.players).not.toBe(team.players);
+    expect(updated.players[1]).not.toBe(team.players[1]);
+    expect(updated.players[1].static_attributes).not.toBe(
+      team.players[1].static_attributes,
+    );
+    expect(updated.players[1].static_attributes).toEqual({
+      ...original.players[1].static_attributes,
+      shot_power: 100,
+    });
+    expect(updated.players[0]).toEqual(original.players[0]);
+    expect(updated).toMatchObject({
+      team_id: original.team_id,
+      display_name: original.display_name,
+      skill_budget: original.skill_budget,
+      preamble: original.preamble,
+    });
+    expect(team).toEqual(original);
+  });
+
+  it('is a no-op when the value is unchanged', () => {
+    const team = teamFixture();
+    const original = structuredClone(team);
+
+    const updated = updatePlayerSkill(team, 1, 'reaction_rate', 10);
+
+    expect(updated).toEqual(original);
+    expect(team).toEqual(original);
+  });
+
+  it('is a no-op when the player number is missing', () => {
+    const team = teamFixture();
+    const original = structuredClone(team);
+
+    const updated = updatePlayerSkill(team, 99, 'speed_rate', 100);
+
+    expect(updated).toEqual(original);
+    expect(team).toEqual(original);
   });
 });

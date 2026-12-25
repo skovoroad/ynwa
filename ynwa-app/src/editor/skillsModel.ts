@@ -2,6 +2,7 @@ import type {
   PlayerStaticAttributes,
   SkillBudgetRules,
   SkillCostEntry,
+  TeamDetails,
   TeamPlayer,
 } from '../api/types';
 
@@ -15,8 +16,6 @@ export const SKILL_IDS: readonly SkillId[] = [
   'shot_accuracy',
 ];
 
-export const SKILL_MIN = 10;
-export const SKILL_MAX = 100;
 export const SKILL_STEP = 10;
 
 export const SKILL_TIERS = [
@@ -36,12 +35,6 @@ export const SKILL_LEVEL_COLORS: readonly string[] = [
   '#f43f5e',
 ];
 
-export interface SkillSegment {
-  tier: number;
-  filled: boolean;
-  color: string;
-}
-
 export function getSkillTierIndex(value: number): number {
   if (Number.isNaN(value)) {
     return 0;
@@ -52,14 +45,6 @@ export function getSkillTierIndex(value: number): number {
 
 export function getSkillColor(value: number): string {
   return SKILL_LEVEL_COLORS[getSkillTierIndex(value)];
-}
-
-export function buildSkillSegments(value: number): SkillSegment[] {
-  return SKILL_TIERS.map((tier, index) => ({
-    tier,
-    filled: value >= tier,
-    color: SKILL_LEVEL_COLORS[index],
-  }));
 }
 
 function findSkillCostEntry(
@@ -108,18 +93,6 @@ export function getPlayerSkillCost(
   );
 }
 
-export function getSkillTeamCost(
-  players: readonly TeamPlayer[],
-  skillId: SkillId,
-  rules: SkillBudgetRules,
-): number {
-  return players.reduce(
-    (total, player) =>
-      total + getSkillCumulativeCost(rules, player.static_attributes[skillId]),
-    0,
-  );
-}
-
 export function getTeamSkillCost(
   players: readonly TeamPlayer[],
   rules: SkillBudgetRules,
@@ -139,4 +112,32 @@ export function getMaxTeamCost(
     0,
   );
   return playerCount * SKILL_IDS.length * maxSkillCost;
+}
+
+export function updatePlayerSkill(
+  team: TeamDetails,
+  playerNumber: number,
+  skillId: SkillId,
+  value: number,
+): TeamDetails {
+  const player = team.players.find(
+    (candidate) => candidate.number === playerNumber,
+  );
+  if (!player || player.static_attributes[skillId] === value) {
+    return team;
+  }
+  return {
+    ...team,
+    players: team.players.map((candidate) =>
+      candidate.number === playerNumber
+        ? {
+            ...candidate,
+            static_attributes: {
+              ...candidate.static_attributes,
+              [skillId]: value,
+            },
+          }
+        : candidate,
+    ),
+  };
 }

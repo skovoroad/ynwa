@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use ynwa_app_service::{
     CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerSkillsUpdate, PlayerStaticAttributes,
+    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes,
     ServiceError, SkillBudgetRules, TeamDetails, TeamPlayer, TeamSummary,
 };
 
@@ -81,18 +81,6 @@ pub struct TeamDetailsDto {
 pub struct SaveTeamRequestDto {
     pub team_id: String,
     pub team: TeamDetailsDto,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlayerSkillsUpdateDto {
-    pub number: u32,
-    pub static_attributes: PlayerStaticAttributesDto,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SaveTeamSkillsRequestDto {
-    pub team_id: String,
-    pub players: Vec<PlayerSkillsUpdateDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,15 +235,6 @@ impl From<TeamDetailsDto> for TeamDetails {
             skill_budget: team.skill_budget,
             preamble: team.preamble,
             players: team.players.into_iter().map(TeamPlayer::from).collect(),
-        }
-    }
-}
-
-impl From<PlayerSkillsUpdateDto> for PlayerSkillsUpdate {
-    fn from(update: PlayerSkillsUpdateDto) -> Self {
-        Self {
-            number: update.number,
-            static_attributes: update.static_attributes.into(),
         }
     }
 }

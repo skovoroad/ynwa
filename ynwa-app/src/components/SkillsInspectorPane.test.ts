@@ -1,14 +1,46 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerHandlers, TeamDetails, TeamPlayer } from '../api/types';
+import type {
+  PlayerHandlers,
+  PlayerStaticAttributes,
+  SkillBudgetRules,
+  TeamDetails,
+  TeamPlayer,
+} from '../api/types';
 import { messages } from '../i18n';
 import {
   SKILL_IDS,
-  buildSkillSegments,
+  SKILL_LEVEL_COLORS,
+  SKILL_TIERS,
+  getMaxTeamCost,
   getSkillColor,
+  getSkillStepCost,
   type SkillId,
 } from '../editor/skillsModel';
 import SkillsInspectorPane from './SkillsInspectorPane.svelte';
+
+function rulesFixture(): SkillBudgetRules {
+  const rows = [
+    [10, 0, 0],
+    [20, 1, 1],
+    [30, 1, 2],
+    [40, 1, 3],
+    [50, 2, 5],
+    [60, 2, 7],
+    [70, 4, 11],
+    [80, 4, 15],
+    [90, 8, 23],
+    [100, 8, 31],
+  ] as const;
+  return {
+    preset_budgets: [300, 500, 750, 1000, null],
+    cost_table: rows.map(([value, step_cost, cumulative_cost]) => ({
+      value,
+      step_cost,
+      cumulative_cost,
+    })),
+  };
+}
 
 function makeHandlers(): PlayerHandlers {
   return {
@@ -22,16 +54,20 @@ function makeHandlers(): PlayerHandlers {
   };
 }
 
-function makePlayer(number: number, values: Record<SkillId, number>): TeamPlayer {
+function makePlayer(
+  number: number,
+  values: Partial<PlayerStaticAttributes> = {},
+): TeamPlayer {
   return {
     number,
     name: `Player ${number}`,
     static_attributes: {
-      reaction_rate: values.reaction_rate,
-      speed_rate: values.speed_rate,
-      tackle_rate: values.tackle_rate,
-      shot_power: values.shot_power,
-      shot_accuracy: values.shot_accuracy,
+      speed_rate: 50,
+      reaction_rate: 50,
+      tackle_rate: 50,
+      shot_power: 50,
+      shot_accuracy: 50,
+      ...values,
     },
     play_positions: {},
     set_piece_positions: {},
@@ -39,13 +75,22 @@ function makePlayer(number: number, values: Record<SkillId, number>): TeamPlayer
   };
 }
 
-function makeTeam(): TeamDetails {
+function makeTeam(
+  players: TeamPlayer[],
+  skillBudget: number | null = 500,
+): TeamDetails {
   return {
     team_id: 'arsenal',
     display_name: 'Arsenal',
-    skill_budget: 500,
+    skill_budget: skillBudget,
     preamble: '',
-    players: [
+    players,
+  };
+}
+
+function defaultTeam(skillBudget: number | null = 500): TeamDetails {
+  return makeTeam(
+    [
       makePlayer(1, {
         speed_rate: 50,
         reaction_rate: 80,
@@ -57,24 +102,26 @@ function makeTeam(): TeamDetails {
         speed_rate: 90,
         reaction_rate: 100,
         tackle_rate: 10,
-        shot_power: 85,
+        shot_power: 80,
         shot_accuracy: 60,
       }),
-      makePlayer(10, {
-        speed_rate: 55,
-        reaction_rate: 19,
-        tackle_rate: 99,
-        shot_power: 0,
-        shot_accuracy: 100,
-      }),
-      makePlayer(11, {
-        speed_rate: 10,
-        reaction_rate: 20,
-        tackle_rate: 30,
-        shot_power: 70,
-        shot_accuracy: 50,
-      }),
     ],
+    skillBudget,
+  );
+}
+
+function paneProps(
+  overrides: {
+    team?: TeamDetails;
+    selectedPlayerNumber?: number;
+    rules?: SkillBudgetRules;
+  } = {},
+) {
+  return {
+    team: overrides.team ?? defaultTeam(),
+    selectedPlayerNumber: overrides.selectedPlayerNumber ?? 1,
+    rules: overrides.rules ?? rulesFixture(),
+    onSkillChange: vi.fn(),
   };
 }
 
@@ -83,26 +130,27 @@ function styleValue(element: Element, property: string): string {
   return value || element.getAttribute('style')?.trim() || '';
 }
 
+function fillWidth(element: Element): number {
+  const raw = (element as HTMLElement).style.width;
+  expect(raw).not.toContain('NaN');
+  return Number.parseFloat(raw);
+}
+
 describe('SkillsInspectorPane', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
 
   it.each([
-    [1, '#01', 50],
-    [9, '#09', 90],
-    [10, '#10', 55],
-    [11, '#11', 10],
+    [1, '#01'],
+    [9, '#09'],
   ])(
-    'renders a single accordion section open by default for player %i with zero-padded title %s',
-    async (selectedPlayerNumber, expectedNumber, speedRate) => {
-      const team = makeTeam();
-      const onEdit = vi.fn();
-      const view = render(SkillsInspectorPane, {
-        team,
-        selectedPlayerNumber,
-        onEdit,
-      });
+    'renders a single open accordion with the compact team budget bar and 5 two-row skill rows for player %i',
+    async (selectedPlayerNumber, expectedNumber) => {
+      const team = defaultTeam();
+      const rules = rulesFixture();
+      const props = paneProps({ team, selectedPlayerNumber, rules });
+      const view = render(SkillsInspectorPane, props);
 
       const section = screen.getByTestId('inspector-skills-section');
       const headers = section.querySelectorAll('button[aria-expanded]');
@@ -117,6 +165,12 @@ describe('SkillsInspectorPane', () => {
         messages.editor.skills.sectionTitle(selectedPlayerNumber),
       );
 
+      const budget = screen.getByTestId('inspector-team-budget');
+      expect(budget.closest('[data-testid="inspector-skills-section"]')).toBe(
+        section,
+      );
+      expect(budget.getAttribute('data-over-budget')).toBe('false');
+
       const rows = screen.getAllByTestId(/^inspector-skill-row-/);
       expect(rows).toHaveLength(SKILL_IDS.length);
       expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual(
@@ -126,146 +180,373 @@ describe('SkillsInspectorPane', () => {
       const player = team.players.find(
         (candidate) => candidate.number === selectedPlayerNumber,
       )!;
+      const expectedStepCosts = SKILL_TIERS.map((tier) =>
+        String(getSkillStepCost(rules, tier)),
+      );
+      expect(
+        [...new Set(expectedStepCosts.map(Number))].sort((a, b) => a - b),
+      ).toEqual([0, 1, 2, 4, 8]);
+
       for (const skillId of SKILL_IDS) {
         const row = screen.getByTestId(`inspector-skill-row-${skillId}`);
         const value = player.static_attributes[skillId];
-        expect(row.textContent).toContain(
+        const head = within(row).getByTestId(`inspector-skill-head-${skillId}`);
+        expect(head.textContent).toContain(
           messages.editor.skills.items[skillId].name,
         );
-        const bars = within(row).getAllByTestId('inspector-skill-bar');
-        expect(bars).toHaveLength(10);
-        const expectedSegments = buildSkillSegments(value);
-        expect(
-          bars.map((bar) => bar.classList.contains('filled')),
-        ).toEqual(expectedSegments.map((segment) => segment.filled));
-        const expectedColor = getSkillColor(value);
-        for (const [index, bar] of bars.entries()) {
-          if (expectedSegments[index].filled) {
-            expect(styleValue(bar, '--bar-color')).toBe(
-              expectedSegments[index].color,
-            );
-          }
-        }
-        const valueEl = screen.getByTestId(`inspector-skill-val-${skillId}`);
+        const valueEl = within(head).getByTestId(
+          `inspector-skill-val-${skillId}`,
+        );
         expect(valueEl.textContent?.trim()).toBe(String(value));
-        expect(styleValue(valueEl, '--bar-val-color')).toBe(expectedColor);
+        expect(styleValue(valueEl, '--bar-val-color')).toBe(
+          getSkillColor(value),
+        );
+
+        const cubeContainer = within(row).getByTestId(
+          `inspector-skill-cubes-${skillId}`,
+        );
+        const cubes = within(cubeContainer).getAllByRole('button');
+        expect(cubes).toHaveLength(10);
+        expect(cubes.map((cube) => cube.textContent?.trim())).toEqual(
+          expectedStepCosts,
+        );
+        expect(
+          cubes.map((cube) => cube.classList.contains('filled')),
+        ).toEqual(SKILL_TIERS.map((tier) => value >= tier));
+        for (const [index, cube] of cubes.entries()) {
+          expect(cube.getAttribute('data-testid')).toBe(
+            `inspector-skill-cube-${skillId}-${SKILL_TIERS[index]}`,
+          );
+          expect(styleValue(cube, '--cube-color')).toBe(
+            SKILL_LEVEL_COLORS[index],
+          );
+        }
       }
 
-      expect(
-        within(section).getByTestId('inspector-skill-row-speed_rate')
-          .querySelectorAll('[data-testid="inspector-skill-bar"].filled').length,
-      ).toBe(buildSkillSegments(speedRate).filter((segment) => segment.filled).length);
-
       expect(screen.getAllByTestId('inspector-skills-section')).toHaveLength(1);
-      expect(section.parentElement?.querySelectorAll('[aria-expanded]')).toHaveLength(
-        1,
-      );
-      const editButton = within(section).getByTestId('inspector-edit-skills');
-      expect(within(section).getAllByRole('button')).toEqual([
-        header,
-        editButton,
-      ]);
-      expect(editButton.textContent?.trim()).toBe(messages.editor.skills.edit);
       expect(
-        screen
-          .getByTestId('inspector-skills-list')
-          .compareDocumentPosition(editButton) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(editButton.closest('[data-testid="inspector-skills-section"]')).toBe(
-        section,
-      );
+        within(section).getAllByRole('button').map((button) => button.getAttribute('data-testid')),
+      ).toEqual([
+        'inspector-skills-header',
+        ...SKILL_IDS.flatMap((skillId) =>
+          SKILL_TIERS.map((tier) => `inspector-skill-cube-${skillId}-${tier}`),
+        ),
+      ]);
       expect(section.querySelectorAll('textarea, input, select')).toHaveLength(0);
-      await fireEvent.click(editButton);
-      expect(onEdit).toHaveBeenCalledTimes(1);
       view.unmount();
     },
   );
 
-  it('updates title and skill values immediately when selectedPlayerNumber changes and handles unknown players', async () => {
-    const team = makeTeam();
-    const view = render(SkillsInspectorPane, {
-      team,
-      selectedPlayerNumber: 1,
-    });
+  it.each(SKILL_IDS)(
+    'raising, lowering, and re-clicking %s cubes invokes onSkillChange with the selected tier',
+    async (skillId) => {
+      const rules = rulesFixture();
+      let team = makeTeam([makePlayer(1)]);
+      const props = paneProps({ team, rules, selectedPlayerNumber: 1 });
+      const view = render(SkillsInspectorPane, props);
 
-    expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
-      messages.editor.skills.sectionTitle(1),
-    );
+      await fireEvent.click(
+        screen.getByTestId(`inspector-skill-cube-${skillId}-100`),
+      );
+
+      team = makeTeam([
+        makePlayer(1, {
+          [skillId]: 100,
+        } as Partial<PlayerStaticAttributes>),
+      ]);
+      await view.rerender({ ...props, team });
+      expect(
+        screen
+          .getByTestId(`inspector-skill-cube-${skillId}-100`)
+          .classList.contains('filled'),
+      ).toBe(true);
+
+      await fireEvent.click(
+        screen.getByTestId(`inspector-skill-cube-${skillId}-30`),
+      );
+
+      team = makeTeam([
+        makePlayer(1, {
+          [skillId]: 30,
+        } as Partial<PlayerStaticAttributes>),
+      ]);
+      await view.rerender({ ...props, team });
+      expect(
+        screen
+          .getByTestId(`inspector-skill-cube-${skillId}-40`)
+          .classList.contains('filled'),
+      ).toBe(false);
+
+      await fireEvent.click(
+        screen.getByTestId(`inspector-skill-cube-${skillId}-30`),
+      );
+
+      expect(props.onSkillChange.mock.calls).toEqual([
+        [1, skillId as SkillId, 100],
+        [1, skillId as SkillId, 30],
+        [1, skillId as SkillId, 30],
+      ]);
+      view.unmount();
+    },
+  );
+
+  it('updates skill cubes when switching players while preserving the full-team budget total', async () => {
+    const team = defaultTeam();
+    const rules = rulesFixture();
+    const props = paneProps({ team, rules, selectedPlayerNumber: 1 });
+    const view = render(SkillsInspectorPane, props);
+
+    const initialSpent = screen
+      .getByTestId('inspector-team-budget-spent')
+      .textContent?.trim();
+    expect(initialSpent).toBe('102 / 500');
     expect(
-      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
+      screen
+        .getByTestId('inspector-skill-val-speed_rate')
+        .textContent?.trim(),
     ).toBe('50');
-    expect(
-      screen.getByTestId('inspector-skill-val-reaction_rate').textContent?.trim(),
-    ).toBe('80');
 
-    await view.rerender({ team, selectedPlayerNumber: 9 });
+    await view.rerender({ ...props, selectedPlayerNumber: 9 });
 
     expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
       messages.editor.skills.sectionTitle(9),
     );
-    for (const skillId of SKILL_IDS) {
-      const expected = team.players.find((player) => player.number === 9)!
-        .static_attributes[skillId];
-      expect(
-        screen.getByTestId(`inspector-skill-val-${skillId}`).textContent?.trim(),
-      ).toBe(String(expected));
-      const filled = within(
-        screen.getByTestId(`inspector-skill-row-${skillId}`),
-      )
-        .getAllByTestId('inspector-skill-bar')
-        .filter((bar) => bar.classList.contains('filled')).length;
-      expect(filled).toBe(
-        buildSkillSegments(expected).filter((segment) => segment.filled).length,
-      );
-    }
+    expect(
+      screen
+        .getByTestId('inspector-team-budget-spent')
+        .textContent?.trim(),
+    ).toBe(initialSpent);
+    expect(
+      screen
+        .getByTestId('inspector-skill-val-speed_rate')
+        .textContent?.trim(),
+    ).toBe('90');
+    expect(
+      screen
+        .getByTestId('inspector-skill-cube-reaction_rate-100')
+        .classList.contains('filled'),
+    ).toBe(true);
+    expect(
+      screen
+        .getByTestId('inspector-skill-cube-reaction_rate-90')
+        .classList.contains('filled'),
+    ).toBe(true);
+    expect(
+      screen
+        .getByTestId('inspector-skill-val-shot_power')
+        .textContent?.trim(),
+    ).toBe('80');
+    view.unmount();
+  });
 
-    await view.rerender({ team, selectedPlayerNumber: 7 });
+  it('collapses and re-expands the budget bar and skill rows while keeping the header title', async () => {
+    const view = render(SkillsInspectorPane, paneProps());
+
+    const header = screen.getByTestId('inspector-skills-header');
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('inspector-team-budget')).toBeTruthy();
+    expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(
+      SKILL_IDS.length,
+    );
+
+    await fireEvent.click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('inspector-team-budget')).toBeNull();
+    expect(screen.queryAllByTestId(/^inspector-skill-row-/)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^inspector-skill-cube-/)).toHaveLength(0);
+    expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
+      messages.editor.skills.sectionTitle(1),
+    );
+
+    await fireEvent.click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('inspector-team-budget')).toBeTruthy();
+    expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(
+      SKILL_IDS.length,
+    );
+    expect(
+      screen
+        .getByTestId('inspector-skill-val-speed_rate')
+        .textContent?.trim(),
+    ).toBe('50');
+    view.unmount();
+  });
+
+  it('handles a selected player number missing from the roster defensively', () => {
+    const view = render(
+      SkillsInspectorPane,
+      paneProps({ team: defaultTeam(), selectedPlayerNumber: 7 }),
+    );
+
     expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
       messages.editor.skills.sectionTitle(7),
     );
     expect(screen.queryAllByTestId(/^inspector-skill-row-/)).toHaveLength(0);
-    expect(screen.queryByTestId('inspector-edit-skills')).toBeNull();
+    expect(screen.queryAllByTestId(/^inspector-skill-cube-/)).toHaveLength(0);
+    expect(screen.getByTestId('inspector-team-budget')).toBeTruthy();
     view.unmount();
   });
 
-  it('collapses and re-expands skill rows via the accordion header and keeps collapsed state when switching players', async () => {
-    const team = makeTeam();
-    const view = render(SkillsInspectorPane, {
-      team,
-      selectedPlayerNumber: 1,
-    });
+  const budgetCases: Array<{
+    label: string;
+    limit: number | null;
+    players: TeamPlayer[];
+    spent: number;
+    maxTotal?: number;
+    overBudget: boolean;
+    warnBudget: boolean;
+    fillPercent: number;
+    status: string | null;
+  }> = [
+    {
+      label: 'spent / limit below 0.9',
+      limit: 100,
+      players: [makePlayer(1), makePlayer(2)],
+      spent: 50,
+      overBudget: false,
+      warnBudget: false,
+      fillPercent: 50,
+      status: messages.editor.skills.remaining(50),
+    },
+    {
+      label: 'spent / limit exactly 0.9',
+      limit: 100,
+      players: [
+        makePlayer(1, {
+          speed_rate: 100,
+          reaction_rate: 100,
+          tackle_rate: 80,
+          shot_power: 70,
+          shot_accuracy: 30,
+        }),
+      ],
+      spent: 90,
+      overBudget: false,
+      warnBudget: true,
+      fillPercent: 90,
+      status: messages.editor.skills.remaining(10),
+    },
+    {
+      label: 'spent equals limit',
+      limit: 90,
+      players: [
+        makePlayer(1, {
+          speed_rate: 100,
+          reaction_rate: 100,
+          tackle_rate: 80,
+          shot_power: 70,
+          shot_accuracy: 30,
+        }),
+      ],
+      spent: 90,
+      overBudget: false,
+      warnBudget: true,
+      fillPercent: 100,
+      status: messages.editor.skills.remaining(0),
+    },
+    {
+      label: 'spent equals limit + 1',
+      limit: 89,
+      players: [
+        makePlayer(1, {
+          speed_rate: 100,
+          reaction_rate: 100,
+          tackle_rate: 80,
+          shot_power: 70,
+          shot_accuracy: 30,
+        }),
+      ],
+      spent: 90,
+      overBudget: true,
+      warnBudget: false,
+      fillPercent: 100,
+      status: messages.editor.skills.overBudget(1),
+    },
+    {
+      label: 'limit equals 0',
+      limit: 0,
+      players: [
+        makePlayer(1, {
+          speed_rate: 100,
+          reaction_rate: 100,
+          tackle_rate: 80,
+          shot_power: 70,
+          shot_accuracy: 30,
+        }),
+      ],
+      spent: 90,
+      overBudget: true,
+      warnBudget: false,
+      fillPercent: 0,
+      status: messages.editor.skills.overBudget(90),
+    },
+    {
+      label: 'unlimited team',
+      limit: null,
+      players: Array.from({ length: 11 }, (_, index) => makePlayer(index + 1)),
+      spent: 275,
+      maxTotal: 1705,
+      overBudget: false,
+      warnBudget: false,
+      fillPercent: (275 / 1705) * 100,
+      status: null,
+    },
+  ];
 
-    const header = screen.getByTestId('inspector-skills-header');
-    expect(header.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(
-      SKILL_IDS.length,
-    );
+  it.each(budgetCases)(
+    'renders the compact budget bar with exact boundaries for $label',
+    (budgetCase) => {
+      const rules = rulesFixture();
+      const team = makeTeam(budgetCase.players, budgetCase.limit);
+      const view = render(
+        SkillsInspectorPane,
+        paneProps({ team, rules, selectedPlayerNumber: 1 }),
+      );
 
-    await fireEvent.click(header);
-    expect(header.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryAllByTestId(/^inspector-skill-row-/)).toHaveLength(0);
-    expect(screen.queryByTestId('inspector-edit-skills')).toBeNull();
-    expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
-      messages.editor.skills.sectionTitle(1),
-    );
+      const budget = screen.getByTestId('inspector-team-budget');
+      expect(budget.getAttribute('data-over-budget')).toBe(
+        budgetCase.overBudget ? 'true' : 'false',
+      );
 
-    await view.rerender({ team, selectedPlayerNumber: 9 });
-    expect(header.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryAllByTestId(/^inspector-skill-row-/)).toHaveLength(0);
-    expect(screen.getByTestId('inspector-skills-title').textContent?.trim()).toBe(
-      messages.editor.skills.sectionTitle(9),
-    );
+      const label = screen.getByTestId('inspector-team-budget-label');
+      expect(label.textContent?.trim()).toBe(
+        budgetCase.limit === null
+          ? messages.editor.skills.unlimited
+          : messages.editor.skills.teamBudget,
+      );
 
-    await fireEvent.click(header);
-    expect(header.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(
-      SKILL_IDS.length,
-    );
-    expect(screen.getByTestId('inspector-edit-skills')).toBeTruthy();
-    expect(
-      screen.getByTestId('inspector-skill-val-speed_rate').textContent?.trim(),
-    ).toBe('90');
-    view.unmount();
-  });
+      const expectedMax =
+        budgetCase.limit ?? budgetCase.maxTotal ?? getMaxTeamCost(11, rules);
+      if (budgetCase.limit === null) {
+        expect(expectedMax).toBe(1705);
+      }
+      expect(
+        screen.getByTestId('inspector-team-budget-spent').textContent?.trim(),
+      ).toBe(`${budgetCase.spent} / ${expectedMax}`);
+
+      const fill = screen.getByTestId('inspector-team-budget-fill');
+      expect(fill.classList.contains('is-over')).toBe(budgetCase.overBudget);
+      expect(fill.classList.contains('is-warn')).toBe(budgetCase.warnBudget);
+      expect(fillWidth(fill)).toBeCloseTo(budgetCase.fillPercent, 3);
+      if (budgetCase.overBudget || budgetCase.warnBudget) {
+        expect((fill as HTMLElement).style.width).toBe(
+          `${budgetCase.fillPercent}%`,
+        );
+      }
+
+      if (budgetCase.status === null) {
+        expect(screen.queryByTestId('inspector-team-budget-status')).toBeNull();
+      } else {
+        const status = screen.getByTestId('inspector-team-budget-status');
+        expect(status.textContent?.trim()).toBe(budgetCase.status);
+        expect(status.classList.contains('is-over')).toBe(
+          budgetCase.overBudget,
+        );
+        expect(status.classList.contains('is-warn')).toBe(
+          budgetCase.warnBudget,
+        );
+      }
+      view.unmount();
+    },
+  );
 });

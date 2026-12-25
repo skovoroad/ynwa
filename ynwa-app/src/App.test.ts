@@ -11,7 +11,6 @@ vi.mock('./api/teams', () => ({
   getTeam: vi.fn(),
   saveTeam: vi.fn(),
   getSkillBudgetRules: vi.fn(),
-  saveTeamSkills: vi.fn(),
 }));
 
 vi.mock('./api/simulation', () => ({

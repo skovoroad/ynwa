@@ -1,19 +1,30 @@
 <script lang="ts">
-  import type { TeamDetails } from '../api/types';
+  import type { SkillBudgetRules, TeamDetails } from '../api/types';
   import { messages } from '../i18n';
   import {
     SKILL_IDS,
-    buildSkillSegments,
+    SKILL_LEVEL_COLORS,
+    SKILL_TIERS,
+    getMaxTeamCost,
     getSkillColor,
+    getSkillStepCost,
+    getTeamSkillCost,
+    type SkillId,
   } from '../editor/skillsModel';
 
   interface Props {
     team: TeamDetails;
     selectedPlayerNumber: number;
-    onEdit?: () => void;
+    rules: SkillBudgetRules;
+    onSkillChange: (
+      playerNumber: number,
+      skillId: SkillId,
+      value: number,
+    ) => void;
   }
 
-  let { team, selectedPlayerNumber, onEdit }: Props = $props();
+  let { team, selectedPlayerNumber, rules, onSkillChange }: Props =
+    $props();
 
   let open = $state(true);
 
@@ -24,6 +35,27 @@
   );
   let title = $derived(
     messages.editor.skills.sectionTitle(selectedPlayerNumber),
+  );
+  let spent = $derived(getTeamSkillCost(team.players, rules));
+  let limit = $derived(team.skill_budget);
+  let maxTotal = $derived(getMaxTeamCost(team.players.length, rules));
+  let overBudget = $derived(limit !== null && spent > limit);
+  let warnBudget = $derived(
+    limit !== null && !overBudget && limit > 0 && spent / limit >= 0.9,
+  );
+  let overflow = $derived(
+    overBudget && limit !== null ? spent - limit : 0,
+  );
+  let budgetMax = $derived(limit ?? maxTotal);
+  let fillPercent = $derived(
+    budgetMax > 0 ? Math.min(100, (spent / budgetMax) * 100) : 0,
+  );
+  let budgetStatus = $derived(
+    limit === null
+      ? null
+      : overBudget
+        ? messages.editor.skills.overBudget(overflow)
+        : messages.editor.skills.remaining(limit - spent),
   );
 </script>
 
@@ -46,46 +78,88 @@
         </span>
       </span>
     </button>
-    {#if open && player}
+    {#if open}
       <div class="inspector-skills-list" data-testid="inspector-skills-list">
-        {#each SKILL_IDS as skillId (skillId)}
-          {@const value = player.static_attributes[skillId]}
-          {@const color = getSkillColor(value)}
-          <div
-            class="inspector-skill-row"
-            data-testid={`inspector-skill-row-${skillId}`}
-          >
-            <span class="inspector-skill-name">
-              {messages.editor.skills.items[skillId].name}
-            </span>
-            <span class="inspector-skill-bars">
-              {#each buildSkillSegments(value) as segment (segment.tier)}
-                <span
-                  class={`inspector-skill-bar${segment.filled ? ' filled' : ''}`}
-                  data-testid="inspector-skill-bar"
-                  style:--bar-color={segment.color}
-                ></span>
-              {/each}
+        <div
+          class={`inspector-team-budget${overBudget ? ' is-over' : ''}`}
+          data-testid="inspector-team-budget"
+          data-over-budget={overBudget ? 'true' : 'false'}
+        >
+          <div class="budget-bar-head">
+            <span
+              class="budget-bar-label"
+              data-testid="inspector-team-budget-label"
+            >
+              {limit === null
+                ? messages.editor.skills.unlimited
+                : messages.editor.skills.teamBudget}
             </span>
             <span
-              class="inspector-skill-val"
-              data-testid={`inspector-skill-val-${skillId}`}
-              style:--bar-val-color={color}
+              class="budget-bar-val"
+              data-testid="inspector-team-budget-spent"
             >
-              {value}
+              {spent} / {limit ?? maxTotal}
             </span>
           </div>
-        {/each}
-      </div>
-      <div class="inspector-skills-actions">
-        <button
-          type="button"
-          class="btn-ghost inspector-edit-skills-btn"
-          data-testid="inspector-edit-skills"
-          onclick={() => onEdit?.()}
-        >
-          {messages.editor.skills.edit}
-        </button>
+          <div class="budget-track">
+            <div
+              class={`budget-fill${overBudget ? ' is-over' : warnBudget ? ' is-warn' : ''}`}
+              data-testid="inspector-team-budget-fill"
+              style={`width: ${fillPercent}%`}
+            ></div>
+          </div>
+          {#if budgetStatus !== null}
+            <span
+              class={`budget-bar-rem${overBudget ? ' is-over' : warnBudget ? ' is-warn' : ''}`}
+              data-testid="inspector-team-budget-status"
+            >
+              {budgetStatus}
+            </span>
+          {/if}
+        </div>
+        {#if player}
+          {#each SKILL_IDS as skillId (skillId)}
+            {@const value = player.static_attributes[skillId]}
+            {@const color = getSkillColor(value)}
+            <div
+              class="inspector-skill-row"
+              data-testid={`inspector-skill-row-${skillId}`}
+            >
+              <div
+                class="inspector-skill-head"
+                data-testid={`inspector-skill-head-${skillId}`}
+              >
+                <span class="inspector-skill-name">
+                  {messages.editor.skills.items[skillId].name}
+                </span>
+                <span
+                  class="inspector-skill-val"
+                  data-testid={`inspector-skill-val-${skillId}`}
+                  style:--bar-val-color={color}
+                >
+                  {value}
+                </span>
+              </div>
+              <div
+                class="inspector-skill-cubes"
+                data-testid={`inspector-skill-cubes-${skillId}`}
+              >
+                {#each SKILL_TIERS as tier, index (tier)}
+                  <button
+                    type="button"
+                    class="inspector-skill-cube"
+                    class:filled={value >= tier}
+                    style:--cube-color={SKILL_LEVEL_COLORS[index]}
+                    data-testid={`inspector-skill-cube-${skillId}-${tier}`}
+                    onclick={() => onSkillChange(player.number, skillId, tier)}
+                  >
+                    {getSkillStepCost(rules, tier)}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        {/if}
       </div>
     {/if}
   </section>
