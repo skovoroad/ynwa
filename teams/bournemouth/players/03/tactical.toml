@@ -1,16 +1,16 @@
 number = 3
 
 [play_positions]
+attack = "K18"
 basic = "K11"
 defence = "K5"
-attack = "K18"
 
 [set_piece_positions]
-"corner opp right" = "K5"
 "corner own right" = "K5"
 "corner opp left" = "K5"
-"kick off opp" = "K7"
-"kick off own" = "K7"
-"corner own left" = "K5"
+"corner opp right" = "K5"
 "goal kick own" = "K5"
+"corner own left" = "K5"
+"kick off own" = "K7"
+"kick off opp" = "K7"
 "goal kick opp" = "K5"
