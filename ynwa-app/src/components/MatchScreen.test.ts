@@ -5,12 +5,26 @@ import MatchScreen from './MatchScreen.svelte';
 import { runMatch } from '../api/simulation';
 import type { MatchReplay, ReplayStage, TeamSummary } from '../api/types';
 import { messages } from '../i18n';
+import {
+  FULLTIME_REACTION_DURATION_MS,
+  GOAL_REACTION_DURATION_MS,
+  resolvePlayerReaction,
+  type ReactionScene,
+} from '../match/reactions';
 
 vi.mock('../api/simulation', () => ({
   runMatch: vi.fn(),
 }));
 
+vi.mock('../match/renderer2d', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../match/renderer2d')>();
+  return { ...actual, renderMatch: vi.fn(actual.renderMatch) };
+});
+
 const runMatchMock = vi.mocked(runMatch);
+const renderMatchMock = vi.mocked(
+  (await import('../match/renderer2d')).renderMatch,
+);
 
 const homeTeam: TeamSummary = { team_id: 'arsenal', display_name: 'Arsenal' };
 const awayTeam: TeamSummary = { team_id: 'chelsea', display_name: 'Chelsea' };
@@ -92,6 +106,69 @@ function stagedReplay(
   return replay;
 }
 
+function goalReplay(durationMs = 2000, goalMs = 1000): MatchReplay {
+  const replay = sampleReplay(durationMs);
+  replay.events = [
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: 0,
+      team_stats: [{ score: 0 }, { score: 0 }],
+    },
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: goalMs,
+      team_stats: [{ score: 1 }, { score: 0 }],
+    },
+  ];
+  return replay;
+}
+
+function winnerReplay(
+  durationMs = 500,
+  homeScore = 1,
+  awayScore = 0,
+): MatchReplay {
+  const replay = sampleReplay(durationMs);
+  replay.events = [
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: 0,
+      team_stats: [{ score: 0 }, { score: 0 }],
+    },
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: durationMs,
+      team_stats: [{ score: homeScore }, { score: awayScore }],
+    },
+  ];
+  return replay;
+}
+
+function goalAndWinnerReplay(): MatchReplay {
+  const replay = sampleReplay(1000);
+  replay.events = [
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: 0,
+      team_stats: [{ score: 0 }, { score: 0 }],
+    },
+    {
+      kind: 'stats_snapshot',
+      timestamp_ms: 500,
+      team_stats: [{ score: 1 }, { score: 0 }],
+    },
+  ];
+  return replay;
+}
+
+function lastReaction(): ReactionScene | null | undefined {
+  const calls = renderMatchMock.mock.calls;
+  const options = calls[calls.length - 1]?.[1] as
+    | { reaction?: ReactionScene | null }
+    | undefined;
+  return options?.reaction;
+}
+
 function createCanvasContext() {
   const ctx = {
     fillStyle: '',
@@ -170,6 +247,7 @@ describe('MatchScreen layout', () => {
 
   beforeEach(() => {
     runMatchMock.mockReset();
+    renderMatchMock.mockClear();
     ctx = createCanvasContext();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       ctx as unknown as CanvasRenderingContext2D,
@@ -265,7 +343,11 @@ describe('MatchScreen layout', () => {
     expect(fill.style.width).toBe('50%');
     expect(screen.queryByTestId('match-fulltime-badge')).toBeNull();
 
-    raf.step(2000);
+    raf.step(1000 + GOAL_REACTION_DURATION_MS);
+    await tick();
+    raf.step(2000 + GOAL_REACTION_DURATION_MS);
+    await tick();
+    raf.step(3000 + GOAL_REACTION_DURATION_MS);
     await tick();
     expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:02');
     expect(playButton().textContent?.trim()).toBe(messages.match.replay);
@@ -313,6 +395,13 @@ describe('MatchScreen layout', () => {
 
     raf.step(500);
     raf.step(2000);
+    await tick();
+    expect(screen.getByTestId('match-score').textContent?.trim()).toBe('1 : 2');
+    raf.step(2000 + GOAL_REACTION_DURATION_MS);
+    await tick();
+    raf.step(3000 + GOAL_REACTION_DURATION_MS);
+    await tick();
+    raf.step(4000 + GOAL_REACTION_DURATION_MS);
     await tick();
     expect(playButton().textContent?.trim()).toBe(messages.match.replay);
 
@@ -720,4 +809,247 @@ describe('MatchScreen layout', () => {
     );
     expect(raf.request).not.toHaveBeenCalled();
   });
+
+  it('clamps playback to a goal timestamp, freezes time for the goal reaction, updates score without a goal badge, and resumes without re-triggering', async () => {
+    runMatchMock.mockResolvedValue(goalReplay(2000, 1000));
+    const raf = installRaf();
+    renderScreen();
+    await waitReady();
+
+    raf.step(0);
+    raf.step(1500);
+    await tick();
+
+    expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:01');
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '1000',
+    );
+    expect(screen.getByTestId('match-score').textContent?.trim()).toBe('1 : 0');
+    expect(screen.queryByTestId('match-goal-badge')).toBeNull();
+    expect(screen.queryByTestId('match-fulltime-badge')).toBeNull();
+    expect(within(screen.getByTestId('match-toolbar')).getAllByRole('button')).toHaveLength(1);
+    expect(lastReaction()).toEqual({
+      kind: 'goal',
+      scoringTeam: 0,
+      elapsedMs: 0,
+      durationMs: GOAL_REACTION_DURATION_MS,
+    });
+
+    raf.step(1500 + GOAL_REACTION_DURATION_MS / 2);
+    await tick();
+    expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:01');
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '1000',
+    );
+    expect(lastReaction()).toMatchObject({
+      kind: 'goal',
+      elapsedMs: GOAL_REACTION_DURATION_MS / 2,
+    });
+    expect(raf.pending()).toBe(1);
+
+    raf.step(1500 + GOAL_REACTION_DURATION_MS);
+    await tick();
+    expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:01');
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '1000',
+    );
+    expect(lastReaction()).toBeNull();
+    expect(raf.pending()).toBe(1);
+
+    raf.step(1600 + GOAL_REACTION_DURATION_MS);
+    await tick();
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '1100',
+    );
+    expect(screen.getByTestId('match-score').textContent?.trim()).toBe('1 : 0');
+    expect(lastReaction()).toBeNull();
+    expect(raf.pending()).toBe(1);
+
+    raf.step(3000);
+    await tick();
+    expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+      '1300',
+    );
+    expect(screen.getByTestId('match-score').textContent?.trim()).toBe('1 : 0');
+    expect(lastReaction()).toBeNull();
+    expect(playButton().textContent?.trim()).toBe(messages.match.pause);
+    expect(raf.pending()).toBe(1);
+  });
+
+  it.each(['button', 'space'] as const)(
+    'freezes and resumes a goal reaction cleanly via %s',
+    async (control) => {
+      runMatchMock.mockResolvedValue(goalReplay(2000, 1000));
+      const raf = installRaf();
+      renderScreen();
+      await waitReady();
+
+      raf.step(0);
+      raf.step(1500);
+      await tick();
+      raf.step(1500 + GOAL_REACTION_DURATION_MS / 2);
+      await tick();
+      expect(lastReaction()).toMatchObject({
+        kind: 'goal',
+        elapsedMs: GOAL_REACTION_DURATION_MS / 2,
+      });
+
+      if (control === 'button') {
+        await fireEvent.click(playButton());
+      } else {
+        await fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+      }
+      expect(playButton().textContent?.trim()).toBe(messages.match.resume);
+      expect(raf.pending()).toBe(0);
+      expect(lastReaction()).toMatchObject({
+        kind: 'goal',
+        elapsedMs: GOAL_REACTION_DURATION_MS / 2,
+      });
+      expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:01');
+
+      if (control === 'button') {
+        await fireEvent.click(playButton());
+      } else {
+        await fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+      }
+      expect(playButton().textContent?.trim()).toBe(messages.match.pause);
+      expect(raf.pending()).toBe(1);
+      raf.step(3000);
+      await tick();
+      raf.step(3000 + GOAL_REACTION_DURATION_MS / 2);
+      await tick();
+      expect(lastReaction()).toBeNull();
+      expect(screen.getByTestId('match-progress').getAttribute('aria-valuenow')).toBe(
+        '1000',
+      );
+      expect(raf.pending()).toBe(1);
+    },
+  );
+
+  it('settles a full-time draw in stand_front without scheduling another RAF loop', async () => {
+    runMatchMock.mockResolvedValue(sampleReplay(500));
+    const raf = installRaf();
+    renderScreen();
+    await waitReady();
+
+    raf.step(0);
+    raf.step(500);
+    await tick();
+
+    expect(playButton().textContent?.trim()).toBe(messages.match.replay);
+    expect(raf.pending()).toBe(0);
+    const reaction = lastReaction();
+    expect(reaction).toEqual({
+      kind: 'fulltime',
+      winnerTeam: null,
+      elapsedMs: 0,
+      durationMs: 0,
+    });
+    expect(resolvePlayerReaction(reaction ?? null, 0)?.pose).toBe('stand_front');
+    expect(resolvePlayerReaction(reaction ?? null, 1)?.pose).toBe('stand_front');
+  });
+
+  it.each([
+    { homeScore: 1, awayScore: 0, winnerTeam: 0 as const },
+    { homeScore: 0, awayScore: 1, winnerTeam: 1 as const },
+  ])(
+    'runs the full-time win/loss reaction for $winnerTeam and stops RAF in the final pose',
+    async ({ homeScore, awayScore, winnerTeam }) => {
+      runMatchMock.mockResolvedValue(winnerReplay(500, homeScore, awayScore));
+      const raf = installRaf();
+      renderScreen();
+      await waitReady();
+
+      raf.step(0);
+      raf.step(500);
+      await tick();
+      expect(playButton().textContent?.trim()).toBe(messages.match.replay);
+      expect(raf.pending()).toBe(1);
+      expect(lastReaction()).toEqual({
+        kind: 'fulltime',
+        winnerTeam,
+        elapsedMs: 0,
+        durationMs: FULLTIME_REACTION_DURATION_MS,
+      });
+
+      raf.step(500 + FULLTIME_REACTION_DURATION_MS / 2);
+      await tick();
+      expect(raf.pending()).toBe(1);
+      expect(lastReaction()).toMatchObject({
+        kind: 'fulltime',
+        winnerTeam,
+        elapsedMs: FULLTIME_REACTION_DURATION_MS / 2,
+      });
+
+      raf.step(500 + FULLTIME_REACTION_DURATION_MS);
+      await tick();
+      expect(raf.pending()).toBe(0);
+      expect(lastReaction()).toEqual({
+        kind: 'fulltime',
+        winnerTeam,
+        elapsedMs: FULLTIME_REACTION_DURATION_MS,
+        durationMs: FULLTIME_REACTION_DURATION_MS,
+      });
+      const winnerPose = resolvePlayerReaction(lastReaction() ?? null, winnerTeam);
+      const loserPose = resolvePlayerReaction(
+        lastReaction() ?? null,
+        winnerTeam === 0 ? 1 : 0,
+      );
+      expect(winnerPose).toEqual({ pose: 'celebrate', progress: 1 });
+      expect(loserPose).toEqual({ pose: 'disappointed', progress: 1 });
+    },
+  );
+
+  it.each(['button', 'space'] as const)(
+    'restarts immediately during an active full-time reaction via %s, cancelling it and re-enabling goal triggers',
+    async (control) => {
+      runMatchMock.mockResolvedValue(goalAndWinnerReplay());
+      const raf = installRaf();
+      renderScreen();
+      await waitReady();
+
+      raf.step(0);
+      raf.step(1000);
+      await tick();
+      raf.step(1000 + GOAL_REACTION_DURATION_MS);
+      await tick();
+      raf.step(1100 + GOAL_REACTION_DURATION_MS);
+      await tick();
+      raf.step(1600 + GOAL_REACTION_DURATION_MS);
+      await tick();
+      expect(playButton().textContent?.trim()).toBe(messages.match.replay);
+      raf.step(1600 + GOAL_REACTION_DURATION_MS + FULLTIME_REACTION_DURATION_MS / 2);
+      await tick();
+      expect(lastReaction()).toMatchObject({
+        kind: 'fulltime',
+        winnerTeam: 0,
+        elapsedMs: FULLTIME_REACTION_DURATION_MS / 2,
+      });
+      expect(raf.pending()).toBe(1);
+
+      if (control === 'button') {
+        await fireEvent.click(playButton());
+      } else {
+        await fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+      }
+      await tick();
+      expect(playButton().textContent?.trim()).toBe(messages.match.pause);
+      expect(screen.getByTestId('match-clock').textContent?.trim()).toBe('00:00');
+      expect(screen.getByTestId('match-score').textContent?.trim()).toBe('0 : 0');
+      expect(lastReaction()).toBeNull();
+      expect(raf.pending()).toBe(1);
+
+      raf.step(5000);
+      await tick();
+      raf.step(5500);
+      await tick();
+      expect(lastReaction()).toEqual({
+        kind: 'goal',
+        scoringTeam: 0,
+        elapsedMs: 0,
+        durationMs: GOAL_REACTION_DURATION_MS,
+      });
+      expect(screen.getByTestId('match-score').textContent?.trim()).toBe('1 : 0');
+    },
+  );
 });

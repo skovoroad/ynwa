@@ -56,8 +56,10 @@ impl ReplaySampler {
 
     pub fn sample(&mut self, game: &Game) {
         let timestamp_ms = elapsed_ms(game);
+        let step_count = game.state().step_count;
         let current_stats = snapshot_team_stats(game);
-        if current_stats != self.last_team_stats {
+        let stats_changed = current_stats != self.last_team_stats;
+        if stats_changed {
             self.events.push(ReplayEvent::StatsSnapshot {
                 timestamp_ms,
                 team_stats: current_stats.clone(),
@@ -74,11 +76,18 @@ impl ReplaySampler {
             self.last_stage = stage;
         }
 
+        if stats_changed && step_count != self.last_captured_step {
+            self.frames.push(capture_frame(game, timestamp_ms));
+            self.last_captured_step = step_count;
+        }
+
         let rate = self.header.sample_rate_hz as f32;
         let elapsed_time = game.state().elapsed_time;
         if elapsed_time + SAMPLE_EPSILON >= self.next_sample_index as f32 / rate {
-            self.frames.push(capture_frame(game, timestamp_ms));
-            self.last_captured_step = game.state().step_count;
+            if step_count != self.last_captured_step {
+                self.frames.push(capture_frame(game, timestamp_ms));
+                self.last_captured_step = step_count;
+            }
             self.next_sample_index += 1;
             while self.next_sample_index as f32 / rate <= elapsed_time + SAMPLE_EPSILON {
                 self.next_sample_index += 1;

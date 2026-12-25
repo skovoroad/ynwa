@@ -534,3 +534,98 @@ fn zero_sample_rate_panics() {
     let game = base_game();
     let _ = ReplaySampler::new(&game, 0);
 }
+
+#[test]
+fn stats_change_on_off_grid_step_captures_exact_frame_without_drift() {
+    for change_step in [1u32, 2] {
+        let mut game = base_game();
+        let mut sampler = ReplaySampler::new(&game, DEFAULT_SAMPLE_RATE_HZ);
+
+        for step in 1..=6 {
+            if step == change_step {
+                game.state
+                    .team_stats
+                    .entry(Team::A)
+                    .or_default()
+                    .set("score", 1.0);
+            }
+            game.state.player_states[0].position = Point3D::from_meters(step as f32, 0.0, 50.0);
+            game.step(TIMESTEP);
+            sampler.sample(&game);
+        }
+
+        let replay = sampler.finish(&game);
+        let timestamps: Vec<u32> = replay
+            .frames
+            .iter()
+            .map(|frame| frame.timestamp_ms)
+            .collect();
+        assert_eq!(
+            timestamps,
+            vec![0, elapsed_ms(change_step), elapsed_ms(3), elapsed_ms(6)],
+            "change_step = {change_step}"
+        );
+        let change_frame = &replay.frames[1];
+        assert_eq!(change_frame.timestamp_ms, elapsed_ms(change_step));
+        assert_eq!(
+            change_frame.players[0].x_cm,
+            change_step as i16 * 100,
+            "change_step = {change_step}"
+        );
+        assert_eq!(
+            replay
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    ReplayEvent::StatsSnapshot { timestamp_ms, .. } => Some(*timestamp_ms),
+                    ReplayEvent::StageChange { .. } => None,
+                })
+                .collect::<Vec<_>>(),
+            vec![0, elapsed_ms(change_step)],
+            "change_step = {change_step}"
+        );
+    }
+}
+
+#[test]
+fn stats_change_on_grid_step_captures_single_frame_without_duplicates() {
+    for change_step in [3u32, 6] {
+        let mut game = base_game();
+        let mut sampler = ReplaySampler::new(&game, DEFAULT_SAMPLE_RATE_HZ);
+
+        for step in 1..=6 {
+            if step == change_step {
+                game.state
+                    .team_stats
+                    .entry(Team::B)
+                    .or_default()
+                    .set("score", 1.0);
+            }
+            game.state.player_states[0].position = Point3D::from_meters(step as f32, 0.0, 50.0);
+            game.step(TIMESTEP);
+            sampler.sample(&game);
+        }
+
+        let replay = sampler.finish(&game);
+        let timestamps: Vec<u32> = replay
+            .frames
+            .iter()
+            .map(|frame| frame.timestamp_ms)
+            .collect();
+        assert_eq!(
+            timestamps,
+            vec![0, elapsed_ms(3), elapsed_ms(6)],
+            "change_step = {change_step}"
+        );
+        let change_frame = replay
+            .frames
+            .iter()
+            .find(|frame| frame.timestamp_ms == elapsed_ms(change_step))
+            .expect("frame captured at the stats change step");
+        assert_eq!(
+            change_frame.players[0].x_cm,
+            change_step as i16 * 100,
+            "change_step = {change_step}"
+        );
+    }
+}

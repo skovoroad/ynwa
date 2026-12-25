@@ -12,6 +12,12 @@
     scoreAt,
     type SampledFrame,
   } from '../match/replay';
+  import {
+    FULLTIME_REACTION_DURATION_MS,
+    GOAL_REACTION_DURATION_MS,
+    nextGoalBetween,
+    type ReactionScene,
+  } from '../match/reactions';
   import { renderMatch } from '../match/renderer2d';
   import MatchErrorModal from './MatchErrorModal.svelte';
   import ExitMatchModal from './ExitMatchModal.svelte';
@@ -29,6 +35,7 @@
   let replay = $state<MatchReplay | null>(null);
   let frame = $state<SampledFrame | null>(null);
   let playTimeMs = $state(0);
+  let reaction = $state<ReactionScene | null>(null);
   let errorModalOpen = $state(false);
   let errorMessage = $state('');
   let exitConfirmOpen = $state(false);
@@ -40,6 +47,7 @@
   let requestCounter = 0;
   let rafId: number | null = null;
   let lastFrameTime: number | null = null;
+  let lastTriggeredGoalMs = -1;
   let resizeObserver: ResizeObserver | null = null;
 
   let score = $derived(
@@ -101,7 +109,7 @@
       return;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderMatch(ctx, { replay, frame, size, playTimeMs });
+    renderMatch(ctx, { replay, frame, size, playTimeMs, reaction });
   }
 
   $effect(() => {
@@ -110,6 +118,7 @@
     void replay;
     void frame;
     void playTimeMs;
+    void reaction;
     void canvasEl;
     drawFrame();
   });
@@ -121,9 +130,34 @@
     }
   }
 
+  function enterFinished() {
+    if (!replay) {
+      return;
+    }
+    playbackState = 'finished';
+    const [homeScore, awayScore] = scoreAt(replay, replay.header.duration_ms);
+    if (homeScore === awayScore) {
+      reaction = {
+        kind: 'fulltime',
+        winnerTeam: null,
+        elapsedMs: 0,
+        durationMs: 0,
+      };
+      return;
+    }
+    const winnerTeam = homeScore > awayScore ? 0 : 1;
+    reaction = {
+      kind: 'fulltime',
+      winnerTeam,
+      elapsedMs: 0,
+      durationMs: FULLTIME_REACTION_DURATION_MS,
+    };
+    rafId = requestAnimationFrame(stepPlayback);
+  }
+
   function stepPlayback(now: number) {
     rafId = null;
-    if (playbackState !== 'playing' || !replay) {
+    if (!replay) {
       return;
     }
     if (lastFrameTime === null) {
@@ -131,12 +165,69 @@
     }
     const delta = Math.max(0, now - lastFrameTime);
     lastFrameTime = now;
+
+    if (reaction?.kind === 'goal') {
+      if (playbackState !== 'playing') {
+        return;
+      }
+      const elapsedMs = Math.min(
+        reaction.durationMs,
+        reaction.elapsedMs + delta,
+      );
+      reaction =
+        elapsedMs >= reaction.durationMs ? null : { ...reaction, elapsedMs };
+      rafId = requestAnimationFrame(stepPlayback);
+      return;
+    }
+
+    if (playbackState === 'finished') {
+      if (
+        reaction?.kind === 'fulltime' &&
+        reaction.winnerTeam !== null &&
+        reaction.elapsedMs < reaction.durationMs
+      ) {
+        const elapsedMs = Math.min(
+          reaction.durationMs,
+          reaction.elapsedMs + delta,
+        );
+        reaction = { ...reaction, elapsedMs };
+        if (elapsedMs < reaction.durationMs) {
+          rafId = requestAnimationFrame(stepPlayback);
+        }
+      }
+      return;
+    }
+
+    if (playbackState !== 'playing') {
+      return;
+    }
+
     const duration = replay.header.duration_ms;
-    const nextTime = advancePlayTime(replay, playTimeMs, delta);
-    playTimeMs = nextTime;
-    frame = sampleReplayAt(replay, nextTime);
-    if (nextTime >= duration) {
-      playbackState = 'finished';
+    const candidateTime = advancePlayTime(replay, playTimeMs, delta);
+    const goal = nextGoalBetween(
+      replay,
+      playTimeMs,
+      candidateTime,
+      lastTriggeredGoalMs,
+    );
+    if (goal) {
+      playTimeMs = goal.timestamp_ms;
+      frame = sampleReplayAt(replay, goal.timestamp_ms);
+      lastTriggeredGoalMs = goal.timestamp_ms;
+      reaction = {
+        kind: 'goal',
+        scoringTeam: goal.scoringTeam,
+        elapsedMs: 0,
+        durationMs: GOAL_REACTION_DURATION_MS,
+      };
+      rafId = requestAnimationFrame(stepPlayback);
+      return;
+    }
+
+    playTimeMs = candidateTime;
+    frame = sampleReplayAt(replay, candidateTime);
+    if (candidateTime >= duration) {
+      enterFinished();
       return;
     }
     rafId = requestAnimationFrame(stepPlayback);
@@ -149,7 +240,7 @@
     stopRaf();
     lastFrameTime = null;
     if (replay.header.duration_ms <= 0) {
-      playbackState = 'finished';
+      enterFinished();
       return;
     }
     playbackState = 'playing';
@@ -165,6 +256,8 @@
     replay = null;
     frame = null;
     playTimeMs = 0;
+    reaction = null;
+    lastTriggeredGoalMs = -1;
     errorModalOpen = false;
     errorMessage = '';
 
@@ -176,6 +269,8 @@
         replay = result;
         playTimeMs = 0;
         frame = sampleReplayAt(result, 0);
+        reaction = null;
+        lastTriggeredGoalMs = -1;
         loadState = 'ready';
         beginPlaying();
       })
@@ -210,6 +305,8 @@
     if (playbackState === 'finished') {
       playTimeMs = 0;
       frame = sampleReplayAt(replay, 0);
+      reaction = null;
+      lastTriggeredGoalMs = -1;
       beginPlaying();
       return;
     }

@@ -163,6 +163,51 @@ test('plays a full match from loading through pause, live score, full time, and 
   await expect(badge).toHaveCount(0);
 });
 
+test('pauses at a goal, finishes with a win reaction, and cancels the reaction on immediate replay restart', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, {
+    teams,
+    runMatch: [{ replay: createMockReplay(2000) }],
+  });
+  await page.goto('/');
+  await startMatch(page);
+
+  const playButton = page.getByTestId('match-play-btn');
+  const progress = page.getByTestId('match-progress');
+  await expect(playButton).toHaveText(messages.match.pause);
+
+  await expect(page.getByTestId('match-score')).toHaveText('1 : 2', {
+    timeout: 5000,
+  });
+  await expect(progress).toHaveAttribute('aria-valuenow', '1000');
+  await expect(page.getByTestId('match-clock')).toHaveText('00:01');
+  await expect(
+    page.getByTestId('match-toolbar').getByRole('button'),
+  ).toHaveCount(1);
+  await expect(page.getByTestId('match-fulltime-badge')).toHaveCount(0);
+
+  await expect
+    .poll(async () => Number(await progress.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(1000);
+
+  const badge = page.getByTestId('match-fulltime-badge');
+  await expect(badge).toBeVisible({ timeout: 5000 });
+  await expect(playButton).toHaveText(messages.match.replay);
+  await expect(page.getByTestId('match-clock')).toHaveText('00:02');
+
+  await playButton.click();
+  await expect(playButton).toHaveText(messages.match.pause);
+  await expect(page.getByTestId('match-clock')).toHaveText('00:00');
+  await expect(page.getByTestId('match-score')).toHaveText('0 : 0');
+  await expect(badge).toHaveCount(0);
+
+  await expect(page.getByTestId('match-score')).toHaveText('1 : 2', {
+    timeout: 5000,
+  });
+  await expect(progress).toHaveAttribute('aria-valuenow', '1000');
+});
+
 test('shows styled error modal, dismisses it, and retries via Start', async ({
   page,
 }) => {

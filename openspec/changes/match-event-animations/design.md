@@ -10,7 +10,7 @@
 - Guarantee a `ReplayFrame` is captured on every `StatsSnapshot` change in `ReplaySampler` while staying 100% sport-agnostic.
 - Provide a clean, extensible animation architecture (`reactions.ts` -> `renderer2d.ts` -> `sprites.ts`) so richer multi-frame choreography can be added later without changing `MatchScreen.svelte`.
 - Briefly pause playback (~1.2 s) on each goal to animate scoring (`celebrate`) and conceding (`disappointed`) teams, then resume automatically.
-- Show full-time outcomes on the canvas: calm front-facing stance (`stand_front`) on a draw, and a short (~1.0 s) win/loss animation (`celebrate` vs `collapse`) when there is a winner.
+- Show full-time outcomes on the canvas: calm front-facing stance (`stand_front`) on a draw, and a short (~1.0 s) win/loss animation (`celebrate` vs `disappointed`) when there is a winner.
 
 **Non-Goals:**
 - Adding a new `Goal` event variant to `ynwa-replay-format` (kept sport-agnostic; a future match-event feed change can swap out `goalEvents()` cleanly).
@@ -28,7 +28,7 @@ In `ynwa-recording/src/replay_sampler.rs`:
 ### 2. Extensible reaction layer (`ynwa-app/src/match/reactions.ts`)
 Introduce a pure TypeScript module with zero Svelte/DOM dependencies:
 - `GOAL_REACTION_DURATION_MS = 1200`, `FULLTIME_REACTION_DURATION_MS = 1000`.
-- `export type PlayerPose = 'run' | 'stand_front' | 'celebrate' | 'disappointed' | 'collapse';`
+- `export type PlayerPose = 'run' | 'stand_front' | 'celebrate' | 'disappointed';`
 - `export interface GoalMoment { timestamp_ms: number; scoringTeam: 0 | 1; }`
 - `export type ReactionScene = { kind: 'goal'; scoringTeam: 0 | 1; elapsedMs: number; durationMs: number; } | { kind: 'fulltime'; winnerTeam: 0 | 1 | null; elapsedMs: number; durationMs: number; };`
 - `export interface PlayerReaction { pose: PlayerPose; progress: number; }`
@@ -40,7 +40,7 @@ Introduce a pure TypeScript module with zero Svelte/DOM dependencies:
   - `fulltime`:
     - `scene.winnerTeam === null` -> `{ pose: 'stand_front', progress: 1 }`;
     - `teamIndex === scene.winnerTeam` -> `{ pose: 'celebrate', progress }`;
-    - otherwise -> `{ pose: 'collapse', progress }`.
+    - otherwise -> `{ pose: 'disappointed', progress }`.
 
 **Extensibility:** Future animations only add new poses or sub-phase choreography inside `sprites.ts` (driven by `progress: 0..1`) or new `ReactionScene` variants in `reactions.ts`, without changing `MatchScreen.svelte` or `renderer2d.ts` wiring.
 
@@ -50,7 +50,6 @@ Introduce a pure TypeScript module with zero Svelte/DOM dependencies:
   - `'stand_front'`: front-facing calm standing stance (feet even, arms down at sides, facing camera).
   - `'celebrate'`: `progress < 0.25` turns to front stance; `progress >= 0.25` raises both arms overhead (with a brief subtle hop around `0.35..0.65`, then holding arms raised).
   - `'disappointed'`: `progress < 0.25` turns to front stance; `progress >= 0.25` lowers head/shoulders with arms hanging down.
-  - `'collapse'`: `progress < 0.35` crouching/kneeling intermediate frame; `progress >= 0.35` lying exhausted on the pitch (horizontal pixel-art body + ground shadow).
 - Pass optional `reaction: ReactionScene | null` in `RenderSceneOptions` (`renderer2d.ts`):
   - When `reaction !== null`, pass `resolvePlayerReaction(reaction, player.team_index)` to the sprite renderer and render the ball stationary (`spinPhase` frozen, or `timeSeconds = 0` / frozen at event timestamp) at its frozen position (next to owner if `ball_owner !== null`, else at `frame.ball`).
 
@@ -67,7 +66,7 @@ In `stepPlayback(now)`:
 - **Active `fulltime` reaction:** if `playbackState === 'finished'` and `reaction?.kind === 'fulltime'` and `reaction.winnerTeam !== null`:
   - Advance `reaction.elapsedMs` up to `reaction.durationMs`; stop RAF once `reaction.elapsedMs >= reaction.durationMs` (keeping `reaction` set at `elapsedMs = durationMs` so the final pose remains rendered).
 - **Normal `playing` step:**
-  - Compute `candidateTime = Math.min(duration, playTimeMs + delta)` (compatible with whatever step helper is in place).
+  - Compute `candidateTime = advancePlayTime(replay, playTimeMs, delta)`.
   - Check `const goal = nextGoalBetween(replay, playTimeMs, candidateTime, lastTriggeredGoalMs)`.
   - If `goal`: set `playTimeMs = goal.timestamp_ms`, `frame = sampleReplayAt(replay, goal.timestamp_ms)`, `lastTriggeredGoalMs = goal.timestamp_ms`, `reaction = { kind: 'goal', scoringTeam: goal.scoringTeam, elapsedMs: 0, durationMs: GOAL_REACTION_DURATION_MS }`, and schedule next RAF.
   - Else advance `playTimeMs = candidateTime`, `frame = sampleReplayAt(replay, candidateTime)`.
@@ -92,15 +91,15 @@ Every new module, branch, and edge case is covered by tests tracing to spec requ
 2. **`ynwa-app/src/match/reactions.test.ts`** (traces to `Canvas renders goal and full-time reaction poses...` and `Goal pauses playback briefly...`):
    - Parameterized `goalEvents` tests: 0 goals, home goal, away goal, multiple alternating goals, non-score stat updates ignored, non-`stats_snapshot` events ignored safely.
    - Parameterized `nextGoalBetween` tests: before goal, crossing goal, exact boundary `toMs === goal.timestamp_ms`, already-triggered goal skipped (`lastTriggeredGoalMs`), multiple goals in one delta returns earliest, goal at `duration_ms` ignored in favor of `fulltime`.
-   - Parameterized `resolvePlayerReaction` tests: `null` scene, `goal` (scoring vs conceding team), `fulltime` (draw -> `stand_front` for both teams, home win -> `celebrate`/`collapse`, away win -> `collapse`/`celebrate`), progress clamping `[0, 1]`.
+   - Parameterized `resolvePlayerReaction` tests: `null` scene, `goal` (scoring vs conceding team), `fulltime` (draw -> `stand_front` for both teams, home win -> `celebrate`/`disappointed`, away win -> `disappointed`/`celebrate`), progress clamping `[0, 1]`.
 3. **`ynwa-app/src/match/renderer2d.test.ts` (and/or `sprites.test.ts`)** (traces to `Canvas renders goal and full-time reaction poses...`):
    - Rendering with `reaction = null` preserves running sprite behavior.
-   - Rendering with `goal` (`progress = 0` and `progress = 1`), `fulltime` draw (`stand_front`), and `fulltime` win/loss (`progress = 0.2` intermediate and `progress = 1` final `celebrate` / `collapse`) draws distinct geometry without throwing and keeps the ball stationary.
+   - Rendering with `goal` (`progress = 0` and `progress = 1`), `fulltime` draw (`stand_front`), and `fulltime` win/loss (`progress = 0.2` intermediate and `progress = 1` final `celebrate` / `disappointed`) draws distinct geometry without throwing and keeps the ball stationary.
 4. **`ynwa-app/src/components/MatchScreen.test.ts`** (traces to `Goal pauses playback briefly...` and `Full-time renders draw stance or short win-loss reaction...`):
    - Crossing a goal clamps `playTimeMs` to `goal.timestamp_ms`, updates the scoreboard, adds no extra goal badge in the toolbar, holds `playTimeMs` fixed across RAF ticks during `GOAL_REACTION_DURATION_MS`, and resumes advancing `playTimeMs` automatically afterward without re-triggering the same goal.
    - Pausing and resuming via button / `Space` mid-goal-reaction freezes `reaction.elapsedMs` and completes the remaining reaction upon resume.
    - Full-time draw transitions to `finished`, triggers one draw in `stand_front`, and does not schedule further RAF frames.
    - Full-time win/loss transitions to `finished`, runs RAF for `FULLTIME_REACTION_DURATION_MS`, stops RAF once complete, and allows immediate restart via "↺ Повтор" or `Space` both during and after the animation (resetting `reaction` and `lastTriggeredGoalMs` so goals trigger again on replay).
-5. **Frontend E2E tests (`ynwa-app/tests/e2e/`)**:
+5. **Frontend E2E tests (`ynwa-app/e2e/`)**:
    - Verify full-time completion and replay restart flow remain responsive and deterministic under the new reaction lifecycle using `data-testid` selectors and i18n dictionary references.
 

@@ -787,3 +787,120 @@ describe('renderMatch runner gait and vertical views', () => {
     expect(headSkin(faces.get('back')!)).toHaveLength(0);
   });
 });
+
+describe('renderMatch reaction scenes', () => {
+  function renderReactionScene(options: {
+    reaction?: import('./reactions').ReactionScene | null;
+    playTimeMs?: number;
+    facing?: 'left' | 'right' | 'front' | 'back';
+    players?: MatchReplay['header']['players'];
+  }) {
+    const header = headerWith({
+      players: options.players ?? [{ team_index: 0, number: 8, name: 'Home 8' }],
+    });
+    const replay: MatchReplay = { header, frames: [], events: [] };
+    const frame: SampledFrame = {
+      players: (options.players ?? [{ team_index: 0, number: 8, name: 'Home 8' }]).map(
+        (_, index) => ({
+          x_cm: 300 + index * 200,
+          z_cm: 500 + index * 200,
+          facing: options.facing ?? 'right',
+          phase: 1 as const,
+          stride: 0 as const,
+        }),
+      ),
+      ball: { x_cm: 600, z_cm: 1200 },
+      ball_owner: null,
+    };
+    const { ctx, calls } = createMockContext();
+    renderMatch(ctx, {
+      replay,
+      frame,
+      size: BASE_SIZE,
+      playTimeMs: options.playTimeMs ?? 0,
+      reaction: options.reaction,
+    });
+    return calls;
+  }
+
+  function playerCalls(calls: RecordedCall[]) {
+    return callsMatching(
+      calls,
+      (call) =>
+        call.op === 'fillRect' &&
+        [HOME_COLOR, AWAY_COLOR, '#f1c27d', '#d8a466', '#1e293b'].includes(
+          call.fillStyle,
+        ),
+    );
+  }
+
+  it('overrides running facings with stand_front on a full-time draw', () => {
+    const reaction = {
+      kind: 'fulltime' as const,
+      winnerTeam: null,
+      elapsedMs: 0,
+      durationMs: 0,
+    };
+    const left = renderReactionScene({ reaction, facing: 'left' });
+    const right = renderReactionScene({ reaction, facing: 'right' });
+
+    expect(playerCalls(left)).toEqual(playerCalls(right));
+  });
+
+  it('renders distinct scoring celebrate and conceding disappointed poses on a goal', () => {
+    const players = [
+      { team_index: 0, number: 8, name: 'Home 8' },
+      { team_index: 1, number: 9, name: 'Away 9' },
+    ];
+    const scoring = renderReactionScene({
+      players: [players[0]],
+      reaction: {
+        kind: 'goal',
+        scoringTeam: 0,
+        elapsedMs: 600,
+        durationMs: 1200,
+      },
+    });
+    const conceding = renderReactionScene({
+      players: [players[0]],
+      reaction: {
+        kind: 'goal',
+        scoringTeam: 1,
+        elapsedMs: 600,
+        durationMs: 1200,
+      },
+    });
+
+    expect(playerCalls(scoring)).not.toEqual(playerCalls(conceding));
+  });
+
+  it('keeps the ball stationary and spin-free during an active reaction scene', () => {
+    const reaction = {
+      kind: 'fulltime' as const,
+      winnerTeam: null,
+      elapsedMs: 0,
+      durationMs: 0,
+    };
+    const ballPanels = (calls: RecordedCall[]) =>
+      callsMatching(
+        calls,
+        (call) => call.op === 'fillRect' && call.fillStyle === '#0f172a',
+      ).map((call) => call.args);
+
+    const activeEarly = ballPanels(
+      renderReactionScene({ players: [], reaction, playTimeMs: 0 }),
+    );
+    const activeLater = ballPanels(
+      renderReactionScene({ players: [], reaction, playTimeMs: 250 }),
+    );
+    const runningEarly = ballPanels(
+      renderReactionScene({ players: [], reaction: null, playTimeMs: 0 }),
+    );
+    const runningLater = ballPanels(
+      renderReactionScene({ players: [], reaction: null, playTimeMs: 250 }),
+    );
+
+    expect(activeEarly).toEqual(activeLater);
+    expect(runningEarly).not.toEqual(runningLater);
+  });
+});

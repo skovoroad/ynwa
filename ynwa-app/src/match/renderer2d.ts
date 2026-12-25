@@ -1,9 +1,11 @@
 import type { MatchReplay, ReplayZone, ReplayZoneGeometry } from '../api/types';
 import type { PitchSize } from './layout';
 import type { PlayerFacing, SampledFrame } from './replay';
+import { resolvePlayerReaction, type ReactionScene } from './reactions';
 import {
   ballRadius,
   drawBallSprite,
+  drawPlayerPose,
   drawRunnerSprite,
   playerKitColor,
   runnerPixelSize,
@@ -31,6 +33,7 @@ export interface RenderSceneOptions {
   frame: SampledFrame | null;
   size: PitchSize;
   playTimeMs?: number;
+  reaction?: ReactionScene | null;
 }
 
 interface Projection {
@@ -329,6 +332,7 @@ function drawEntities(
   size: PitchSize,
   projection: Projection,
   playTimeMs: number,
+  reaction: ReactionScene | null,
 ): void {
   const cellSize = Math.min(
     size.pitchW / GRID_COLUMNS,
@@ -336,7 +340,7 @@ function drawEntities(
   );
   const px = runnerPixelSize(cellSize);
   const bR = ballRadius(cellSize);
-  const timeSeconds = playTimeMs / 1000;
+  const timeSeconds = reaction !== null ? 0 : playTimeMs / 1000;
   const font = monoFont();
 
   replay.header.players.forEach((player, index) => {
@@ -348,20 +352,29 @@ function drawEntities(
       player.team_index === 0
         ? player.number % 2
         : (player.number + 1) % 2;
-    drawRunnerSprite(
-      ctx,
-      projection.x(sampled.z_cm),
-      projection.y(sampled.x_cm),
-      {
-        shirtColor: playerKitColor(player.team_index, player.number),
-        number: player.number,
-        phaseOffset,
-        facing: sampled.facing,
-        px,
-        stride: sampled.stride,
-        monoFont: font,
-      },
-    );
+    const x = projection.x(sampled.z_cm);
+    const y = projection.y(sampled.x_cm);
+    const spriteOptions = {
+      shirtColor: playerKitColor(player.team_index, player.number),
+      number: player.number,
+      phaseOffset,
+      facing: sampled.facing,
+      px,
+      stride: sampled.stride,
+      monoFont: font,
+    };
+    const reactionPose = reaction
+      ? resolvePlayerReaction(reaction, player.team_index)
+      : null;
+    if (reactionPose) {
+      drawPlayerPose(ctx, x, y, {
+        ...spriteOptions,
+        pose: reactionPose.pose,
+        progress: reactionPose.progress,
+      });
+    } else {
+      drawRunnerSprite(ctx, x, y, spriteOptions);
+    }
   });
 
   const owner =
@@ -391,7 +404,7 @@ export function renderMatch(
   ctx: CanvasRenderingContext2D,
   options: RenderSceneOptions,
 ): void {
-  const { replay, frame, size, playTimeMs = 0 } = options;
+  const { replay, frame, size, playTimeMs = 0, reaction = null } = options;
   if (size.width <= 0 || size.height <= 0) {
     return;
   }
@@ -407,6 +420,6 @@ export function renderMatch(
   drawLabels(ctx, size);
 
   if (replay && frame) {
-    drawEntities(ctx, replay, frame, size, projection, playTimeMs);
+    drawEntities(ctx, replay, frame, size, projection, playTimeMs, reaction);
   }
 }

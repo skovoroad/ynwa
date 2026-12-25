@@ -1,4 +1,5 @@
 import type { PlayerFacing } from './replay';
+import type { PlayerPose } from './reactions';
 
 export const HOME_COLOR = '#ef4444';
 export const AWAY_COLOR = '#38bdf8';
@@ -14,6 +15,11 @@ export interface RunnerSpriteOptions {
   px: number;
   stride: 0 | 1;
   monoFont: string;
+}
+
+export interface PoseSpriteOptions extends RunnerSpriteOptions {
+  pose: PlayerPose;
+  progress: number;
 }
 
 export function runnerPixelSize(cellSize: number): number {
@@ -209,6 +215,150 @@ export function drawRunnerSprite(
     );
   } else {
     drawSideRunner(ctx, ix, iy, step, options);
+  }
+  drawNumberSuperscript(
+    ctx,
+    ix,
+    iy,
+    options.number,
+    options.px,
+    options.monoFont,
+  );
+}
+
+function frontRect(
+  ctx: CanvasRenderingContext2D,
+  ix: number,
+  iy: number,
+  px: number,
+  lx: number,
+  ly: number,
+  lw: number,
+  lh: number,
+  color: string,
+): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(
+    Math.round(ix + lx * px),
+    Math.round(iy + ly * px),
+    Math.round(lw * px),
+    Math.round(lh * px),
+  );
+}
+
+function drawFrontHead(
+  ctx: CanvasRenderingContext2D,
+  ix: number,
+  iy: number,
+  px: number,
+  headOffsetY: number,
+): void {
+  frontRect(ctx, ix, iy, px, -1.4, -4.8 + headOffsetY, 2.8, 2.8, '#061022');
+  frontRect(ctx, ix, iy, px, -1.0, -4.4 + headOffsetY, 2.0, 2.0, '#f1c27d');
+  frontRect(ctx, ix, iy, px, -1.2, -4.6 + headOffsetY, 2.4, 0.9, '#1e293b');
+  frontRect(ctx, ix, iy, px, -1.2, -4.0 + headOffsetY, 0.4, 1.2, '#1e293b');
+  frontRect(ctx, ix, iy, px, 0.8, -4.0 + headOffsetY, 0.4, 1.2, '#1e293b');
+  frontRect(ctx, ix, iy, px, -0.6, -3.6 + headOffsetY, 0.5, 0.5, '#061022');
+  frontRect(ctx, ix, iy, px, 0.1, -3.6 + headOffsetY, 0.5, 0.5, '#061022');
+}
+
+function drawStandingFront(
+  ctx: CanvasRenderingContext2D,
+  ix: number,
+  iy: number,
+  options: RunnerSpriteOptions,
+): void {
+  const { px, shirtColor } = options;
+  frontRect(ctx, ix, iy, px, -1.5, 2.1, 1.2, 1.8, '#d8a466');
+  frontRect(ctx, ix, iy, px, -1.7, 3.6, 1.5, 0.8, '#0f172a');
+  frontRect(ctx, ix, iy, px, 0.3, 2.1, 1.2, 1.8, '#f1c27d');
+  frontRect(ctx, ix, iy, px, 0.2, 3.6, 1.5, 0.8, '#0f172a');
+  frontRect(ctx, ix, iy, px, -2.0, -2.0, 4.0, 3.5, '#061022');
+  frontRect(ctx, ix, iy, px, -1.6, -1.6, 3.2, 2.8, shirtColor);
+  frontRect(ctx, ix, iy, px, -1.8, 1.2, 3.6, 1.4, '#0f172a');
+  frontRect(ctx, ix, iy, px, -2.6, -1.0, 1.0, 1.2, shirtColor);
+  frontRect(ctx, ix, iy, px, -2.6, -0.2, 0.9, 1.4, '#f1c27d');
+  frontRect(ctx, ix, iy, px, 1.6, -1.0, 1.0, 1.2, shirtColor);
+  frontRect(ctx, ix, iy, px, 1.7, -0.2, 0.9, 1.4, '#f1c27d');
+  drawFrontHead(ctx, ix, iy, px, 0);
+}
+
+function drawCelebrating(
+  ctx: CanvasRenderingContext2D,
+  ix: number,
+  iy: number,
+  options: PoseSpriteOptions,
+): void {
+  if (options.progress < 0.25) {
+    drawStandingFront(ctx, ix, iy, options);
+    return;
+  }
+  const hop =
+    options.progress >= 0.35 && options.progress <= 0.65 ? options.px : 0;
+  const shiftedIy = iy - hop;
+  const { px, shirtColor } = options;
+  frontRect(ctx, ix, shiftedIy, px, -1.5, 2.1, 1.2, 1.8, '#d8a466');
+  frontRect(ctx, ix, shiftedIy, px, -1.7, 3.6, 1.5, 0.8, '#0f172a');
+  frontRect(ctx, ix, shiftedIy, px, 0.3, 2.1, 1.2, 1.8, '#f1c27d');
+  frontRect(ctx, ix, shiftedIy, px, 0.2, 3.6, 1.5, 0.8, '#0f172a');
+  frontRect(ctx, ix, shiftedIy, px, -2.0, -2.0, 4.0, 3.5, '#061022');
+  frontRect(ctx, ix, shiftedIy, px, -1.6, -1.6, 3.2, 2.8, shirtColor);
+  frontRect(ctx, ix, shiftedIy, px, -1.8, 1.2, 3.6, 1.4, '#0f172a');
+  frontRect(ctx, ix, shiftedIy, px, -2.9, -3.8, 1.0, 1.5, shirtColor);
+  frontRect(ctx, ix, shiftedIy, px, -2.9, -5.0, 1.0, 1.4, '#f1c27d');
+  frontRect(ctx, ix, shiftedIy, px, 1.9, -3.8, 1.0, 1.5, shirtColor);
+  frontRect(ctx, ix, shiftedIy, px, 1.9, -5.0, 1.0, 1.4, '#f1c27d');
+  drawFrontHead(ctx, ix, shiftedIy, px, 0);
+}
+
+function drawDisappointed(
+  ctx: CanvasRenderingContext2D,
+  ix: number,
+  iy: number,
+  options: PoseSpriteOptions,
+): void {
+  if (options.progress < 0.25) {
+    drawStandingFront(ctx, ix, iy, options);
+    return;
+  }
+  const { px, shirtColor } = options;
+  frontRect(ctx, ix, iy, px, -1.5, 2.1, 1.2, 1.8, '#d8a466');
+  frontRect(ctx, ix, iy, px, -1.7, 3.6, 1.5, 0.8, '#0f172a');
+  frontRect(ctx, ix, iy, px, 0.3, 2.1, 1.2, 1.8, '#f1c27d');
+  frontRect(ctx, ix, iy, px, 0.2, 3.6, 1.5, 0.8, '#0f172a');
+  frontRect(ctx, ix, iy, px, -2.0, -1.5, 4.0, 3.2, '#061022');
+  frontRect(ctx, ix, iy, px, -1.6, -1.1, 3.2, 2.6, shirtColor);
+  frontRect(ctx, ix, iy, px, -1.8, 1.3, 3.6, 1.3, '#0f172a');
+  frontRect(ctx, ix, iy, px, -2.6, -0.5, 1.0, 1.2, shirtColor);
+  frontRect(ctx, ix, iy, px, -2.6, 0.3, 0.9, 1.5, '#f1c27d');
+  frontRect(ctx, ix, iy, px, 1.6, -0.5, 1.0, 1.2, shirtColor);
+  frontRect(ctx, ix, iy, px, 1.7, 0.3, 0.9, 1.5, '#f1c27d');
+  drawFrontHead(ctx, ix, iy, px, 0.8);
+}
+
+export function drawPlayerPose(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  options: PoseSpriteOptions,
+): void {
+  if (options.pose === 'run') {
+    drawRunnerSprite(ctx, cx, cy, options);
+    return;
+  }
+  const ix = Math.round(cx);
+  const iy = Math.round(cy);
+  drawRunnerShadow(ctx, ix, iy, options.px);
+  switch (options.pose) {
+    case 'stand_front':
+      drawStandingFront(ctx, ix, iy, options);
+      break;
+    case 'celebrate':
+      drawCelebrating(ctx, ix, iy, options);
+      break;
+    case 'disappointed':
+      drawDisappointed(ctx, ix, iy, options);
+      break;
   }
   drawNumberSuperscript(
     ctx,
