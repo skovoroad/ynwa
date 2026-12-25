@@ -913,7 +913,7 @@ test('save_team error injection shows a localized modal and preserves the draft 
   expect(await getCheckTeamCalls(page)).toHaveLength(1);
 });
 
-test('right skills inspector renders compact team budget and 5 two-row skill rows with 50 interactive cubes and no edit button', async ({
+test('right skills inspector renders compact team budget and 5 two-row skill rows with 50 interactive cubes inside the three-section accordion', async ({
   page,
 }) => {
   const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
@@ -925,17 +925,45 @@ test('right skills inspector renders compact team budget and 5 two-row skill row
   await page.goto('/');
   await openEditor(page);
 
-  const inspector = page.getByTestId('inspector-skills-pane');
+  const inspector = page.getByTestId('inspector-accordion');
   await expect(inspector).toBeVisible();
-  await expect(
-    inspector.locator('[data-testid="inspector-skills-section"]'),
-  ).toHaveCount(1);
+  const sections = inspector.locator(
+    '[data-testid="inspector-skills-section"], [data-testid^="inspector-help-section-"]',
+  );
+  await expect(sections).toHaveCount(3);
+  expect(
+    await sections.evaluateAll((sectionEls) =>
+      sectionEls.map((section) => section.getAttribute('data-testid')),
+    ),
+  ).toEqual([
+    'inspector-skills-section',
+    'inspector-help-section-stdlib',
+    'inspector-help-section-language',
+  ]);
   await expect(page.getByTestId('inspector-skills-header')).toHaveAttribute(
     'aria-expanded',
     'true',
   );
   await expect(page.getByTestId('inspector-skills-title')).toHaveText(
     messages.editor.skills.sectionTitle(1),
+  );
+  await expect(page.getByTestId('inspector-help-header-stdlib')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(
+    page.getByTestId('inspector-help-header-language'),
+  ).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('inspector-help-title-stdlib')).toHaveText(
+    messages.editor.help[0].title,
+  );
+  await expect(page.getByTestId('inspector-help-title-language')).toHaveText(
+    messages.editor.help[1].title,
+  );
+  await expect(page.getByTestId('inspector-help-body-stdlib')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-help-body-language')).toHaveCount(0);
+  await expect(page.getByTestId('editor-toolbar').getByRole('button')).toHaveCount(
+    4,
   );
 
   const budget = page.getByTestId('inspector-team-budget');
@@ -989,8 +1017,98 @@ test('right skills inspector renders compact team budget and 5 two-row skill row
     ).toBe(getSkillColor(value));
   }
 
-  await expect(inspector.getByRole('button')).toHaveCount(51);
+  await expect(inspector.getByRole('button')).toHaveCount(53);
   await expect(inspector.locator('textarea, input, select')).toHaveCount(0);
+});
+
+test('help inspector sections expand with localized reference content and selectable text and preserve open state across rail collapse', async ({
+  page,
+}) => {
+  const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
+  await mockTauriTeams(page, {
+    teams,
+    getTeam: [{ team: teamDetails }],
+    checkTeam: [{ result: cleanCheckResult }],
+  });
+  await page.goto('/');
+  await openEditor(page);
+
+  const stdlibHeader = page.getByTestId('inspector-help-header-stdlib');
+  const languageHeader = page.getByTestId('inspector-help-header-language');
+  await stdlibHeader.click();
+  await languageHeader.click();
+  await expect(page.getByTestId('inspector-skills-header')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(stdlibHeader).toHaveAttribute('aria-expanded', 'true');
+  await expect(languageHeader).toHaveAttribute('aria-expanded', 'true');
+
+  for (const doc of messages.editor.help) {
+    const body = page.getByTestId(`inspector-help-body-${doc.id}`);
+    await expect(body).toBeVisible();
+    expect(
+      await body
+        .getByTestId('inspector-help-group-title')
+        .evaluateAll((titleEls) =>
+          titleEls.map((titleEl) => titleEl.textContent?.trim() ?? ''),
+        ),
+    ).toEqual(doc.groups.map((group) => group.title));
+  }
+
+  const stdlibBody = page.getByTestId('inspector-help-body-stdlib');
+  const firstEntry = messages.editor.help[0].groups
+    .flatMap((group) => group.blocks)
+    .flatMap((block) => (block.kind === 'entries' ? block.items : []))[0];
+  expect(firstEntry).toBeDefined();
+  await expect(
+    stdlibBody.getByTestId('inspector-help-entry-signature').first(),
+  ).toHaveText(firstEntry!.signature);
+  await expect(
+    stdlibBody.getByTestId('inspector-help-entry-description').first(),
+  ).not.toBeEmpty();
+
+  const languageBody = page.getByTestId('inspector-help-body-language');
+  const firstCodeBlock = messages.editor.help[1].groups
+    .flatMap((group) => group.blocks)
+    .find((block) => block.kind === 'code');
+  expect(firstCodeBlock?.kind).toBe('code');
+  if (firstCodeBlock?.kind === 'code') {
+    const codeBlock = languageBody.getByTestId('inspector-help-code').first();
+    await expect(codeBlock).toBeVisible();
+    expect(await codeBlock.locator('code').textContent()).toBe(
+      firstCodeBlock.code,
+    );
+    expect(
+      await codeBlock.evaluate((el) => getComputedStyle(el).overflowX),
+    ).toBe('auto');
+  }
+
+  expect(
+    await stdlibBody.evaluate((el) => getComputedStyle(el).userSelect),
+  ).toBe('text');
+  expect(
+    await stdlibBody
+      .getByTestId('inspector-help-entry-description')
+      .first()
+      .evaluate((el) => getComputedStyle(el).userSelect),
+  ).toBe('text');
+
+  await page.getByTestId('editor-collapse-inspector-btn').click();
+  await expect(page.getByTestId('inspector-accordion')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-help-body-stdlib')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-help-body-language')).toHaveCount(0);
+
+  await page.getByTestId('editor-expand-inspector-btn').click();
+  await expect(page.getByTestId('inspector-help-header-stdlib')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(
+    page.getByTestId('inspector-help-header-language'),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('inspector-help-body-stdlib')).toBeVisible();
+  await expect(page.getByTestId('inspector-help-body-language')).toBeVisible();
 });
 
 test('selecting a pitch player and clicking the on_ball taker badge updates the skills inspector', async ({
@@ -1085,14 +1203,14 @@ test('skills accordion toggles independently and right panel collapse hides and 
   const collapseButton = page.getByTestId('editor-collapse-inspector-btn');
   await expect(collapseButton).toHaveText('»');
   await collapseButton.click();
-  await expect(page.getByTestId('inspector-skills-pane')).toHaveCount(0);
+  await expect(page.getByTestId('inspector-accordion')).toHaveCount(0);
   await expect(page.getByTestId('inspector-skills-title')).toHaveCount(0);
 
   const expandButton = page.getByTestId('editor-expand-inspector-btn');
   await expect(expandButton).toBeVisible();
   await expect(expandButton).toHaveText('«');
   await expandButton.click();
-  await expect(page.getByTestId('inspector-skills-pane')).toBeVisible();
+  await expect(page.getByTestId('inspector-accordion')).toBeVisible();
   await expect(page.getByTestId('inspector-skills-title')).toHaveText(
     messages.editor.skills.sectionTitle(9),
   );

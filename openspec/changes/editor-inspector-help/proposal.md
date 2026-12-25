@@ -10,7 +10,7 @@ Players writing FootballScript AI in the Team Editor frequently need to look up 
   1. **`Справка::Библиотека`** (standard library cheatsheet — globals, built-in functions, `decision:` actions, `order by` keys), collapsed by default.
   2. **`Справка::FootballScript`** (language quick guide — comments & literals, variables, operators, functions & globals, `if`/`for`, `decision:`, `block`/`use`), collapsed by default.
 - Support independent **multi-open** toggling across all three inspector sections (`Скиллы · #NN`, `Справка::Библиотека`, `Справка::FootballScript`) within the shared vertical scroll of `.inspector-accordion`.
-- Store both documents as typed, localized structured data under `ynwa-app/src/i18n/docs/` (`types.ts` + `ru.ts`, wired into `src/i18n/ru.ts`), preserving the full content of both source documents while reformatting wide multi-column tables into compact narrow-column cards/lists (`220–280 px`+) with horizontally scrollable code blocks (`overflow-x: auto`).
+- Store both documents as typed, localized structured data under `ynwa-app/src/i18n/docs/` (`types.ts` + `ru.ts`, wired into `src/i18n/ru.ts`), preserving the full content of both source documents while reformatting wide multi-column tables into compact narrow-column indented lists (`220–280 px`+) with horizontally scrollable code blocks (`overflow-x: auto`).
 - Keep the help UI clean and minimal (no search input, no per-snippet copy buttons, no toolbar help button), while enabling `user-select: text` inside the help bodies so users can select and copy identifiers or code snippets to the clipboard.
 - Remove the superseded Markdown files `context/footballscript_stdlib_cheatsheet.md` and `context/footballscript_quick_guide.md` so the localized i18n data is the single source of truth.
 
@@ -35,9 +35,9 @@ Players writing FootballScript AI in the Team Editor frequently need to look up 
 
 - `ynwa-app`:
   - New `src/i18n/docs/types.ts` and `src/i18n/docs/ru.ts`, wired into `src/i18n/ru.ts`.
-  - New `src/components/HelpInspectorSections.svelte` (and `HelpInspectorSections.test.ts`), rendered inside `.inspector-accordion` alongside `SkillsInspectorPane` (or composed via `EditorScreen.svelte`).
-  - Styling in `src/styles/editor.css` for compact help cards, inline code, `<pre>` horizontal scroll, and `user-select: text`.
-  - Updated tests in `src/components/SkillsInspectorPane.test.ts`, `src/components/EditorScreen.test.ts`, and `e2e/team-editor.spec.ts`.
+  - New `src/components/HelpInspectorSections.svelte` and `HelpInspectorSections.test.ts`, composed with `SkillsInspectorPane` inside the shared `.inspector-accordion` in `EditorScreen.svelte` (`SkillsInspectorPane.svelte` now renders only its skills section).
+  - Styling in `src/styles/editor.css` for compact indented help entries, inline code, `<pre>` horizontal scroll, and `user-select: text`.
+  - New tests in `src/i18n/docs/inlineText.test.ts` and `src/components/HelpInspectorSections.test.ts`; updated tests in `src/components/EditorScreen.test.ts` and `e2e/team-editor.spec.ts`.
 - Repository docs: delete `context/footballscript_stdlib_cheatsheet.md` and `context/footballscript_quick_guide.md`.
 - No backend, IPC, or npm dependency changes.
 

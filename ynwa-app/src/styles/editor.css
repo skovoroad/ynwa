@@ -422,6 +422,148 @@
   color: #061018;
 }
 
+.inspector-sec-help .inspector-sec-header {
+  border-left: 3px solid var(--ide-accent-border);
+}
+
+.inspector-help-body {
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #090d12;
+  border-top: 1px solid var(--hairline);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  min-width: 0;
+  user-select: text;
+}
+
+.inspector-help-body * {
+  user-select: text;
+}
+
+.inspector-help-intro,
+.inspector-help-paragraph {
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inspector-help-group-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ide-accent-text);
+  overflow-wrap: anywhere;
+}
+
+.inspector-help-heading {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-bullets {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-inline-code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: #131b24;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-body strong {
+  color: var(--text-primary);
+}
+
+.inspector-help-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.inspector-help-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 8px;
+  min-width: 0;
+}
+
+.inspector-help-entry-signature {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-entry-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-entry-description {
+  margin: 0;
+  padding-left: 8px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.inspector-help-code {
+  margin: 0;
+  padding: 6px 7px;
+  max-width: 100%;
+  overflow-x: auto;
+  background: #05090e;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.inspector-help-code code {
+  font-family: inherit;
+  white-space: pre;
+}
+
 .modal-editor-error,
 .modal-editor-confirm {
   width: 460px;

@@ -1584,7 +1584,7 @@ describe('EditorScreen code editor integration', () => {
     expect(centerPane.children).toHaveLength(1);
     expect(within(centerPane).getByTestId('code-editor-pane')).toBeTruthy();
     expect(rightBody.children).toHaveLength(1);
-    expect(within(rightBody).getByTestId('inspector-skills-pane')).toBeTruthy();
+    expect(within(rightBody).getByTestId('inspector-accordion')).toBeTruthy();
     expect(
       within(rightBody).getByTestId('inspector-skills-title').textContent?.trim(),
     ).toBe(messages.editor.skills.sectionTitle(1));
@@ -1880,7 +1880,7 @@ describe('EditorScreen skills inspector integration', () => {
 
     const rightBody = screen.getByTestId('editor-right-body');
     expect(rightBody.children).toHaveLength(1);
-    expect(within(rightBody).getByTestId('inspector-skills-pane')).toBeTruthy();
+    expect(within(rightBody).getByTestId('inspector-accordion')).toBeTruthy();
     expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(5);
     expectInspectorFor(1);
     view.unmount();
@@ -1926,7 +1926,7 @@ describe('EditorScreen skills inspector integration', () => {
     await fireEvent.click(revertButton());
     await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
 
-    expect(screen.getByTestId('inspector-skills-pane')).toBeTruthy();
+    expect(screen.getByTestId('inspector-accordion')).toBeTruthy();
     expectInspectorFor(9);
     view.unmount();
   });
@@ -1940,13 +1940,142 @@ describe('EditorScreen skills inspector integration', () => {
     expectInspectorFor(9);
 
     await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
-    expect(screen.queryByTestId('inspector-skills-pane')).toBeNull();
+    expect(screen.queryByTestId('inspector-accordion')).toBeNull();
     expect(screen.queryByTestId('inspector-skills-title')).toBeNull();
 
     await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
-    expect(screen.getByTestId('inspector-skills-pane')).toBeTruthy();
+    expect(screen.getByTestId('inspector-accordion')).toBeTruthy();
     expectInspectorFor(9);
     expect(screen.getAllByTestId(/^inspector-skill-row-/)).toHaveLength(5);
+    view.unmount();
+  });
+
+  it('renders skills and both collapsed help sections in order without a toolbar help button', async () => {
+    const view = await renderLoaded();
+
+    const rightBody = screen.getByTestId('editor-right-body');
+    expect(rightBody.children).toHaveLength(1);
+    const accordion = screen.getByTestId('inspector-accordion');
+    expect(accordion.parentElement).toBe(rightBody);
+
+    const sections = Array.from(
+      accordion.querySelectorAll<HTMLElement>(
+        '[data-testid="inspector-skills-section"], [data-testid^="inspector-help-section-"]',
+      ),
+    );
+    expect(sections.map((section) => section.dataset.testid)).toEqual([
+      'inspector-skills-section',
+      'inspector-help-section-stdlib',
+      'inspector-help-section-language',
+    ]);
+    expect(
+      screen.getByTestId('inspector-skills-header').getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(
+      screen.getByTestId('inspector-skills-title').textContent?.trim(),
+    ).toBe(messages.editor.skills.sectionTitle(1));
+    expect(
+      screen.getByTestId('inspector-help-title-stdlib').textContent?.trim(),
+    ).toBe(messages.editor.help[0].title);
+    expect(
+      screen.getByTestId('inspector-help-title-language').textContent?.trim(),
+    ).toBe(messages.editor.help[1].title);
+    expect(
+      screen.getByTestId('inspector-help-header-stdlib').getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(
+      screen.getByTestId('inspector-help-header-language').getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(screen.queryByTestId('inspector-help-body-stdlib')).toBeNull();
+    expect(screen.queryByTestId('inspector-help-body-language')).toBeNull();
+    expect(accordion.querySelectorAll('input, textarea, select')).toHaveLength(0);
+
+    const toolbar = screen.getByTestId('editor-toolbar');
+    const toolbarButtons = within(toolbar).getAllByRole('button');
+    expect(toolbarButtons).toHaveLength(4);
+    expect(toolbarButtons.map((button) => button.textContent?.trim())).toEqual([
+      messages.editor.check,
+      messages.editor.save,
+      messages.editor.revert,
+      messages.editor.back,
+    ]);
+    view.unmount();
+  });
+
+  it('multi-opens skills and both help sections independently', async () => {
+    const view = await renderLoaded();
+    const skillsHeader = screen.getByTestId('inspector-skills-header');
+    const stdlibHeader = screen.getByTestId('inspector-help-header-stdlib');
+    const languageHeader = screen.getByTestId('inspector-help-header-language');
+
+    await fireEvent.click(stdlibHeader);
+    await fireEvent.click(languageHeader);
+    expect(skillsHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(stdlibHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(languageHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('inspector-team-budget')).toBeTruthy();
+    expect(screen.getByTestId('inspector-help-body-stdlib')).toBeTruthy();
+    expect(screen.getByTestId('inspector-help-body-language')).toBeTruthy();
+
+    await fireEvent.click(skillsHeader);
+    expect(skillsHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('inspector-team-budget')).toBeNull();
+    expect(stdlibHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(languageHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('inspector-help-body-stdlib')).toBeTruthy();
+    expect(screen.getByTestId('inspector-help-body-language')).toBeTruthy();
+
+    await fireEvent.click(stdlibHeader);
+    expect(stdlibHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('inspector-help-body-stdlib')).toBeNull();
+    expect(languageHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('inspector-help-body-language')).toBeTruthy();
+
+    await fireEvent.click(languageHeader);
+    expect(languageHeader.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('inspector-help-body-language')).toBeNull();
+    view.unmount();
+  });
+
+  it('updates skills on player switch without closing open help sections', async () => {
+    const view = await renderLoaded();
+    const stdlibHeader = screen.getByTestId('inspector-help-header-stdlib');
+    const languageHeader = screen.getByTestId('inspector-help-header-language');
+    await fireEvent.click(stdlibHeader);
+    await fireEvent.click(languageHeader);
+
+    const canvas = screen.getByTestId('tactical-pitch-canvas');
+    await pitchPointer(canvas, 'pointerDown', { c: 2, r: 20 });
+    await pitchPointer(canvas, 'pointerUp', { c: 2, r: 20 });
+    expect(canvas.getAttribute('data-selected-player')).toBe('9');
+    expectInspectorFor(9);
+
+    expect(stdlibHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(languageHeader.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('inspector-help-body-stdlib')).toBeTruthy();
+    expect(screen.getByTestId('inspector-help-body-language')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('preserves open help sections across right panel collapse and expand', async () => {
+    const view = await renderLoaded();
+    await fireEvent.click(screen.getByTestId('inspector-help-header-stdlib'));
+    await fireEvent.click(screen.getByTestId('inspector-help-header-language'));
+
+    await fireEvent.click(screen.getByTestId('editor-collapse-inspector-btn'));
+    expect(screen.queryByTestId('inspector-accordion')).toBeNull();
+    expect(screen.queryByTestId('inspector-help-header-stdlib')).toBeNull();
+    expect(screen.queryByTestId('inspector-help-header-language')).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('editor-expand-inspector-btn'));
+    expect(
+      screen.getByTestId('inspector-help-header-stdlib').getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(
+      screen.getByTestId('inspector-help-header-language').getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(screen.getByTestId('inspector-help-body-stdlib')).toBeTruthy();
+    expect(screen.getByTestId('inspector-help-body-language')).toBeTruthy();
     view.unmount();
   });
 });

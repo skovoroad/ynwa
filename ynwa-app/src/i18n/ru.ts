@@ -1,3 +1,5 @@
+import { ruHelpDocs } from './docs/ru';
+
 export const ru = {
   home: {
     myTeams: 'Мои команды',
@@ -112,6 +114,7 @@ export const ru = {
         shot_accuracy: { name: 'Точность удара' },
       },
     },
+    help: ruHelpDocs,
     collapseInspector: 'Свернуть правую панель',
     expandInspector: 'Развернуть правую панель',
     errorTitle: 'Ошибка редактора',

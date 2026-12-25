@@ -59,11 +59,10 @@
   );
 </script>
 
-<div class="inspector-accordion" data-testid="inspector-skills-pane">
-  <section
-    class={`inspector-sec inspector-sec-skills${open ? ' open' : ''}`}
-    data-testid="inspector-skills-section"
-  >
+<section
+  class={`inspector-sec inspector-sec-skills${open ? ' open' : ''}`}
+  data-testid="inspector-skills-section"
+>
     <button
       type="button"
       class="inspector-sec-header"
@@ -161,6 +160,5 @@
           {/each}
         {/if}
       </div>
-    {/if}
-  </section>
-</div>
+  {/if}
+</section>

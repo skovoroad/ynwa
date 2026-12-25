@@ -43,9 +43,11 @@
     updatePlayerSkill,
     type SkillId,
   } from '../editor/skillsModel';
+  import type { HelpSectionId } from '../i18n/docs/types';
   import CodeEditorPane from './CodeEditorPane.svelte';
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
+  import HelpInspectorSections from './HelpInspectorSections.svelte';
   import SkillsInspectorPane from './SkillsInspectorPane.svelte';
   import TacticalPitchPane from './TacticalPitchPane.svelte';
 
@@ -67,6 +69,7 @@
   let leftWidth = $state(LEFT_PANE_DEFAULT_WIDTH);
   let rightWidth = $state(RIGHT_PANE_DEFAULT_WIDTH);
   let rightPanelOpen = $state(true);
+  let openHelpIds = $state<HelpSectionId[]>([]);
   let workspaceWidth = $state(0);
   let dragging = $state<'left' | 'right' | null>(null);
   let errorModal = $state<{
@@ -426,6 +429,12 @@
     window.addEventListener('pointercancel', stopDrag);
   }
 
+  function toggleHelpSection(id: HelpSectionId) {
+    openHelpIds = openHelpIds.includes(id)
+      ? openHelpIds.filter((existing) => existing !== id)
+      : [...openHelpIds, id];
+  }
+
   function collapseInspector() {
     rightPanelOpen = false;
   }
@@ -598,12 +607,18 @@
           {#if rightPane && paneContext}
             {@render rightPane(paneContext)}
           {:else if paneContext && budgetRules}
-            <SkillsInspectorPane
-              team={paneContext.team}
-              selectedPlayerNumber={paneContext.selectedPlayerNumber}
-              rules={budgetRules}
-              onSkillChange={handleSkillChange}
-            />
+            <div class="inspector-accordion" data-testid="inspector-accordion">
+              <SkillsInspectorPane
+                team={paneContext.team}
+                selectedPlayerNumber={paneContext.selectedPlayerNumber}
+                rules={budgetRules}
+                onSkillChange={handleSkillChange}
+              />
+              <HelpInspectorSections
+                openIds={openHelpIds}
+                onToggle={toggleHelpSection}
+              />
+            </div>
           {/if}
         </div>
       </aside>

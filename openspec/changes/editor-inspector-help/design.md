@@ -8,7 +8,7 @@ The Team Editor right pane currently renders a single `.inspector-accordion` con
 
 **Goals:**
 - Render `"Справка::Библиотека"` and `"Справка::FootballScript"` as collapsible multi-open sections inside the right inspector accordion below `"Скиллы · #NN"`, both collapsed by default.
-- Preserve 100% of the technical information from both source Markdown documents, reformatted into compact narrow-column blocks/cards (no horizontal table overflow at `220–280 px`).
+- Preserve 100% of the technical information from both source Markdown documents, reformatted into compact narrow-column blocks/indented item lists (no horizontal table overflow at `220–280 px`).
 - Support `user-select: text` inside help bodies and `overflow-x: auto` on `<pre>` code blocks so users can select and copy identifiers or code examples to the clipboard.
 - Keep documentation cleanly localized in a dedicated typed module (`src/i18n/docs/types.ts` + `src/i18n/docs/ru.ts`, exposed via `messages.editor.help`).
 - Preserve open/collapsed state of help sections when the right inspector panel is collapsed (`»`) and re-expanded (`«`).
@@ -30,7 +30,7 @@ The Team Editor right pane currently renders a single `.inspector-accordion` con
     - `{ kind: 'heading'; text: string }` (sub-group heading, e.g., "Позиции (`position`)", "Расстояние и относительное положение")
     - `{ kind: 'paragraph'; text: string }` (short note/explanation)
     - `{ kind: 'bullets'; items: readonly string[] }` (bullet list with inline backtick code spans rendered via a tiny pure helper)
-    - `{ kind: 'entries'; items: readonly HelpEntry[] }` where `HelpEntry = { signature: string; meta?: string; description: string }` (compact vertical card replacing 2–4 column tables: monospace `signature`, optional `meta` for parameter types/return type/argument type/operator priority, and `description` below)
+    - `{ kind: 'entries'; items: readonly HelpEntry[] }` where `HelpEntry = { signature: string; meta?: string; description: string }` (compact indented item replacing 2–4 column tables: monospace `signature`, optional `meta` for argument type/operator priority, and `description` indented further below; built-in functions omit redundant return-type lines)
     - `{ kind: 'code'; code: string }` (monospace `<pre><code>` block with `overflow-x: auto`)
 - **Rationale:** Covers every structural element of both source documents cleanly without raw `{@html ...}` injection, enforces complete translation of any future locale via TypeScript, and makes round-trip conversion to Markdown trivial if ever needed.
 - **Inline code formatting:** A small pure helper `parseInlineSegments(text: string)` splits backtick-delimited `` `code` `` and `**bold**` spans into typed tokens (`'text' | 'code' | 'strong'`) rendered safely with Svelte `{#each}` — zero `{@html}` and easy to unit test.
@@ -52,7 +52,7 @@ The Team Editor right pane currently renders a single `.inspector-accordion` con
 ## Risks / Trade-offs
 
 - **Content drift from source docs:** Deleting `context/footballscript_stdlib_cheatsheet.md` and `context/footballscript_quick_guide.md` removes any duplicate copy, making `src/i18n/docs/ru.ts` the single source of truth. *Mitigation:* Verify every global, function, action, `order by` key, operator, and code example from both Markdown files is present in `src/i18n/docs/ru.ts` and covered by structural data tests.
-- **Long code lines at `220 px`:** Code blocks like `where is_free(player = p) and is_ahead(pos = p, of = my_position)` exceed `220 px`. *Mitigation:* Give `.inspector-help-code` `overflow-x: auto` so only the code block scrolls horizontally while prose and entry cards wrap cleanly.
+- **Long code lines at `220 px`:** Code blocks like `where is_free(player = p) and is_ahead(pos = p, of = my_position)` exceed `220 px`. *Mitigation:* Give `.inspector-help-code` `overflow-x: auto` so only the code block scrolls horizontally while prose and indented entries wrap cleanly.
 
 ## Test strategy
 
@@ -63,7 +63,7 @@ All frontend tests follow project rule 13 (stable `data-testid`/role locators, i
   - Structural completeness test on `ruHelpDocs`: verifies exact order `['stdlib', 'language']`, non-empty titles/groups/blocks, and presence of all documented stdlib identifiers (globals, functions, `decision:` actions, `order by` keys) and language guide sections. Traces to `Team Editor Inspector FootballScript Help`.
 - **Component unit tests (`ynwa-app/src/components/HelpInspectorSections.test.ts`):**
   - Renders `"Справка::Библиотека"` first and `"Справка::FootballScript"` second, both collapsed by default (`aria-expanded="false"`, bodies absent), with no search inputs or extra buttons (only the 2 accordion header buttons).
-  - Clicking each header toggles its body open/closed independently (multi-open); expanding renders all groups, headings, paragraphs, bullets, entry cards (signature, optional meta, description), and `<pre><code>` blocks from `messages.editor.help`.
+  - Clicking each header toggles its body open/closed independently (multi-open); expanding renders all groups, headings, paragraphs, bullets, indented entries (signature, optional meta, description), and `<pre><code>` blocks from `messages.editor.help`.
   - Controlled mode (`openIds` + `onToggle`) invokes `onToggle(id)` and reflects external `openIds` updates. Traces to `Team Editor Inspector FootballScript Help` (scenarios 1 & 2).
 - **Editor integration tests (`ynwa-app/src/components/EditorScreen.test.ts`):**
   - Right inspector accordion renders 3 sections in exact order: `"Скиллы · #01"` (open), `"Справка::Библиотека"` (collapsed), `"Справка::FootballScript"` (collapsed); top toolbar still has only 4 buttons (no help button).
