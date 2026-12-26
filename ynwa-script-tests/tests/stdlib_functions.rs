@@ -1468,14 +1468,15 @@ fn test_chase_ball_stationary_targets_ball_position() {
 
 #[test]
 fn test_chase_ball_leads_possessed_moving_ball_without_friction_cap() {
-    // Ball speed 2: the free-ball stopping-time cap 0.5·2/3.5 ≈ 0.29 s would truncate the lead to
-    // 0.57 m, but a possessed ball runs at constant speed, so t_est = MAX_LEAD_TIME = 1.5 s.
+    // Ball speed 2: the free-ball stopping-time cap 2/3.5 ≈ 0.57 s would truncate the lead to
+    // 1.14 m, but a possessed ball runs at constant speed, so both steps cap at
+    // MAX_CHASE_LEAD_TIME = 2.5 s → 5 m ahead.
     let state = run_chase_ball_with_owner((10.0, 40.0), (30.0, 40.0), (2.0, 0.0), Some(1));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let (x, z) = point_target(&state);
     assert!(
-        (x - 33.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
-        "expected lead (33, 40), got ({x}, {z})"
+        (x - 35.0).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected lead (35, 40), got ({x}, {z})"
     );
 }
 
@@ -1492,13 +1493,14 @@ fn test_chase_ball_targets_stationary_ball_carrier() {
 
 #[test]
 fn test_chase_ball_leads_moving_ball() {
-    // 20 m away at 10 m/s: the stopping-time cap 0.5·10/3.5 ≈ 1.43 s bounds the lead → 14.29 m ahead.
+    // 20 m away at 10 m/s: two-step refinement caps at MAX_CHASE_LEAD_TIME = 2.5 s and the
+    // constant-deceleration path covers 10·2.5 - 0.5·3.5·2.5² = 14.0625 m.
     let state = run_chase_ball((10.0, 40.0), (30.0, 40.0), (10.0, 0.0));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let (x, z) = point_target(&state);
     assert!(
-        (x - 44.286).abs() < 0.01 && (z - 40.0).abs() < 0.01,
-        "expected lead (44.286, 40), got ({x}, {z})"
+        (x - 44.0625).abs() < 0.01 && (z - 40.0).abs() < 0.01,
+        "expected lead (44.0625, 40), got ({x}, {z})"
     );
 }
 
@@ -1506,9 +1508,9 @@ fn test_chase_ball_leads_moving_ball() {
 fn test_chase_ball_leads_diagonal_velocity() {
     // Ball velocity is oblique to the grid, so both components contribute to the lead.
     let cases = [
-        // Ball speed 10, stopping-time cap 0.5·10/3.5 ≈ 1.43 s; player would need 28.28/6.79 ≈ 4.17 s.
-        ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (38.571, 41.429)),
-        // Ball speed 4, stopping-time cap 0.5·4/3.5 ≈ 0.57 s; player would need 5/6.79 ≈ 0.74 s.
+        // Ball speed 10: both steps cap at MAX_CHASE_LEAD_TIME = 2.5 s → 14.0625 m along (6, 8).
+        ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (38.4375, 41.25)),
+        // Ball speed 4: step 2 reaches the stopping time 4/3.5 ≈ 1.14 s at the stopping point.
         ((10.0, 10.0), (13.0, 14.0), (2.4, 3.2), (14.371, 15.829)),
     ];
 
@@ -1525,13 +1527,32 @@ fn test_chase_ball_leads_diagonal_velocity() {
 
 #[test]
 fn test_chase_ball_respects_stopping_distance() {
-    // A far player would need 39/6.79 ≈ 5.74 s, but the stopping-time cap 0.5·5/3.5 ≈ 0.71 s bounds the lead to the stopping point.
+    // A far player would need 39/6.79 ≈ 5.74 s, but prediction caps at the stopping time
+    // 5/3.5 ≈ 1.43 s, i.e. the stopping point 5²/(2·3.5) ≈ 3.571 m ahead of the ball.
     let state = run_chase_ball((5.0, 10.0), (30.0, 40.0), (5.0, 0.0));
     assert!(state.last_error.is_none(), "{:?}", state.last_error);
     let (x, z) = point_target(&state);
     assert!(
         (x - 33.571).abs() < 0.01 && (z - 40.0).abs() < 0.01,
         "expected lead (33.571, 40), got ({x}, {z})"
+    );
+}
+
+#[test]
+fn test_chase_ball_incoming_free_ball_stays_near_caller() {
+    // Ball 15 m away rolling straight at the caller at 14 m/s: the second refinement step must
+    // keep the target near the caller instead of retreating to the old far-behind stopping point.
+    let state = run_chase_ball((10.0, 10.0), (25.0, 10.0), (-14.0, 0.0));
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = point_target(&state);
+    assert!((z - 10.0).abs() < 0.01, "expected z = 10, got {z}");
+    assert!(
+        (x - 10.0).abs() < 1.0,
+        "expected a target near the caller at x = 10, got {x}"
+    );
+    assert!(
+        (x - 9.705).abs() < 0.01,
+        "expected refined target 9.705, got {x}"
     );
 }
 
@@ -1573,7 +1594,7 @@ fn test_pass_to_stationary_teammate() {
 
 #[test]
 fn test_pass_to_leads_moving_teammate() {
-    // 20 m away: friction-aware average speed ≈ 14.60 m/s → 20 / 14.60 ≈ 1.37 s → 6.85 m ahead.
+    // 20 m away with forward-biased two-step refinement: the lead caps at MAX_PASS_LEAD_TIME = 2.2 s → 11 m ahead.
     let state = run_pass(
         (10.0, 10.0),
         (30.0, 10.0),
@@ -1585,7 +1606,7 @@ fn test_pass_to_leads_moving_teammate() {
         panic!("Expected Kick, got: {:?}", state.current_decision());
     };
     use uom::si::length::meter;
-    assert!((target.x.get::<meter>() - 36.848).abs() < 0.01);
+    assert!((target.x.get::<meter>() - 41.0).abs() < 0.01);
     assert!((target.z.get::<meter>() - 10.0).abs() < 0.01);
 }
 
@@ -1593,10 +1614,10 @@ fn test_pass_to_leads_moving_teammate() {
 fn test_pass_to_leads_diagonal_velocity() {
     // Teammate velocity is oblique to the grid, so both components contribute to the lead.
     let cases = [
-        // 28.28 m: friction-aware average speed ≈ 13.27 m/s → 2.13 s, capped by MAX_LEAD_TIME to 1.5 s.
-        ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (39.0, 42.0)),
-        // 5 m: friction-aware average speed ≈ 16.47 m/s → 5 / 16.47 ≈ 0.30 s.
-        ((10.0, 10.0), (13.0, 14.0), (3.0, 4.0), (13.911, 15.214)),
+        // 28.28 m: both refinement steps hit MAX_PASS_LEAD_TIME = 2.2 s → 13.2 m / 17.6 m ahead.
+        ((10.0, 10.0), (30.0, 30.0), (6.0, 8.0), (43.2, 47.6)),
+        // 5 m: two-step refinement with PASS_ESTIMATE_V0 = 15.3 m/s and PASS_LEAD_BIAS = 1.15 → 0.532 s.
+        ((10.0, 10.0), (13.0, 14.0), (3.0, 4.0), (14.595, 16.127)),
     ];
 
     for (caller, teammate, teammate_vel, expected) in cases {
@@ -1630,6 +1651,29 @@ fn test_pass_to_clamps_to_field_with_margin() {
     use uom::si::length::meter;
     assert!((target.x.get::<meter>() - 67.0).abs() < 0.01);
     assert!((target.z.get::<meter>() - 103.615_38).abs() < 0.01);
+}
+
+#[test]
+fn test_pass_to_incoming_teammate_stays_between_passer_and_teammate() {
+    // Teammate at 18 m runs toward the passer at 10 on x = 10: step 2 contracts the lead time
+    // so the target stays strictly between the passer (10) and the teammate (18).
+    let state = run_pass(
+        (10.0, 10.0),
+        (18.0, 10.0),
+        (-10.0, 0.0),
+        "function make_decision() return pass_to(teammate(2)) end",
+    );
+    assert!(state.last_error.is_none(), "{:?}", state.last_error);
+    let (x, z) = kick_target(&state);
+    assert!((z - 10.0).abs() < 0.01, "expected z = 10, got {z}");
+    assert!(
+        x > 10.0 && x < 18.0,
+        "expected target strictly between passer and teammate, got {x}"
+    );
+    assert!(
+        (x - 16.151).abs() < 0.01,
+        "expected contracted lead 16.151, got {x}"
+    );
 }
 
 #[test]
@@ -1927,7 +1971,7 @@ fn run_default_in_stage(
 
 #[test]
 fn test_default_set_piece_kick_leads_forward_on_kick_off_and_goal_kick() {
-    // Teammate 2 is 15.62 m away → 6.977 m of forward lead at AVG_PLAYER_SPEED = 6.79 m/s.
+    // Teammate 2 is 15.62 m away → 14.497 m of forward lead after two-step refinement.
     let cases = [
         ("kick off", "pass_ahead_to_#2"),
         ("goal kick", "pass_ahead_to_#2"),
@@ -1940,7 +1984,7 @@ fn test_default_set_piece_kick_leads_forward_on_kick_off_and_goal_kick() {
         let script = "function make_decision() return default_set_piece_kick() end";
         let state = run_default_in_stage(stage, script, (40.0, 52.0));
         let expected = if expected_reason.starts_with("pass_ahead") {
-            (40.0, 58.977)
+            (40.0, 66.497)
         } else {
             (40.0, 52.0)
         };
@@ -1962,7 +2006,7 @@ fn test_default_set_piece_kick_composes_custom_reason() {
         let script = "function make_decision() return default_set_piece_kick(\"restart\") end";
         let state = run_default_in_stage(stage, script, (40.0, 52.0));
         let expected = if expected_reason.contains("pass_ahead") {
-            (40.0, 58.977)
+            (40.0, 66.497)
         } else {
             (40.0, 52.0)
         };
@@ -1974,7 +2018,7 @@ fn test_default_set_piece_kick_composes_custom_reason() {
 
 #[test]
 fn test_default_goalkeeper_with_ball_leads_forward_on_kick_off_and_goal_kick() {
-    // Teammate 2 is 16 m away → 7.17 m of forward lead at AVG_PLAYER_SPEED = 6.79 m/s.
+    // Teammate 2 is 16 m away → 14.938 m of forward lead after two-step refinement (capped).
     let cases = [
         (
             GameStage::Restart("goal kick".to_string()),
@@ -1992,7 +2036,7 @@ fn test_default_goalkeeper_with_ball_leads_forward_on_kick_off_and_goal_kick() {
         let script = "function make_decision() return default_goalkeeper_with_ball() end";
         let state = run_default_in_stage(stage, script, (30.0, 56.0));
         let expected = if expected_reason.starts_with("pass_ahead") {
-            (30.0, 63.17)
+            (30.0, 70.938)
         } else {
             (30.0, 56.0)
         };
@@ -2023,7 +2067,7 @@ fn test_default_goalkeeper_with_ball_composes_custom_reason() {
             "function make_decision() return default_goalkeeper_with_ball(\"build_up\") end";
         let state = run_default_in_stage(stage, script, (30.0, 56.0));
         let expected = if expected_reason.contains("pass_ahead") {
-            (30.0, 63.17)
+            (30.0, 70.938)
         } else {
             (30.0, 56.0)
         };

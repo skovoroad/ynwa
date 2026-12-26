@@ -15,7 +15,7 @@ Checks that a pass by team A leads a moving teammate instead of targeting their 
 
 - Player 2 starts running on the first tick.
 - Player 1 holds the ball for its first decision and then calls `pass_to(teammate(2))`, so player 2 already has a non-zero velocity when the kick is taken.
-- `pass_to` leads player 2 by `min(distance / PASS_ESTIMATE_SPEED, MAX_LEAD_TIME)` and aims the kick at that point.
+- `pass_to` computes a two-step refined, forward-biased velocity-led target using the effective pass speed `PASS_ESTIMATE_V0 = 0.9 * PASS_SPEED`, `PASS_LEAD_BIAS = 1.15`, and `MAX_PASS_LEAD_TIME = 2.2 s`, and aims the kick at that point.
 
 ## Checks
 

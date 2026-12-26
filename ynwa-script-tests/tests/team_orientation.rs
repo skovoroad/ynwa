@@ -132,7 +132,8 @@ fn test_chase_ball_lead_is_symmetric_across_teams() {
     let target_a = point_of(&decision_a);
     let target_b = point_of(&decision_b);
     assert_same_point(target_a, target_b);
-    // Ball speed 7.21 m/s: stopping-time cap 0.5·7.21/3.5 ≈ 1.03 s → 4.12 m / 6.18 m ahead of (40, 50).
+    // Ball speed 7.21 m/s: two-step forward-biased refinement caps at the stopping time
+    // 7.21/3.5 ≈ 2.06 s → the stopping point 4.12 m / 6.18 m ahead of (40, 50).
     assert!((target_a.0 - 44.121).abs() < 0.01 && (target_a.1 - 56.181).abs() < 0.01);
 }
 
@@ -166,8 +167,8 @@ fn test_pass_to_lead_is_symmetric_across_teams() {
     let target_a = point_of(&decision_a);
     let target_b = point_of(&decision_b);
     assert_same_point(target_a, target_b);
-    // Distance 28.28 m at 12 m/s caps the lead at 1.5 s → 6 m / 9 m ahead of (40, 50).
-    assert!((target_a.0 - 46.0).abs() < 0.01 && (target_a.1 - 59.0).abs() < 0.01);
+    // Forward-biased two-step refinement caps the lead at MAX_PASS_LEAD_TIME = 2.2 s → 8.8 m / 13.2 m ahead of (40, 50).
+    assert!((target_a.0 - 48.8).abs() < 0.01 && (target_a.1 - 63.2).abs() < 0.01);
 }
 
 #[test]

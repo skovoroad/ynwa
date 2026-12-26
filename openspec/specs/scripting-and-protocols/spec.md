@@ -165,12 +165,13 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 
 #### Scenario: Lead-targeted `chase_ball`
 - **WHEN** a script calls `chase_ball(reason?)` while the ball is moving (`ball_speed > 0`)
-- **THEN** `stdlib.lua` computes a linear lead point `ball_pos + ball_vel * t_est` (capped by half stopping time when free and `MAX_LEAD_TIME`), clamped inside `[0, field.width] x [0, field.length]`
+- **THEN** `stdlib.lua` computes a two-step refined, forward-biased lead point (capped by `MAX_CHASE_LEAD_TIME`), predicting a free ball with constant-deceleration kinematics (`v * t - 0.5 * BALL_FRICTION * t^2`, capped at the full stopping time `ball_speed / BALL_FRICTION` so the target never overshoots the stopping point) and a possessed ball with constant velocity (`ball_pos + ball_vel * t`), clamped inside `[0, field.width] x [0, field.length]`
 - **AND** when the ball is stationary, the target point equals `ball_position()`
 
 #### Scenario: Lead-targeted `pass_to`
 - **WHEN** a script calls `pass_to(teammate(n), reason?)`
-- **THEN** `stdlib.lua` computes a friction-aware velocity-led target clamped with `PASS_FIELD_MARGIN = 1.0` m and returns a kick at `PASS_SPEED = 17.0` m/s
+- **THEN** `stdlib.lua` computes a two-step refined, forward-biased velocity-led target using a friction-aware effective speed estimate below `PASS_SPEED` (accounting for downward kick-speed spread) capped by `MAX_PASS_LEAD_TIME`, clamps it with `PASS_FIELD_MARGIN = 1.0` m, and returns a kick at `PASS_SPEED = 17.0` m/s
+- **AND** when the teammate is stationary, the target point equals the teammate's clamped position
 - **AND** when `player` is an opponent or `n` does not exist on the caller's team, `pass_to` raises a descriptive Lua `error(...)`
 
 #### Scenario: Directional lead-targeted pass actions

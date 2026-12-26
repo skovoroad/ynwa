@@ -17,14 +17,18 @@ do
     local AVG_PLAYER_SPEED = GAME_DATA.physics.avg_player_speed
     local PASS_SPEED = 17.0 -- m/s; reference kick speed the kicker controls
     local BALL_FRICTION = GAME_DATA.physics.ball_friction
-    local MAX_LEAD_TIME = 1.5 -- seconds; caps linear extrapolation
+    local CHASE_LEAD_BIAS = 1.2 -- forward bias of the residual chase lead error
+    local MAX_CHASE_LEAD_TIME = 2.5 -- seconds; caps chase lead extrapolation
+    local PASS_ESTIMATE_V0 = 0.9 * PASS_SPEED -- m/s; effective kick speed after downward spread
+    local PASS_LEAD_BIAS = 1.15 -- forward bias of the residual lead error
+    local MAX_PASS_LEAD_TIME = 2.2 -- seconds; caps pass lead extrapolation
     local PASS_FIELD_MARGIN = 1.0 -- meters; keeps pass targets inside the touchline/goal line
 
-    -- Rough average ball speed over a pass distance, accounting for the friction the kicker
-    -- cannot control. Constant-deceleration midpoint: `(v0 + v_end) / 2`.
-    local function pass_estimate_speed(d)
-        local end_speed = math.sqrt(math.max(PASS_SPEED * PASS_SPEED - 2 * BALL_FRICTION * d, 0.0))
-        return (PASS_SPEED + end_speed) / 2.0
+    -- Estimated pass flight time over distance `d` at the friction-aware effective pass speed.
+    local function estimate_pass_time(d)
+        local end_speed = math.sqrt(math.max(PASS_ESTIMATE_V0 * PASS_ESTIMATE_V0 - 2 * BALL_FRICTION * d, 0.0))
+        local avg_speed = (PASS_ESTIMATE_V0 + end_speed) / 2.0
+        return d / avg_speed
     end
 
     -- Parse column label (e.g. "A"→1, "Z"→26, "AA"→27) — case-insensitive.
@@ -73,6 +77,24 @@ do
         return {
             x = math.max(margin, math.min(width - margin, pos.x)),
             z = math.max(margin, math.min(length - margin, pos.z)),
+        }
+    end
+
+    -- Predicted ball position after `t` seconds: constant deceleration for a free ball,
+    -- constant velocity for a possessed ball.
+    local function predict_ball_pos(ball_pos, ball_vel, ball_speed, t)
+        if ball_owner() == nil then
+            local t_eff = math.min(t, ball_speed / BALL_FRICTION)
+            local dist = ball_speed * t_eff - 0.5 * BALL_FRICTION * t_eff * t_eff
+            local scale = dist / ball_speed
+            return {
+                x = ball_pos.x + ball_vel.x * scale,
+                z = ball_pos.z + ball_vel.z * scale,
+            }
+        end
+        return {
+            x = ball_pos.x + ball_vel.x * t,
+            z = ball_pos.z + ball_vel.z * t,
         }
     end
 
@@ -169,8 +191,14 @@ do
     -- Kick decision leading teammate `number` by `vel` (m/s) during the estimated flight time.
     local function pass_to_with_velocity(number, vel, builtin_prefix, reason)
         local tm_pos = player_position(teammate(number))
-        local d = distance(my_position(), tm_pos)
-        local t_est = math.min(d / pass_estimate_speed(d), MAX_LEAD_TIME)
+        local d0 = distance(my_position(), tm_pos)
+        local t1 = math.min(estimate_pass_time(d0), MAX_PASS_LEAD_TIME)
+        local p1 = {
+            x = tm_pos.x + vel.x * t1,
+            z = tm_pos.z + vel.z * t1,
+        }
+        local d1 = distance(my_position(), p1)
+        local t_est = math.min(estimate_pass_time(d1) * PASS_LEAD_BIAS, MAX_PASS_LEAD_TIME)
         local target = clamp_to_field({
             x = tm_pos.x + vel.x * t_est,
             z = tm_pos.z + vel.z * t_est,
@@ -595,16 +623,10 @@ do
 
         local target = ball_pos
         if ball_speed > 0 then
-            local t_est = math.min(distance(my_position(), ball_pos) / AVG_PLAYER_SPEED, MAX_LEAD_TIME)
-            if ball_owner() == nil then
-                -- Half the stopping time is the midpoint of the constant-deceleration path.
-                local t_stop_half = 0.5 * ball_speed / BALL_FRICTION
-                t_est = math.min(t_est, t_stop_half)
-            end
-            target = clamp_to_field({
-                x = ball_pos.x + ball_vel.x * t_est,
-                z = ball_pos.z + ball_vel.z * t_est,
-            }, 0.0)
+            local t1 = math.min(distance(my_position(), ball_pos) / AVG_PLAYER_SPEED, MAX_CHASE_LEAD_TIME)
+            local p1 = predict_ball_pos(ball_pos, ball_vel, ball_speed, t1)
+            local t2 = math.min((distance(my_position(), p1) / AVG_PLAYER_SPEED) * CHASE_LEAD_BIAS, MAX_CHASE_LEAD_TIME)
+            target = clamp_to_field(predict_ball_pos(ball_pos, ball_vel, ball_speed, t2), 0.0)
         end
 
         return {

@@ -28,7 +28,7 @@ type = "decision_assigned"
 player = { team = "B", number = 1 }
 decision = "Kick"
 reason = "pass_ahead_to_#2"
-target = { kind = "point", point = { x = 45.36659, y = 0, z = 50.794243 } }
+target = { kind = "point", point = { x = 45.408604, y = 0, z = 49.363525 } }
 
 [[expect.journal]]
 type = "kick_outcome"
