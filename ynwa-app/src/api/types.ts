@@ -183,6 +183,8 @@ export interface ReplayFrame {
 
 export type ReplayStage = 'setup' | 'play';
 
+export type TargetCueKind = 'move' | 'launch';
+
 export type ReplayEvent =
   | {
       kind: 'stats_snapshot';
@@ -193,6 +195,19 @@ export type ReplayEvent =
       kind: 'stage_change';
       timestamp_ms: number;
       stage: ReplayStage;
+    }
+  | {
+      kind: 'target_cue';
+      timestamp_ms: number;
+      player_index: number;
+      cue_kind: TargetCueKind;
+      target_x_cm: number;
+      target_z_cm: number;
+    }
+  | {
+      kind: 'possession_contest';
+      timestamp_ms: number;
+      winner: number;
     };
 
 export interface ReplayHeader {

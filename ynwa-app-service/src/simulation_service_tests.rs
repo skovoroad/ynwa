@@ -968,3 +968,37 @@ fn map_team_diagnostics_turns_roster_diagnostic_into_invalid_input() {
         other => panic!("expected InvalidInput, got {other:?}"),
     }
 }
+
+#[test]
+fn run_match_populates_target_cues_only_outside_setup() {
+    let service = LocalSimulationService::with_config(
+        teams_dir(),
+        preambles_dir(),
+        config_with(30.0, 1.0 / 60.0, 0.7, Some(7), 20),
+    );
+
+    let replay = run_match(&service, "arsenal", "bournemouth").expect("replay");
+
+    let mut stage = ReplayStage::Setup;
+    let mut setup_cues = 0usize;
+    let mut play_cues = 0usize;
+    for event in &replay.events {
+        match event {
+            ReplayEvent::StageChange {
+                stage: changed_stage,
+                ..
+            } => stage = *changed_stage,
+            ReplayEvent::TargetCue { .. } => match stage {
+                ReplayStage::Setup => setup_cues += 1,
+                ReplayStage::Play => play_cues += 1,
+            },
+            ReplayEvent::StatsSnapshot { .. } | ReplayEvent::PossessionContest { .. } => {}
+        }
+    }
+
+    assert_eq!(setup_cues, 0, "no target cues during setup");
+    assert!(
+        play_cues > 0,
+        "expected non-setup target cues in simulated match"
+    );
+}

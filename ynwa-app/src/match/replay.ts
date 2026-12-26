@@ -218,7 +218,7 @@ function replayEventIndex(replay: MatchReplay): ReplayEventIndex {
   for (const event of replay.events) {
     if (event.kind === 'stats_snapshot') {
       statsEvents.push(event);
-    } else {
+    } else if (event.kind === 'stage_change') {
       stageEvents.push(event);
     }
   }

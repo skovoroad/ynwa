@@ -1,6 +1,6 @@
 use crate::{
     MatchReplay, ReplayBallPos, ReplayEvent, ReplayFrame, ReplayHeader, ReplayPlayer,
-    ReplayPlayerPos, ReplayStage, ReplayTeam, ReplayZone, ReplayZoneGeometry,
+    ReplayPlayerPos, ReplayStage, ReplayTeam, ReplayZone, ReplayZoneGeometry, TargetCueKind,
 };
 use std::collections::BTreeMap;
 
@@ -214,4 +214,50 @@ fn frame_preserves_axes_and_possession() {
     assert_eq!(frame.ball.z_cm, -244);
     assert_eq!(frame.ball_owner, Some(1));
     assert_eq!(decoded.frames[0].ball_owner, None);
+}
+
+#[test]
+fn target_cue_events_round_trip_and_use_wire_tags() {
+    let cases = [
+        (TargetCueKind::Move, "move", -500i16, -244i16),
+        (TargetCueKind::Launch, "launch", 6000i16, 10244i16),
+    ];
+
+    for (cue_kind, wire_tag, target_x_cm, target_z_cm) in cases {
+        let event = ReplayEvent::TargetCue {
+            timestamp_ms: 250,
+            player_index: 7,
+            cue_kind,
+            target_x_cm,
+            target_z_cm,
+        };
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["kind"], "target_cue");
+        assert_eq!(json["timestamp_ms"], 250);
+        assert_eq!(json["player_index"], 7);
+        assert_eq!(json["cue_kind"], wire_tag);
+        assert_eq!(json["target_x_cm"], target_x_cm);
+        assert_eq!(json["target_z_cm"], target_z_cm);
+
+        let decoded: ReplayEvent = serde_json::from_value(json).unwrap();
+        assert_eq!(decoded, event);
+    }
+}
+
+#[test]
+fn possession_contest_events_round_trip_with_winner_only() {
+    let event = ReplayEvent::PossessionContest {
+        timestamp_ms: 750,
+        winner: 5,
+    };
+
+    let json = serde_json::to_value(&event).unwrap();
+    assert_eq!(json["kind"], "possession_contest");
+    assert_eq!(json["timestamp_ms"], 750);
+    assert_eq!(json["winner"], 5);
+    assert!(json.get("losers").is_none());
+
+    let decoded: ReplayEvent = serde_json::from_value(json).unwrap();
+    assert_eq!(decoded, event);
 }

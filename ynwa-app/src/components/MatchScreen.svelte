@@ -38,6 +38,7 @@
   let frame = $state.raw<SampledFrame | null>(null);
   let playTimeMs = $state(0);
   let reaction = $state.raw<ReactionScene | null>(null);
+  let showCues = $state(false);
   let errorModalOpen = $state(false);
   let errorMessage = $state('');
   let exitConfirmOpen = $state(false);
@@ -123,7 +124,15 @@
       return;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderMatch(ctx, { replay, frame, size, playTimeMs, reaction, dpr });
+    renderMatch(ctx, {
+      replay,
+      frame,
+      size,
+      playTimeMs,
+      reaction,
+      showCues,
+      dpr,
+    });
   }
 
   $effect(() => {
@@ -133,6 +142,7 @@
     void frame;
     void playTimeMs;
     void reaction;
+    void showCues;
     void canvasEl;
     drawFrame();
   });
@@ -459,6 +469,15 @@
         style={`width: ${progressPercent}%`}
       ></div>
     </div>
+    <label class="match-cues-toggle" for="match-cues-toggle">
+      <input
+        id="match-cues-toggle"
+        type="checkbox"
+        data-testid="match-cues-toggle"
+        bind:checked={showCues}
+      />
+      <span>{messages.match.cuesToggle}</span>
+    </label>
   </footer>
 
   <MatchErrorModal

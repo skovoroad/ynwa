@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { messages } from '../src/i18n';
 import {
   createMockReplay,
+  getRunMatchCalls,
   isRunMatchPending,
   mockTauriTeams,
   releaseRunMatch,
@@ -389,4 +390,48 @@ test('pitch fills middle height while right panel collapses before pitch shrinks
   expect(narrowCanvasBox!.x + narrowCanvasBox!.width).toBeLessThanOrEqual(
     viewportWidth + 0.5,
   );
+});
+
+
+test('toggles pitch cues while playing and paused without re-running simulation', async ({
+  page,
+}) => {
+  await mockTauriTeams(page, {
+    teams,
+    runMatch: [{ replay: createMockReplay(10000) }],
+  });
+  await page.goto('/');
+  await startMatch(page);
+
+  const controls = page.getByTestId('match-controls');
+  const toggle = controls.getByTestId('match-cues-toggle');
+  await expect(toggle).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await expect(controls.getByRole('checkbox')).toHaveCount(1);
+
+  const playButton = page.getByTestId('match-play-btn');
+  await expect(playButton).toHaveText(messages.match.pause);
+  const progress = page.getByTestId('match-progress');
+  await expect
+    .poll(async () =>
+      Number(await progress.getAttribute('aria-valuenow')),
+    )
+    .toBeGreaterThan(0);
+
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+
+  await playButton.click();
+  await expect(playButton).toHaveText(messages.match.resume);
+  const pausedAt = await progress.getAttribute('aria-valuenow');
+  const pausedClock = await page.getByTestId('match-clock').textContent();
+
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+
+  await expect(progress).toHaveAttribute('aria-valuenow', pausedAt!);
+  await expect(page.getByTestId('match-clock')).toHaveText(pausedClock!);
+  expect(await getRunMatchCalls(page)).toHaveLength(1);
 });

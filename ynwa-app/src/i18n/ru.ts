@@ -191,6 +191,7 @@ export const ru = {
     exitConfirmFinishedMessage: 'Матч окончен.',
     exitConfirm: 'Выйти',
     exitCancel: 'Отмена',
+    cuesToggle: 'Решения',
     errors: {
       INVALID_INPUT: 'Не удалось запустить матч: некорректные данные запроса.',
       SIMULATION_ERROR: 'Не удалось запустить матч: ошибка симуляции.',

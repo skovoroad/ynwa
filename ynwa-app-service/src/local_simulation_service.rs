@@ -6,7 +6,7 @@ use ynwa_football::FootballWorldBuilder;
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::diagnostics::Severity;
 use ynwa_fs_compiler::team::{assemble_team, TeamDiagnostic, TeamDiagnosticLocation, TeamSource};
-use ynwa_recording::ReplaySampler;
+use ynwa_recording::{ReplayJournalRecorder, ReplaySampler};
 use ynwa_replay_format::MatchReplay;
 use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
 
@@ -200,10 +200,14 @@ fn run_local_simulation(
         .build()
         .map_err(ServiceError::Simulation)?;
 
+    let mut journal = ReplayJournalRecorder::new();
+    world.game_mut().set_journal_sink(journal.sink());
+
     let mut sampler = ReplaySampler::new(world.game(), config.sample_rate_hz);
     while world.game().state().elapsed_time < config.duration_seconds {
         world.step(config.timestep);
         sampler.sample(world.game());
+        journal.drain_into(world.game(), &mut sampler);
     }
     Ok(sampler.finish(world.game()))
 }

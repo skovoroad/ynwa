@@ -160,6 +160,24 @@
   background: var(--ucl-gradient);
 }
 
+.match-cues-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.match-cues-toggle input {
+  accent-color: var(--ucl-cyan);
+  cursor: pointer;
+}
+
 .modal-match-error,
 .modal-match-exit {
   width: 460px;

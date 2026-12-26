@@ -1,6 +1,11 @@
 import type { MatchReplay, ReplayZone, ReplayZoneGeometry } from '../api/types';
 import type { PitchSize } from './layout';
 import type { PlayerFacing, SampledFrame } from './replay';
+import {
+  activeContestRings,
+  activeTargetCues,
+  type ActiveTargetCue,
+} from './cues';
 import { resolvePlayerReaction, type ReactionScene } from './reactions';
 import {
   ballRadius,
@@ -18,6 +23,18 @@ const GOAL_NET_LINE_COLOR = 'rgba(255, 255, 255, 0.28)';
 export const BALL_OWNER_VERTICAL_OFFSET = 4;
 export const GRID_COLUMNS = 40;
 export const GRID_ROWS = 26;
+export const MIN_CUE_ARROW_LENGTH_PX = 6;
+export const MAX_RUN_TRAIL_LENGTH_PX = 96;
+export const RUN_TRAIL_DISTANCE_FRACTION = 0.25;
+export const RUN_TRAIL_SPACING_PX = 6.5;
+export const RUN_TRAIL_MIN_DOTS = 2;
+export const RUN_TRAIL_MAX_DOTS = 12;
+export const RUN_TRAIL_MIN_DOT_RADIUS_PX = 0.8;
+export const RUN_TRAIL_MAX_DOT_RADIUS_PX = 2.2;
+export const RUN_TRAIL_RADIUS_SPACING_FACTOR = 0.28;
+export const RUN_TRAIL_RADIUS_TAPER = 0.3;
+export const CONTEST_RING_MIN_RADIUS_PX = 9;
+export const CONTEST_RING_MAX_RADIUS_PX = 24;
 
 const DEFAULT_WIDTH_CM = 6800;
 const DEFAULT_LENGTH_CM = 10500;
@@ -34,6 +51,7 @@ export interface RenderSceneOptions {
   size: PitchSize;
   playTimeMs?: number;
   reaction?: ReactionScene | null;
+  showCues?: boolean;
   dpr?: number;
 }
 
@@ -404,6 +422,177 @@ function drawEntities(
   );
 }
 
+function cueKitColor(replay: MatchReplay, playerIndex: number): string | null {
+  const player = replay.header.players[playerIndex];
+  if (!player) {
+    return null;
+  }
+  return playerKitColor(player.team_index, player.number);
+}
+
+function drawRunCues(
+  ctx: CanvasRenderingContext2D,
+  replay: MatchReplay,
+  cues: ActiveTargetCue[],
+  projection: Projection,
+): void {
+  for (const cue of cues) {
+    if (cue.kind !== 'move' || cue.alpha <= 0) {
+      continue;
+    }
+    const color = cueKitColor(replay, cue.player_index);
+    if (!color) {
+      continue;
+    }
+    const originX = projection.x(cue.origin.z_cm);
+    const originY = projection.y(cue.origin.x_cm);
+    const targetX = projection.x(cue.target.z_cm);
+    const targetY = projection.y(cue.target.x_cm);
+    const fullDx = targetX - originX;
+    const fullDy = targetY - originY;
+    const fullDistance = Math.hypot(fullDx, fullDy);
+    if (fullDistance < MIN_CUE_ARROW_LENGTH_PX) {
+      continue;
+    }
+
+    const fullTrailLength = Math.max(
+      MIN_CUE_ARROW_LENGTH_PX,
+      Math.min(
+        MAX_RUN_TRAIL_LENGTH_PX,
+        fullDistance * RUN_TRAIL_DISTANCE_FRACTION,
+      ),
+    );
+    const trailLength = Math.max(
+      MIN_CUE_ARROW_LENGTH_PX,
+      fullTrailLength * (1 - cue.progress),
+    );
+    const dotCount = Math.max(
+      RUN_TRAIL_MIN_DOTS,
+      Math.min(
+        RUN_TRAIL_MAX_DOTS,
+        Math.round(trailLength / RUN_TRAIL_SPACING_PX),
+      ),
+    );
+    const spacing = trailLength / dotCount;
+    const baseRadius = Math.max(
+      RUN_TRAIL_MIN_DOT_RADIUS_PX,
+      Math.min(
+        RUN_TRAIL_MAX_DOT_RADIUS_PX,
+        spacing * RUN_TRAIL_RADIUS_SPACING_FACTOR,
+      ),
+    );
+    const directionX = fullDx / fullDistance;
+    const directionY = fullDy / fullDistance;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = cue.alpha;
+    ctx.beginPath();
+    for (let index = 0; index < dotCount; index += 1) {
+      const distance = trailLength * ((index + 1) / dotCount);
+      const x = originX + directionX * distance;
+      const y = originY + directionY * distance;
+      const taper =
+        1 -
+        (RUN_TRAIL_RADIUS_TAPER * index) / Math.max(1, dotCount - 1);
+      const radius = baseRadius * taper;
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawLaunchCues(
+  ctx: CanvasRenderingContext2D,
+  replay: MatchReplay,
+  cues: ActiveTargetCue[],
+  projection: Projection,
+): void {
+  for (const cue of cues) {
+    if (cue.kind !== 'launch' || cue.alpha <= 0) {
+      continue;
+    }
+    const color = cueKitColor(replay, cue.player_index);
+    if (!color) {
+      continue;
+    }
+    const tailX = projection.x(
+      cue.origin.z_cm + (cue.target.z_cm - cue.origin.z_cm) * cue.progress,
+    );
+    const tailY = projection.y(
+      cue.origin.x_cm + (cue.target.x_cm - cue.origin.x_cm) * cue.progress,
+    );
+    const tipX = projection.x(cue.target.z_cm);
+    const tipY = projection.y(cue.target.x_cm);
+    const dx = tipX - tailX;
+    const dy = tipY - tailY;
+    const length = Math.hypot(dx, dy);
+    if (length < MIN_CUE_ARROW_LENGTH_PX) {
+      continue;
+    }
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = cue.alpha;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    const angle = Math.atan2(dy, dx);
+    const headLength = Math.min(8, length * 0.5);
+    const spread = Math.PI / 7;
+    ctx.beginPath();
+    ctx.moveTo(
+      tipX - Math.cos(angle - spread) * headLength,
+      tipY - Math.sin(angle - spread) * headLength,
+    );
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(
+      tipX - Math.cos(angle + spread) * headLength,
+      tipY - Math.sin(angle + spread) * headLength,
+    );
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawContestRings(
+  ctx: CanvasRenderingContext2D,
+  replay: MatchReplay,
+  frame: SampledFrame,
+  projection: Projection,
+  playTimeMs: number,
+): void {
+  const rings = activeContestRings(replay, playTimeMs);
+  if (rings.length === 0) {
+    return;
+  }
+  for (const ring of rings) {
+    const player = frame.players[ring.player_index];
+    const color = cueKitColor(replay, ring.player_index);
+    if (!player || !color) {
+      continue;
+    }
+    const radius =
+      CONTEST_RING_MIN_RADIUS_PX +
+      (CONTEST_RING_MAX_RADIUS_PX - CONTEST_RING_MIN_RADIUS_PX) *
+        ring.progress;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = ring.alpha;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(
+      projection.x(player.z_cm),
+      projection.y(player.x_cm),
+      radius,
+      0,
+      Math.PI * 2,
+    );
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
 interface StaticPitchKey {
   width: number;
   height: number;
@@ -504,6 +693,7 @@ export function renderMatch(
     size,
     playTimeMs = 0,
     reaction = null,
+    showCues = false,
     dpr = 1,
   } = options;
   if (size.width <= 0 || size.height <= 0) {
@@ -546,6 +736,14 @@ export function renderMatch(
   }
 
   if (replay && frame) {
+    if (showCues) {
+      const cues = activeTargetCues(replay, frame, playTimeMs);
+      drawRunCues(ctx, replay, cues, projection);
+      drawLaunchCues(ctx, replay, cues, projection);
+    }
     drawEntities(ctx, replay, frame, size, projection, playTimeMs, reaction);
+    if (showCues) {
+      drawContestRings(ctx, replay, frame, projection, playTimeMs);
+    }
   }
 }

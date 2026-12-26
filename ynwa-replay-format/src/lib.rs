@@ -96,6 +96,13 @@ pub enum ReplayStage {
     Play,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetCueKind {
+    Move,
+    Launch,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReplayEvent {
@@ -106,6 +113,17 @@ pub enum ReplayEvent {
     StageChange {
         timestamp_ms: u32,
         stage: ReplayStage,
+    },
+    TargetCue {
+        timestamp_ms: u32,
+        player_index: u16,
+        cue_kind: TargetCueKind,
+        target_x_cm: i16,
+        target_z_cm: i16,
+    },
+    PossessionContest {
+        timestamp_ms: u32,
+        winner: u16,
     },
 }
 

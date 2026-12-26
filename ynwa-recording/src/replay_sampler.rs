@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 use uom::si::angle::radian;
 use uom::si::length::meter;
 use ynwa_core::field::zones::ZoneGeometry as CoreZoneGeometry;
-use ynwa_core::game::{Game, GameStage};
+use ynwa_core::game::{Decision, DecisionTarget, Game, GameStage};
+use ynwa_core::journal::{JournalEntry, JournalEvent};
 use ynwa_core::team::Team;
 use ynwa_replay_format::{
     MatchReplay, ReplayBallPos, ReplayEvent, ReplayFrame, ReplayHeader, ReplayPlayer,
-    ReplayPlayerPos, ReplayStage, ReplayTeam, ReplayZone, ReplayZoneGeometry,
+    ReplayPlayerPos, ReplayStage, ReplayTeam, ReplayZone, ReplayZoneGeometry, TargetCueKind,
 };
 
 pub const DEFAULT_SAMPLE_RATE_HZ: u16 = 20;
@@ -91,6 +92,14 @@ impl ReplaySampler {
             self.next_sample_index += 1;
             while self.next_sample_index as f32 / rate <= elapsed_time + SAMPLE_EPSILON {
                 self.next_sample_index += 1;
+            }
+        }
+    }
+
+    pub fn record_journal_entries(&mut self, game: &Game, entries: &[JournalEntry]) {
+        for entry in entries {
+            if let Some(event) = project_journal_entry(game, entry) {
+                self.events.push(event);
             }
         }
     }
@@ -275,4 +284,88 @@ fn quantize_radius_cm(meters: f32) -> u16 {
 fn quantize_dimension_cm(meters: f32) -> u32 {
     assert!(meters.is_finite(), "field dimension must be finite");
     (meters * 100.0).round().max(0.0) as u32
+}
+
+fn project_journal_entry(game: &Game, entry: &JournalEntry) -> Option<ReplayEvent> {
+    match &entry.event {
+        JournalEvent::DecisionAssigned {
+            player_index,
+            team,
+            decision,
+            ..
+        } => project_decision(game, entry.timestamp, *player_index, *team, decision),
+        JournalEvent::PossessionContest { winner, .. } => Some(ReplayEvent::PossessionContest {
+            timestamp_ms: timestamp_ms(entry.timestamp),
+            winner: player_index_u16(winner.player_index),
+        }),
+        _ => None,
+    }
+}
+
+fn project_decision(
+    game: &Game,
+    timestamp: f32,
+    player_index: usize,
+    team: Team,
+    decision: &Decision,
+) -> Option<ReplayEvent> {
+    if matches!(game.state().stage, GameStage::Setup(_)) {
+        return None;
+    }
+    let (cue_kind, target_x_cm, target_z_cm) = match decision {
+        Decision::Stop => return None,
+        Decision::Run(target) => {
+            let point = resolve_target(game, target);
+            (
+                TargetCueKind::Move,
+                quantize_cm(point.x.get::<meter>()),
+                quantize_cm(point.z.get::<meter>()),
+            )
+        }
+        Decision::Kick { target, .. } => (
+            TargetCueKind::Launch,
+            quantize_cm(target.x.get::<meter>()),
+            quantize_cm(target.z.get::<meter>()),
+        ),
+        Decision::Shoot => {
+            let (center_x_cm, center_z_cm) = shoot_goal_center(game, team.opposite())?;
+            (TargetCueKind::Launch, center_x_cm, center_z_cm)
+        }
+    };
+    Some(ReplayEvent::TargetCue {
+        timestamp_ms: timestamp_ms(timestamp),
+        player_index: player_index_u16(player_index),
+        cue_kind,
+        target_x_cm,
+        target_z_cm,
+    })
+}
+
+fn resolve_target(game: &Game, target: &DecisionTarget) -> ynwa_core::Point3D {
+    match target {
+        DecisionTarget::Point(point) => *point,
+        DecisionTarget::Region(region) => region.center(
+            game.config().field.grid_dimensions(),
+            game.config().field.width().get::<meter>(),
+        ),
+    }
+}
+
+fn shoot_goal_center(game: &Game, opponent: Team) -> Option<(i16, i16)> {
+    let zone = game.config().field.get_zone("goal", Some(opponent))?;
+    let CoreZoneGeometry::Rectangle(rectangle) = &zone.geometry else {
+        return None;
+    };
+    Some((
+        quantize_cm((rectangle.min.x.get::<meter>() + rectangle.max.x.get::<meter>()) / 2.0),
+        quantize_cm((rectangle.min.z.get::<meter>() + rectangle.max.z.get::<meter>()) / 2.0),
+    ))
+}
+
+fn player_index_u16(player_index: usize) -> u16 {
+    u16::try_from(player_index).expect("player index does not fit in u16")
+}
+
+fn timestamp_ms(timestamp: f32) -> u32 {
+    (timestamp * 1000.0).round() as u32
 }

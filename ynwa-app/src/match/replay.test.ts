@@ -610,3 +610,62 @@ describe('formatClock', () => {
     }
   });
 });
+
+
+describe('cue event filtering', () => {
+  it('ignores target_cue and possession_contest events in stageAt, scoreAt, and advancePlayTime', () => {
+    const replay = replayWith(
+      [],
+      [
+        {
+          kind: 'stats_snapshot',
+          timestamp_ms: 0,
+          team_stats: [{ score: 0 }, { score: 0 }],
+        },
+        { kind: 'stage_change', timestamp_ms: 0, stage: 'setup' },
+        {
+          kind: 'target_cue',
+          timestamp_ms: 100,
+          player_index: 0,
+          cue_kind: 'move',
+          target_x_cm: 100,
+          target_z_cm: 200,
+        },
+        {
+          kind: 'possession_contest',
+          timestamp_ms: 150,
+          winner: 0,
+        },
+        {
+          kind: 'stats_snapshot',
+          timestamp_ms: 500,
+          team_stats: [{ score: 1 }, { score: 0 }],
+        },
+        { kind: 'stage_change', timestamp_ms: 500, stage: 'play' },
+        {
+          kind: 'target_cue',
+          timestamp_ms: 600,
+          player_index: 1,
+          cue_kind: 'launch',
+          target_x_cm: 300,
+          target_z_cm: 400,
+        },
+        {
+          kind: 'possession_contest',
+          timestamp_ms: 700,
+          winner: 1,
+        },
+      ],
+      2000,
+    );
+
+    expect(stageAt(replay, -1)).toBeNull();
+    expect(stageAt(replay, 250)).toBe('setup');
+    expect(stageAt(replay, 550)).toBe('play');
+    expect(stageAt(replay, 650)).toBe('play');
+    expect(scoreAt(replay, 250)).toEqual([0, 0]);
+    expect(scoreAt(replay, 550)).toEqual([1, 0]);
+    expect(advancePlayTime(replay, 0, 1000)).toBe(1250);
+    expect(advancePlayTime(replay, 450, 100)).toBe(575);
+  });
+});

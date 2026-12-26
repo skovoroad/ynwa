@@ -190,6 +190,7 @@ function createCanvasContext() {
     strokeRect: vi.fn(),
     beginPath: vi.fn(),
     closePath: vi.fn(),
+    setLineDash: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
     arc: vi.fn(),
@@ -1185,4 +1186,122 @@ describe('match playback performance', () => {
     await tick();
     expect(widthSetter.mock.calls.length).toBeGreaterThan(widthCallsAfterMount);
   });
+});
+
+describe('match pitch cues toggle', () => {
+  let ctx: ReturnType<typeof createCanvasContext>;
+
+  function quietReplay(durationMs = 5000): MatchReplay {
+    const replay = sampleReplay(durationMs);
+    replay.events = [
+      {
+        kind: 'stats_snapshot',
+        timestamp_ms: 0,
+        team_stats: [{ score: 0 }, { score: 0 }],
+      },
+    ];
+    return replay;
+  }
+
+  function lastRenderOptions():
+    | { showCues?: boolean; playTimeMs?: number }
+    | undefined {
+    const calls = renderMatchMock.mock.calls;
+    return calls[calls.length - 1]?.[1] as
+      | { showCues?: boolean; playTimeMs?: number }
+      | undefined;
+  }
+
+  function cuesToggle(): HTMLInputElement {
+    return screen.getByTestId('match-cues-toggle') as HTMLInputElement;
+  }
+
+  beforeEach(() => {
+    runMatchMock.mockReset();
+    renderMatchMock.mockClear();
+    ctx = createCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      ctx as unknown as CanvasRenderingContext2D,
+    );
+    vi.stubGlobal('ResizeObserver', undefined);
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders one unchecked pitch-cues checkbox in match-controls with localized label', async () => {
+    runMatchMock.mockResolvedValue(quietReplay());
+    renderScreen();
+    await waitReady();
+
+    const controls = screen.getByTestId('match-controls');
+    const toggle = within(controls).getByTestId(
+      'match-cues-toggle',
+    ) as HTMLInputElement;
+    expect(toggle).toBeInstanceOf(HTMLInputElement);
+    expect(toggle.type).toBe('checkbox');
+    expect(toggle.checked).toBe(false);
+    expect(cuesToggle()).toBe(toggle);
+    expect(within(controls).getAllByRole('checkbox')).toEqual([toggle]);
+    expect(messages.match.cuesToggle).toBe('Решения');
+    expect(controls.textContent).toContain(messages.match.cuesToggle);
+    expect(lastRenderOptions()?.showCues).toBe(false);
+  });
+
+  it.each(['playing', 'paused'] as const)(
+    'toggles pitch cues immediately while %s without re-running simulation',
+    async (state) => {
+      runMatchMock.mockResolvedValue(quietReplay());
+      const raf = installRaf();
+      renderScreen();
+      await waitReady();
+
+      expect(playButton().textContent?.trim()).toBe(messages.match.pause);
+      raf.step(0);
+      raf.step(250);
+      await tick();
+      if (state === 'paused') {
+        await fireEvent.click(playButton());
+        await tick();
+        expect(playButton().textContent?.trim()).toBe(messages.match.resume);
+      }
+
+      const callsBefore = runMatchMock.mock.calls.length;
+      const renderCallsBefore = renderMatchMock.mock.calls.length;
+      const clockBefore = screen.getByTestId('match-clock').textContent;
+      const progressBefore = screen
+        .getByTestId('match-progress')
+        .getAttribute('aria-valuenow');
+      const playTimeBefore = lastRenderOptions()?.playTimeMs;
+      expect(lastRenderOptions()?.showCues).toBe(false);
+
+      const toggle = cuesToggle();
+
+      await fireEvent.click(toggle);
+      await tick();
+      expect(toggle.checked).toBe(true);
+      expect(lastRenderOptions()?.showCues).toBe(true);
+      expect(renderMatchMock.mock.calls.length).toBeGreaterThan(
+        renderCallsBefore,
+      );
+      expect(runMatchMock).toHaveBeenCalledTimes(callsBefore);
+      expect(screen.getByTestId('match-clock').textContent).toBe(clockBefore);
+      expect(
+        screen.getByTestId('match-progress').getAttribute('aria-valuenow'),
+      ).toBe(progressBefore);
+      expect(lastRenderOptions()?.playTimeMs).toBe(playTimeBefore);
+
+      await fireEvent.click(toggle);
+      await tick();
+      expect(toggle.checked).toBe(false);
+      expect(lastRenderOptions()?.showCues).toBe(false);
+      expect(runMatchMock).toHaveBeenCalledTimes(callsBefore);
+      expect(screen.getByTestId('match-clock').textContent).toBe(clockBefore);
+      expect(lastRenderOptions()?.playTimeMs).toBe(playTimeBefore);
+    },
+  );
 });
