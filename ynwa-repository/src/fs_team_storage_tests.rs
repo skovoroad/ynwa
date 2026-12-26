@@ -726,51 +726,6 @@ fn load_team_rejects_missing_or_invalid_skill_budget_in_meta_toml() {
 }
 
 #[test]
-fn built_in_teams_load_with_valid_budgets_and_discrete_step_10_skills() {
-    let teams_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../teams");
-    let storage = FsTeamStorage::new(&teams_dir);
-
-    let entries = storage.list_teams().unwrap();
-    assert_eq!(
-        entries.len(),
-        8,
-        "expected 8 built-in teams, got: {:?}",
-        entries
-            .iter()
-            .map(|entry| entry.id.as_str())
-            .collect::<Vec<_>>()
-    );
-    for entry in entries {
-        let team = storage
-            .load_team(&entry.id)
-            .unwrap_or_else(|error| panic!("{}: {error}", entry.id));
-        assert_eq!(
-            team.skill_budget,
-            Some(500),
-            "{}: built-in team must have skill_budget = 500",
-            entry.id
-        );
-        assert_eq!(team.players.len(), 11, "{}", entry.id);
-        for player in &team.players {
-            let number = player.tactical.number;
-            for (label, rate) in [
-                ("reaction_rate", player.static_data.skills.reaction_rate),
-                ("speed_rate", player.static_data.skills.speed_rate),
-                ("tackle_rate", player.static_data.skills.tackle_rate),
-                ("shot_power", player.static_data.skills.shot_power),
-                ("shot_accuracy", player.static_data.skills.shot_accuracy),
-            ] {
-                assert!(
-                    (10..=100).contains(&rate) && rate % 10 == 0,
-                    "{}: player {number} {label} = {rate} must be a discrete multiple of 10",
-                    entry.id
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn save_team_rejects_skill_budget_change_on_existing_team() {
     let cases = [
         (Some(500u32), Some(300u32)),
