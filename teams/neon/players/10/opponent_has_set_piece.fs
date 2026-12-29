@@ -1,1 +1,0 @@
-use defend_set_piece
