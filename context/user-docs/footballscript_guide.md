@@ -1,19 +1,17 @@
 # FootballScript Language Guide
 
-FootballScript is a small, statically typed domain-specific language (DSL) for writing football player decision logic in YNWA. This guide covers everything you need to write valid team preambles and player handlers from scratch.
+FootballScript is a small, statically typed domain-specific language (DSL) for writing football player decision logic in YNWA. This guide covers everything you need to write valid player reaction handlers from scratch.
 
 For the complete catalog of built-in globals, functions, actions, and `order by` sort keys, see **[`scripting_player.md`](./scripting_player.md)**. For team directory layout and authoring rules, see **[`team_tactics_authoring_guide.md`](./team_tactics_authoring_guide.md)**.
 
 ---
 
-## 1. Execution Model & File Roles
+## 1. Execution Model
 
 Whenever a player needs to make a decision, the simulator invokes **one of 7 reaction handlers** corresponding to the current match situation (`i_have_ball`, `ball_is_free`, `team_has_ball`, `opponent_has_ball`, `team_has_set_piece`, `opponent_has_set_piece`, `i_have_set_piece`).
 
 - **Stateless per tick**: local variables are created fresh on every invocation and do not persist across ticks.
-- **Two file roles**:
-  1. **Team preamble (`preamble.fs`)**: shared across all 11 players. May contain **only** top-level `block ... end block` declarations and read-only literal `let` constants.
-  2. **Player reaction handler (`players/<NN>/<handler>.fs`)**: bare statements (no function wrapper and no `block` declarations).
+- **Standalone handlers (`players/<NN>/<handler>.fs`)**: each handler file is self-contained and consists of bare statements with no function wrapper.
 
 ---
 
@@ -27,15 +25,15 @@ Whenever a player needs to make a decision, the simulator invokes **one of 7 rea
 - **Numbers**: integers (`10`, `07`) and decimals (`10.5`, `0.25`, `.5`, `10.`). Scientific notation (`1e5`, `2.5E-1`) is **not supported**.
 - **Strings**: single-line text in double quotes `"..."` with **no escape sequences** (`\` is an ordinary character; `"` and newlines cannot appear inside a string).
 
-### Reserved Keywords (28)
+### Reserved Keywords (26)
 
-These words cannot be used as variable or block names:
+These words cannot be used as variable names:
 
 ```text
-and       asc       because   block     by        decision  desc
-do        else      end       false     for       if        in
-let       not       opponent  opponents or        order     region
-set       teammate  teammates then      true      use       where
+and       asc       because   by        decision  desc      do
+else      end       false     for       if        in        let
+not       opponent  opponents or        order     region    set
+teammate  teammates then      true      where
 ```
 
 ---
@@ -88,13 +86,13 @@ end if
 
 ### Scoping Rules
 
-- Each `block` and each handler has its own lexical scope.
+- Each handler has its own lexical scope.
 - `if` / `else if` / `else` branches and `for` loops open nested scopes; variables declared inside them are not visible outside.
-- **No shadowing**: declaring `let x = ...` or `for x in ...` when `x` already exists in the current or any enclosing scope of the same block/handler is a compile error. Sequential, non-overlapping scopes may reuse a name (for example, two consecutive `for p in ... end for` loops).
+- **No shadowing**: declaring `let x = ...` or `for x in ...` when `x` already exists in the current or any enclosing scope of the same handler is a compile error. Sequential, non-overlapping scopes may reuse a name (for example, two consecutive `for p in ... end for` loops).
 - **No self-initialization**: `let x = x` and `for p in p` are compile errors.
-- **Immutable bindings**: you cannot `set` a preamble constant, a built-in global (`ball_position`, `is_corner`, etc.), or a `for` loop variable.
-- **No name conflicts**: variable names and block names cannot match any built-in symbol (global, function, action, or `order by` key), any preamble constant, or any preamble block.
-- **Local limit**: at most `150` simultaneously active local variables per block or handler.
+- **Immutable bindings**: you cannot `set` a built-in global (`ball_position`, `is_corner`, etc.) or a `for` loop variable.
+- **No name conflicts**: variable names cannot match any built-in symbol (global, function, action, or `order by` key).
+- **Local limit**: at most `150` simultaneously active local variables per handler.
 
 ---
 
@@ -228,76 +226,24 @@ decision: run_to position_ahead(pos = ball_position, dist = 6) because "overlap"
 decision: kick_to region L36:O39 because "cross to box"
 ```
 
-- **Immediate exit**: executing `decision:` immediately returns that decision from the entire reaction handler, exiting all enclosing `if`, `for`, and `use` calls. Code after `decision:` in the same path does not run (and triggers an unreachable-code warning).
+- **Immediate exit**: executing `decision:` immediately returns that decision from the entire reaction handler, exiting all enclosing `if` and `for` blocks. Code after `decision:` in the same path does not run (and triggers an unreachable-code warning).
 - **`because` reason**: optional `string` expression attached to the decision for match logs and debugging.
 - **Fallback**: if a handler finishes without executing any `decision:`, the simulator falls back to `stop` with reason `"no decision"`. Always ensure every execution path reaches a `decision:` intentionally.
 
 ---
 
-## 9. Team Preamble: Constants, `block`, and `use`
-
-### Preamble Rules (`preamble.fs`)
-
-`preamble.fs` may contain **only**:
-
-1. **Top-level literal constants**: `let <name> = <literal>`
-   - Allowed right-hand sides: numeric literal (including unary `-`, e.g. `-5`), string literal, `true`/`false`, `region ...`, `teammate N` / `opponent N`, `teammates[...]` / `opponents[...]`.
-   - **Not allowed** in top-level preamble constants: function calls, built-in globals (`my_position`, `left_half`), other identifiers, or binary operators (`1 + 2`).
-   - Preamble constants are read-only and visible inside all preamble blocks and all 77 player handlers.
-2. **Reusable blocks**: `block <name> ... end block`
-   - Contains any statements (`let`, `set`, `if`, `for`, `use`, `decision:`).
-   - Blocks and constants can reference each other regardless of declaration order (forward references are allowed).
-
-Top-level `set`, `if`, `for`, `use`, and `decision:` statements are **forbidden** in `preamble.fs`.
-
-### Calling Blocks with `use`
-
-```fs
-# In preamble.fs:
-block try_forward_pass
-    for p in teammates[9, 10, 11]
-    where is_free(player = p) and is_ahead(pos = p, of = my_position)
-    order by distance_to_me asc
-    do
-        decision: pass_to p because "pass forward"
-    end for
-end block
-
-block midfielder_with_ball
-    use try_forward_pass
-    if my_position in opponent_penalty_area then
-        decision: shoot_to_goal
-    end if
-    decision: run_to opponent_penalty_area
-end block
-```
-
-```fs
-# In players/08/i_have_ball.fs:
-use midfielder_with_ball
-```
-
-- **Fall-through composition**: if `try_forward_pass` executes `decision: pass_to p`, the entire handler returns immediately. If no free forward is ahead, `try_forward_pass` ends without a decision and execution continues at the `if` statement in `midfielder_with_ball`.
-- **Isolated locals**: `use` does not pass local variables into the called block.
-- **No cycles**: direct or indirect recursion via `use` (e.g., `block A` uses `B` and `block B` uses `A`) is a compile error.
-
----
-
-## 10. Compiler Warnings & Common Pitfalls
+## 9. Compiler Warnings & Common Pitfalls
 
 The compiler reports non-blocking warnings for:
 - **Unused `let` variable** (even if assigned via `set`, if never read) or **unused `for` loop variable**.
 - **Unreachable code** after `decision:` or after an exhaustive `if ... else ... end if` where every branch ends with `decision:`.
 - **Self in `teammates[...]`**: a player's own squad number appearing in an explicit `teammates[...]` list used by that player (it is excluded at runtime anyway; prefer defining role lists cleanly or checking player numbers).
-- **Unused preamble `block` or `let` constant** across all 77 handlers.
 
 ### Quick Checklist Before Finishing
 
 1. Did you use **named arguments** on every function call (`distance(from = ..., to = ...)`)?
 2. Did you omit parentheses on **globals** (`my_position`, `ball_position`, `is_corner`, `opponent_penalty_area`)?
 3. Did you avoid `/` (division) and chained comparisons (`a < b < c`)?
-4. Are all `preamble.fs` top-level items strictly `block ... end block` or pure literal `let` constants?
-5. Are all player `.fs` files bare statements (no `block` declarations)?
-6. Are all `region` bounds within `A1`–`Z40` with `from <= to`, and all player numbers in `1..11`?
-7. Does every `pass_to` target a **teammate** (never an `opponent`)?
-8. Does every handler reach a `decision:` on all paths?
+4. Are all `region` bounds within `A1`–`Z40` with `from <= to`, and all player numbers in `1..11`?
+5. Does every `pass_to` target a **teammate** (never an `opponent`)?
+6. Does every handler reach a `decision:` on all paths?

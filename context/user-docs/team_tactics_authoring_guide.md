@@ -3,7 +3,7 @@
 This folder contains everything needed to design and implement a complete football team tactic in YNWA without access to the rest of the repository:
 
 - **[`team_tactics_authoring_guide.md`](./team_tactics_authoring_guide.md)** (this document) — assignment, workflow, game overview, team directory layout, validation rules, and template description.
-- **[`footballscript_guide.md`](./footballscript_guide.md)** — complete FootballScript language guide (syntax, types, operators, control flow, reusable blocks, preamble vs handler rules, and pitfalls).
+- **[`footballscript_guide.md`](./footballscript_guide.md)** — complete FootballScript language guide (syntax, types, operators, control flow, and pitfalls).
 - **[`scripting_player.md`](./scripting_player.md)** — player configuration schemas (`static.toml`, `tactical.toml`), the 7 reaction handlers, and the complete standard library reference.
 - **[`template/`](./template/)** — ready-to-copy baseline team directory.
 
@@ -23,8 +23,7 @@ Your goal is to design and implement a complete team tactic based on the provide
 
 - `meta.toml` — optionally set `display_name` to name your team.
 - `players/<NN>/tactical.toml` — edit `[play_positions]` (`basic`, `attack`, `defence`) and `[set_piece_positions]` (all 8 keys, including moving `"on_ball"` markers as long as validation rules are satisfied).
-- `preamble.fs` — define shared literal constants and reusable `block ... end block` routines referenced by player handlers.
-- `players/02/<handler>.fs` through `players/11/<handler>.fs` — implement the 7 reaction handlers for each outfield player.
+- `players/02/<handler>.fs` through `players/11/<handler>.fs` — implement the 7 standalone reaction handlers for each outfield player.
 
 ### What You Must Not Edit
 
@@ -39,7 +38,7 @@ Your goal is to design and implement a complete team tactic based on the provide
 YNWA is a programmable 11-vs-11 football simulator. Instead of controlling players manually during a match, you configure each team ahead of time with:
 
 1. **Tactical positions** (`tactical.toml`) — where each player positions themselves in neutral play (`basic`), in attack, in defence, and on fixed set pieces.
-2. **Decision scripts** (`preamble.fs` and `players/<NN>/<handler>.fs`) — stateless FootballScript handlers that evaluate the current field situation and choose each player's next action.
+2. **Decision scripts** (`players/<NN>/<handler>.fs`) — stateless standalone FootballScript handlers that evaluate the current field situation and choose each player's next action.
 
 The objective is to outscore the opponent over the course of a match through coherent team shape, set-piece organization, and decision-making.
 
@@ -76,7 +75,6 @@ A team tactic is stored as a directory with the following layout:
 ```text
 <team_name>/
 ├── meta.toml
-├── preamble.fs
 └── players/
     ├── 01/
     │   ├── static.toml
@@ -99,9 +97,6 @@ A team tactic is stored as a directory with the following layout:
 
 - **`meta.toml`** (optional):
   - Contains `display_name = "<Team Name>"` (required if the file is present). If the file is omitted, the directory name is used.
-- **`preamble.fs`** (required):
-  - Shared across all 11 players.
-  - May contain **only** `block <name> ... end block` declarations and top-level read-only literal `let` constants (no top-level `set`, `if`, `for`, `use`, or `decision:`).
 - **`players/<NN>/`** (11 subdirectories `01`–`11`):
   - **`static.toml`** (required, **do not edit**): player `name` and fixed skill ratings (`10`–`100`).
   - **`tactical.toml`** (required):
@@ -114,20 +109,19 @@ A team tactic is stored as a directory with the following layout:
     - **`"on_ball"` constraint**: each of the **4 `own` fixed set-piece keys** must be set to `"on_ball"` for **exactly one** player on the team. None of the **4 `opp` set-piece keys** may use `"on_ball"`.
   - **7 reaction handler `.fs` files** (all 7 required per player):
     - `i_have_ball.fs`, `ball_is_free.fs`, `team_has_ball.fs`, `opponent_has_ball.fs`, `team_has_set_piece.fs`, `opponent_has_set_piece.fs`, `i_have_set_piece.fs`.
-    - Each file contains bare FootballScript statements (no `block` declarations).
+    - Each file contains standalone FootballScript statements.
 
 ---
 
 ## 4. Authoring Best Practices
 
-1. **Factor shared logic into `preamble.fs`.** Keep individual `<handler>.fs` files short — often a single `use <block_name>` or a single `decision: <action>` — and put reusable tactical patterns (`press_or_defend`, `defender_with_ball`, `take_or_hold_basic`, etc.) in `preamble.fs`.
-2. **Compose behaviors with fall-through `use` blocks.** A block does not have to end in a `decision:`. For example, a `try_through_ball` block can scan forwards and execute `decision: kick_to position_ahead(pos = p, dist = 5)` if a good option exists, or fall through to the caller's fallback (such as dribbling or shooting) if none is found.
-3. **Guarantee a `decision:` on every handler path.** If a handler ends without executing a `decision:`, the player stops in place (`"no decision"`). End every top-level handler (or its final `use` block) with a clear fallback decision.
-4. **Use `because "..."` tags.** Short descriptive reasons (e.g., `decision: pass_to p because "switch flank"`) make tactical intent obvious and help when reading match logs.
-5. **Respect set-piece roles.**
+1. **Guarantee a `decision:` on every handler path.** If a handler ends without executing a `decision:`, the player stops in place (`"no decision"`). End every handler with a clear fallback decision.
+2. **Use `because "..."` tags.** Short descriptive reasons (e.g., `decision: pass_to p because "switch flank"`) make tactical intent obvious and help when reading match logs.
+3. **Use local `let` bindings for role parameters.** Keeping player lists (`let forwards = teammates[10, 11]`), pressing distances, or target zones as named `let` bindings at the top of a handler makes it easy to read and tune.
+4. **Respect set-piece roles.**
    - In `team_has_set_piece.fs`, ensure at least one player runs to `ball_position` (for example via `is_among_closest_to_ball(count = 1)`) so throw-ins are taken promptly.
    - In `i_have_set_piece.fs`, you can distinguish set-piece types with `is_corner`, `is_throw_in`, `is_goal_kick`, and `is_kick_off` (and corner side with `ball_position in left_half` / `right_half`). Ensure every path ends with a kick/pass/shoot action (`pass_to`, `kick_to`, `shoot_to_goal`, `default_set_piece_kick`, or `default_goalkeeper_with_ball`) so the ball is released and play resumes.
-6. **Double-check FootballScript syntax rules** before finishing — especially named arguments (`distance(from = ..., to = ...)`), no `()` on globals (`my_position`, `ball_position`, `is_corner`), no `/` division operator, and no chained comparisons (`a < b < c`). See the checklist in Section 10 of [`footballscript_guide.md`](./footballscript_guide.md).
+5. **Double-check FootballScript syntax rules** before finishing — especially named arguments (`distance(from = ..., to = ...)`), no `()` on globals (`my_position`, `ball_position`, `is_corner`), no `/` division operator, and no chained comparisons (`a < b < c`). See the checklist in Section 9 of [`footballscript_guide.md`](./footballscript_guide.md).
 
 ---
 
@@ -136,9 +130,8 @@ A team tactic is stored as a directory with the following layout:
 The [`template/`](./template/) directory provides a valid, compilable starting point:
 
 - **Formation**: standard 4-4-2 baseline (`01` GK; `02`–`05` defenders; `06`–`09` midfielders; `10`–`11` forwards).
-- **Set pieces**: all 8 mandatory fixed keys are present for every player using their `defence` 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via `team_has_set_piece.fs` (`use take_or_hold_basic`) and `opponent_has_set_piece.fs` (`decision: run_to basic_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
+- **Set pieces**: all 8 mandatory fixed keys are present for every player using their `defence` 4-4-2 position, with exactly one `"on_ball"` marker per `own` set-piece key. Throw-ins are handled via standalone `team_has_set_piece.fs` (closest player runs to `ball_position`, others hold `basic_position`) and `opponent_has_set_piece.fs` (`decision: run_to basic_position`). The goalkeeper's pre-configured `team_has_ball.fs` and `team_has_set_piece.fs` use `decision: run_to region M1:N1` to keep the former multi-cell defensive target.
 - **Attributes**: all player ratings in `static.toml` are `50`, except `reaction_rate`, which is `90` for the goalkeeper (`01`) and `51`–`60` for outfield players (`02`–`11`).
 - **FootballScript files**:
-  - `preamble.fs` defines two shared blocks: `not_implemented` (placeholder) and `take_or_hold_basic` (throw-in setup).
   - `players/01/*.fs` contains the pre-configured goalkeeper handlers (**do not modify**).
-  - `players/02/*.fs` through `players/11/*.fs` contain all 7 handler files, using `use not_implemented` for the 4 open-play handlers and working defaults for the 3 set-piece handlers, ready to be replaced with your team's tactic.
+  - `players/02/*.fs` through `players/11/*.fs` contain all 7 standalone handler files, using `decision: stop because "not implemented"` as a placeholder for the 4 open-play handlers and working defaults for the 3 set-piece handlers, ready to be replaced with your team's tactic.
