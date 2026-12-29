@@ -137,17 +137,17 @@ decision: run_to defence_position
 - Обновить тесты (`ynwa-script-tests`, `ynwa-integration-testing`, `ynwa-football`, `ynwa-app`) и спеки (`football-script`, `scripting-and-protocols`, `football-rules`, `desktop-app`, `integration-testing`, `simulator-cli`).
 
 ## Ченж 2: `task-template-library` — Крейт `ynwa-tasks` и хранилище библиотеки шаблонов (бэкенд)
-- Создать новый крейт `ynwa-tasks` (зависимость только на `ynwa-fs-compiler`):
+- Создать новый крейт `ynwa-tasks` (зависимость только на `ynwa-fs-compiler`; переиспользует `HandlerKind`, `AnalysisConfig` и `Diagnostic` из `ynwa-fs-compiler`):
   - модель `TaskTemplate` (`id`, `name`, `group: play | setpiece`, `description`, `code`) и `Task` (`Templated { template_id, params }` | `InlineCode { code }`);
-  - разбор плейсхолдеров `{let имя = литерал}` и ссылок `{имя}` из `description`;
-  - сборка `let`-префикса (`let <имя> = <значение>`) + `code` и компенсация номеров строк в диагностиках;
-  - валидация шаблона, валидация прямого кода, компиляция 7 заданий игрока и ростера команды в Lua-скрипты.
-- В `ynwa-repository`: добавить хранилище `TaskTemplateStorage` (чтение/запись `templates/<id>.toml`, без удаления) и DTO для `tasks.toml`. Существующие команды на `*.fs` и `FsTeamStorage` в этом ченже не ломаются.
-- Наполнить `templates/` базовыми шаблонами из `context/arch/tasks.md` и покрыть их компиляцию интеграционными тестами.
-- Обновить спек `architecture` (добавить `ynwa-tasks` в граф крейтов).
+  - разбор плейсхолдеров `{let имя = литерал}` и ссылок `{имя}` из `description` (неизвестные `{...}` не блокируют компиляцию);
+  - сборка `let`-префикса (`let <имя> = <значение>`) + `code` и компенсация номеров строк в диагностиках (для строк в `code` — сдвиг на число строк и байт префикса; для ошибок и предупреждений внутри префикса — сохранение диагностики с обнулённой позицией `0:0`);
+  - валидация шаблона (непустое `name`, пустой `code` допускается), валидация прямого кода (пустой `code` допускается), компиляция 7 заданий игрока и строгого/частичного ростера команды в Lua-скрипты.
+- В `ynwa-repository`: добавить хранилище `TaskTemplateStorage` (чистое чтение/запись `templates/<id>.toml` с валидацией ASCII `[a-z0-9_-]` `template_id` и непустого `name`, без удаления и без компиляции внутри storage) и DTO для `tasks.toml` (все 7 секций обработчиков обязательны). Существующие команды на `*.fs` и `FsTeamStorage` в этом ченже не ломаются.
+- Наполнить `templates/` 24 базовыми шаблонами из `context/arch/tasks.md` с читаемыми английскими `snake_case`-идентификаторами и покрыть их загрузку и компиляцию (0 ошибок, 0 предупреждений) интеграционными тестами.
+- Добавить новый спек `task-templates` и обновить спек `architecture` (добавить `ynwa-tasks` в граф крейтов).
 
 ## Ченж 3: `task-based-team-editor` — Переход команд на `tasks.toml` и новый UI редактора заданий
-- Переключить `FsTeamStorage` и `FsCompiledTeamRepository` в `ynwa-repository` с 7 `*.fs` файлов на `players/<NN>/tasks.toml` + `templates/` с делегированием командной компиляции в `ynwa-tasks`.
+- Переключить `FsTeamStorage` и `FsCompiledTeamRepository` в `ynwa-repository` с 7 `*.fs` файлов на `players/<NN>/tasks.toml` + `templates/` с делегированием командной компиляции в `ynwa-tasks` (в режиме `PartialFixture` по-прежнему допускается неполный состав из `1..=11` игроков, но для каждого игрока обязательны все 7 секций в `tasks.toml` без автоподстановки `decision: stop`).
 - Удалить командный модуль `ynwa-fs-compiler::team` (`assemble_team`, `assemble_partial_team`, `TeamSource`, `PlayerSource`) и перевести `ynwa-script-tests/tests/fs_team_assembly.rs` на `ynwa-tasks` — `ynwa-fs-compiler` остаётся чистым компилятором одного обработчика.
 - Мигрировать 4 команды (`arsenal`, `bournemouth`, `coventry`, `derby`) в `teams/` на `tasks.toml` (шаблонные задания из `templates/` и прямой код там, где требуется).
 - Обновить `ynwa-simulator`, `ynwa-player`, `ynwa-football` (тесты), `ynwa-app/src-tauri/src/config.rs` (`AppPaths`) и `tools/tournament.py` / `tools/run_tournament.sh` на передачу пути к `templates/`.
@@ -159,7 +159,7 @@ decision: run_to defence_position
   - автосохранение на каждое изменение без debounce (убрать кнопки «Сохранить / Отменить / Проверить» из тулбара);
   - запрет перерасхода бюджета в `SkillsInspectorPane` (при уже перерасходованном бюджете на диске доступно только снижение);
   - убрать справку из правой панели (переехала в модалку прямого кода).
-- Обновить unit- и E2E-тесты и спеки (`desktop-app`, `architecture` — включая запрет реэкспорта типов `ynwa-tasks` из `ynwa-app-service`, `football-script`, `simulator-cli`, `player-client`, `tournament`).
+- Обновить unit- и E2E-тесты и спеки (`desktop-app`, `architecture` — включая запрет реэкспорта типов `ynwa-tasks` из `ynwa-app-service`, `football-script`, `scripting-and-protocols`, `simulator-cli`, `player-client`, `tournament`).
 
 ## Ченж 4: `migrate-integration-scenarios` — Миграция интеграционных сценариев на `tasks.toml`
 - Сконвертировать 106 сценариев в `ynwa-integration-testing/scenarios/` и 2 фикстуры в `ynwa-integration-testing/tests/fixtures/` с `*.fs` на `players/<NN>/tasks.toml` (секции `kind = "code"`).
