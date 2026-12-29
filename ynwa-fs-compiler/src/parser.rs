@@ -135,28 +135,11 @@ impl Parser {
     }
 
     fn parse_program(mut self) -> Result<Program, Diagnostic> {
-        let mut items = Vec::new();
+        let mut statements = Vec::new();
         while !self.at(&TokenKind::Eof) {
-            if self.at_keyword("block") {
-                items.push(TopLevelItem::Block(self.parse_block()?));
-            } else {
-                items.push(TopLevelItem::Stmt(Box::new(self.parse_stmt()?)));
-            }
+            statements.push(self.parse_stmt()?);
         }
-        Ok(Program { items })
-    }
-
-    fn parse_block(&mut self) -> Result<BlockDecl, Diagnostic> {
-        let start = self.expect_keyword("block")?.span.start;
-        let name = self.parse_ident_name()?;
-        let body = self.parse_stmt_list(&["end"])?;
-        self.expect_keyword("end")?;
-        let end = self.expect_end_keyword("block")?.span.end;
-        Ok(BlockDecl {
-            name,
-            body,
-            span: Span::new(start, end),
-        })
+        Ok(Program { statements })
     }
 
     fn parse_stmt_list(&mut self, terminators: &[&str]) -> Result<Vec<Stmt>, Diagnostic> {
@@ -172,12 +155,7 @@ impl Parser {
             TokenKind::Let | TokenKind::Set => self.parse_let_or_set(),
             TokenKind::If => self.parse_if(),
             TokenKind::For => self.parse_for(),
-            TokenKind::Use => self.parse_use(),
             TokenKind::Decision => self.parse_decision(),
-            TokenKind::Block => Err(Diagnostic::error(
-                self.peek().span,
-                DiagnosticKind::BlockNotAllowedHere,
-            )),
             _ => Err(Diagnostic::error(
                 self.peek().span,
                 DiagnosticKind::UnexpectedToken {
@@ -320,13 +298,6 @@ impl Parser {
         self.parse_expr()
     }
 
-    fn parse_use(&mut self) -> Result<Stmt, Diagnostic> {
-        let keyword = self.expect_keyword("use")?;
-        let name = self.parse_ident_name()?;
-        let span = Span::new(keyword.span.start, name.span.end);
-        Ok(Stmt::Use { name, span })
-    }
-
     fn parse_decision(&mut self) -> Result<Stmt, Diagnostic> {
         let start = self.expect_keyword("decision")?.span.start;
         self.expect(&TokenKind::Colon, "`:`")?;
@@ -361,9 +332,7 @@ impl Parser {
                 | TokenKind::Else
                 | TokenKind::End
                 | TokenKind::For
-                | TokenKind::Use
                 | TokenKind::Decision
-                | TokenKind::Block
                 | TokenKind::Eof
         )
     }

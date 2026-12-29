@@ -42,8 +42,9 @@ fn valid_team() -> FsTeamData {
     FsTeamData {
         display_name: "Valid Team".to_string(),
         skill_budget: Some(500),
-        preamble: "block main\ndecision: stop\nend block\n".to_string(),
-        players: (1..=11).map(|number| player(number, "use main")).collect(),
+        players: (1..=11)
+            .map(|number| player(number, "decision: stop because \"main\""))
+            .collect(),
     }
 }
 
@@ -57,11 +58,6 @@ fn compiles_a_valid_synthetic_team() {
     let record = repository.load_team("Valid Team").unwrap();
 
     assert_eq!(record.display_name, "Valid Team");
-    assert!(
-        record.preamble.contains("_fs_blk_main"),
-        "preamble: {}",
-        record.preamble
-    );
     assert_eq!(record.players.len(), 11);
 
     for player in &record.players {
@@ -123,7 +119,6 @@ fn partial_team(numbers: &[u32], handler: &str) -> FsTeamData {
     FsTeamData {
         display_name: "Partial Team".to_string(),
         skill_budget: Some(500),
-        preamble: String::new(),
         players: numbers
             .iter()
             .map(|&number| player(number, handler))
@@ -176,6 +171,10 @@ fn partial_repository_compiles_partial_rosters_with_default_stop_handlers() {
             .script
             .contains("function i_have_ball()\n    return stop()"),
         "omitted handler must compile to stop()",
+    );
+    assert!(
+        !tmp.path().join("Partial Team/preamble.fs").exists(),
+        "partial repository must not write preamble.fs"
     );
 }
 

@@ -194,7 +194,6 @@ function cloneTeamDetails(team: TeamDetails): TeamDetails {
     team_id: team.team_id,
     display_name: team.display_name,
     skill_budget: team.skill_budget,
-    preamble: team.preamble,
     players: team.players.map((player) => ({
       number: player.number,
       name: player.name,

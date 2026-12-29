@@ -33,7 +33,7 @@ const teams: MockTeam[] = [
 const errorCheckResult = {
   errors: [
     {
-      location: { scope: 'preamble' as const },
+      location: { player: 1, handler: 'i_have_ball' as const },
       severity: 'error' as const,
       line: 1,
       col: 1,
@@ -180,7 +180,6 @@ async function expectEditorText(page: Page, testId: string, expected: string) {
 
 function codeDiagnosticLabels(): DiagnosticLabels {
   return {
-    preamble: messages.editor.code.diagnostic.preamble,
     line: messages.editor.code.diagnostic.line,
     player: messages.editor.code.diagnostic.player,
     handlers: messages.editor.code.handlers,
@@ -214,9 +213,8 @@ test('deferred loading runs the initial check and shows a clean muted indicator'
   await expect.poll(() => isCheckTeamPending(page, 0)).toBe(true);
   const checkCalls = await getCheckTeamCalls(page);
   expect(checkCalls).toHaveLength(1);
-  const request = (checkCalls[0] as { request: { preamble: string; players: unknown[] } })
-    .request;
-  expect(request.preamble).toBe(teamDetails.preamble);
+  const request = (checkCalls[0] as { request: { players: unknown[] } }).request;
+  expect(request).not.toHaveProperty('preamble');
   expect(request.players).toHaveLength(11);
 
   await releaseCheckTeam(page, 0);
@@ -665,28 +663,24 @@ test('reassigning the on_ball set-piece taker via the bottom bar swaps roles and
   expect(await getCheckTeamCalls(page)).toHaveLength(1);
 });
 
-test('selecting a player, editing handler and preamble code, checking errors, fixing, dragging the errors splitter, and reverting', async ({
+test('selecting a player, editing handler code, checking errors, fixing, dragging the errors splitter, and reverting', async ({
   page,
 }) => {
   const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
   const playerNine = teamDetails.players.find((player) => player.number === 9)!;
   playerNine.play_positions.basic = 'J30';
   playerNine.handlers.i_have_ball = 'decision: pass_to teammate 7';
-  const handlerAndPreambleErrors = {
+  const handlerErrors = {
     errors: [
       {
-        location: { scope: 'preamble' as const },
+        location: { player: 9, handler: 'i_have_ball' as const },
         severity: 'error' as const,
         line: 1,
         col: 1,
-        message: 'preamble boom',
+        message: 'first handler boom',
       },
       {
-        location: {
-          scope: 'handler' as const,
-          player: 9,
-          handler: 'i_have_ball' as const,
-        },
+        location: { player: 9, handler: 'i_have_ball' as const },
         severity: 'error' as const,
         line: 2,
         col: 3,
@@ -700,7 +694,7 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
     getTeam: [{ team: teamDetails }],
     checkTeam: [
       { result: cleanCheckResult },
-      { result: handlerAndPreambleErrors },
+      { result: handlerErrors },
       { result: cleanCheckResult },
     ],
   });
@@ -756,15 +750,7 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   await expect(saveButton).toBeEnabled();
   await expect(revertButton).toBeEnabled();
 
-  await page.getByTestId('code-tab-preamble').click();
-  await expect(page.getByTestId('code-player-pill')).toHaveCount(0);
-  await expectEditorText(page, 'preamble-textarea', teamDetails.preamble);
-  await replaceEditorText(
-    page,
-    'preamble-textarea',
-    'let press_distance = 20',
-  );
-  await expectEditorText(page, 'preamble-textarea', 'let press_distance = 20');
+  await expect(page.getByTestId('code-tab-preamble')).toHaveCount(0);
 
   await checkButton.click();
   await expect(checkButton).toHaveAttribute('data-check-state', 'error');
@@ -775,10 +761,10 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   const errorItems = page.getByTestId('code-error-item');
   await expect(errorItems).toHaveCount(2);
   await expect(errorItems.nth(0)).toHaveText(
-    formatDiagnosticText(handlerAndPreambleErrors.errors[0], labels),
+    formatDiagnosticText(handlerErrors.errors[0], labels),
   );
   await expect(errorItems.nth(1)).toHaveText(
-    formatDiagnosticText(handlerAndPreambleErrors.errors[1], labels),
+    formatDiagnosticText(handlerErrors.errors[1], labels),
   );
 
   await page.getByTestId('code-tab-play').click();
@@ -829,7 +815,6 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   await expect(
     page.getByTestId('handler-error-badge-i_have_ball'),
   ).toHaveCount(0);
-  await page.getByTestId('code-tab-preamble').click();
   await expect(page.getByTestId('code-errors-clean')).toHaveText(
     messages.editor.code.cleanStatus,
   );
@@ -844,22 +829,25 @@ test('selecting a player, editing handler and preamble code, checking errors, fi
   const checkCalls = await getCheckTeamCalls(page);
   const lastCheckRequest = checkCalls[3] as {
     request: {
-      preamble: string;
       players: Array<{ number: number; handlers: Record<string, string> }>;
     };
   };
-  expect(lastCheckRequest.request.preamble).toBe(teamDetails.preamble);
+  expect(lastCheckRequest.request).not.toHaveProperty('preamble');
   expect(
     lastCheckRequest.request.players.find((player) => player.number === 9)
       ?.handlers.i_have_ball,
   ).toBe('decision: pass_to teammate 7');
-  await expectEditorText(page, 'preamble-textarea', teamDetails.preamble);
+  await expectEditorText(
+    page,
+    'handler-textarea-i_have_ball',
+    'decision: pass_to teammate 7',
+  );
   await expect(saveButton).toBeDisabled();
   await expect(revertButton).toBeDisabled();
   await expect(checkButton).toHaveAttribute('data-check-state', 'ok');
 });
 
-test('saving edited handler and preamble code sends save_team without re-checking', async ({
+test('saving edited handler code sends save_team without re-checking', async ({
   page,
 }) => {
   const teamDetails = createMockTeamDetails('arsenal', 'Arsenal');
@@ -879,12 +867,6 @@ test('saving edited handler and preamble code sends save_team without re-checkin
     'handler-textarea-i_have_ball',
     'decision: shoot_to_goal',
   );
-  await page.getByTestId('code-tab-preamble').click();
-  await replaceEditorText(
-    page,
-    'preamble-textarea',
-    'let press_distance = 21',
-  );
   await page.getByTestId('editor-save-btn').click();
 
   await expect
@@ -897,7 +879,7 @@ test('saving edited handler and preamble code sends save_team without re-checkin
     }
   ).request;
   expect(request.team_id).toBe('arsenal');
-  expect(request.team.preamble).toBe('let press_distance = 21');
+  expect(request.team).not.toHaveProperty('preamble');
   expect(
     request.team.players.find((player) => player.number === 1)?.handlers
       .i_have_ball,
@@ -1442,7 +1424,7 @@ test('unlimited team displays the no-limit budget bar and keeps Save enabled at 
   await expect(saveButton).toBeDisabled();
 });
 
-test('mounts CodeMirror editors with line numbers and four semantic syntax colors for handlers and preamble', async ({
+test('mounts CodeMirror editors with line numbers and four semantic syntax colors for handlers', async ({
   page,
 }) => {
   await mockTauriTeams(page, { teams });
@@ -1530,12 +1512,8 @@ test('mounts CodeMirror editors with line numbers and four semantic syntax color
     await expect(editor.locator('.cm-lineNumbers')).toBeVisible();
   }
 
-  await page.getByTestId('code-tab-preamble').click();
-  const preamble = codeEditor(page, 'preamble-textarea');
-  await expect(preamble).toBeVisible();
-  await expect(preamble.locator('.cm-editor')).toBeVisible();
-  await expect(preamble.locator('.cm-lineNumbers')).toBeVisible();
-  await expect(preamble.locator('.cm-lineNumbers')).toContainText('1');
+  await expect(page.getByTestId('code-tab-preamble')).toHaveCount(0);
+  await expect(page.getByTestId('preamble-textarea')).toHaveCount(0);
 });
 
 test('inserts four spaces on Tab and does not auto-close brackets or quotes in CodeMirror', async ({

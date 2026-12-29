@@ -68,7 +68,7 @@ impl fmt::Display for UnknownType {
 
 impl std::error::Error for UnknownType {}
 
-const RESERVED_KEYWORDS: [&str; 28] = [
+const RESERVED_KEYWORDS: [&str; 26] = [
     "let",
     "set",
     "if",
@@ -83,8 +83,6 @@ const RESERVED_KEYWORDS: [&str; 28] = [
     "desc",
     "where",
     "do",
-    "block",
-    "use",
     "decision",
     "because",
     "and",

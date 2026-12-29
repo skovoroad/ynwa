@@ -13,7 +13,6 @@ import {
   getErrorHandlersForPlayer,
   getHandlerPreview,
   updatePlayerHandler,
-  updateTeamPreamble,
   type DiagnosticLabels,
 } from './codeModel';
 
@@ -44,7 +43,6 @@ function makeTeam(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let attack_speed = 2',
     players: [
       {
         number: 1,
@@ -80,7 +78,6 @@ function makeTeam(): TeamDetails {
 
 function diagnosticLabels(): DiagnosticLabels {
   return {
-    preamble: messages.editor.code.diagnostic.preamble,
     line: messages.editor.code.diagnostic.line,
     player: messages.editor.code.diagnostic.player,
     handlers: messages.editor.code.handlers,
@@ -115,7 +112,6 @@ describe('updatePlayerHandler', () => {
     expect(updated.players[1].handlers).not.toBe(team.players[1].handlers);
     expect(updated.players[1].handlers[handlerId]).toBe('decision: stop');
     expect(team.players[1].handlers[handlerId]).not.toBe('decision: stop');
-    expect(updated.preamble).toBe(team.preamble);
     expect(updated.players[0].handlers).toEqual(team.players[0].handlers);
   });
 
@@ -143,27 +139,6 @@ describe('updatePlayerHandler', () => {
   });
 });
 
-describe('updateTeamPreamble', () => {
-  it('updates the preamble immutably', () => {
-    const team = makeTeam();
-    const updated = updateTeamPreamble(team, 'let press_distance = 10');
-
-    expect(updated).not.toBe(team);
-    expect(updated.players).not.toBe(team.players);
-    expect(updated.players[0]).not.toBe(team.players[0]);
-    expect(updated.players[0].handlers).not.toBe(team.players[0].handlers);
-    expect(updated.preamble).toBe('let press_distance = 10');
-    expect(team.preamble).toBe('let attack_speed = 2');
-  });
-
-  it('returns the same team when the preamble is unchanged', () => {
-    const team = makeTeam();
-    const updated = updateTeamPreamble(team, team.preamble);
-
-    expect(updated).toBe(team);
-  });
-});
-
 describe('getHandlerPreview', () => {
   it.each<[string, string, string]>([
     ['single line', 'decision: shoot_to_goal', 'decision: shoot_to_goal'],
@@ -184,7 +159,7 @@ describe('getErrorHandlersForPlayer', () => {
     severity: 'error' | 'warning' = 'error',
   ): CheckDiagnostic {
     return {
-      location: { scope: 'handler', player, handler },
+      location: { player, handler },
       severity,
       line: 2,
       col: 1,
@@ -198,13 +173,6 @@ describe('getErrorHandlersForPlayer', () => {
         handlerError(9, 'i_have_ball'),
         handlerError(9, 'opponent_has_set_piece'),
         handlerError(7, 'ball_is_free'),
-        {
-          location: { scope: 'preamble' },
-          severity: 'error',
-          line: 1,
-          col: 1,
-          message: 'preamble error',
-        },
       ],
       warnings: [handlerError(9, 'team_has_ball', 'warning')],
     };
@@ -225,23 +193,6 @@ describe('getErrorHandlersForPlayer', () => {
 describe('formatDiagnosticText', () => {
   const labels = diagnosticLabels();
 
-  it.each<'error' | 'warning'>(['error', 'warning'])(
-    'formats a preamble %s diagnostic with the localized location prefix',
-    (severity) => {
-      const diagnostic: CheckDiagnostic = {
-        location: { scope: 'preamble' },
-        severity,
-        line: 3,
-        col: 5,
-        message: 'unexpected token',
-      };
-
-      expect(formatDiagnosticText(diagnostic, labels)).toBe(
-        `${labels.preamble} · ${labels.line(3)}: unexpected token`,
-      );
-    },
-  );
-
   it.each<[HandlerId, number, 'error' | 'warning']>(
     HANDLER_IDS.flatMap((handlerId, index) => [
       [handlerId, 1 + index, 'error'] as [
@@ -259,7 +210,7 @@ describe('formatDiagnosticText', () => {
     'formats a handler %s diagnostic for player #%i with severity %s',
     (handlerId, playerNumber, severity) => {
       const diagnostic: CheckDiagnostic = {
-        location: { scope: 'handler', player: playerNumber, handler: handlerId },
+        location: { player: playerNumber, handler: handlerId },
         severity,
         line: 1,
         col: 1,

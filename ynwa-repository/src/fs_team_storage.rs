@@ -41,7 +41,6 @@ pub struct FsPlayerData {
 pub struct FsTeamData {
     pub display_name: String,
     pub skill_budget: Option<u32>,
-    pub preamble: String,
     pub players: Vec<FsPlayerData>,
 }
 
@@ -115,13 +114,6 @@ impl FsTeamStorage {
         validate_team_id(team_id)?;
         let team_dir = self.base.join(team_id);
 
-        let preamble = match self.mode {
-            TeamLoadMode::Strict => read_string(&team_dir.join("preamble.fs"))?,
-            TeamLoadMode::PartialFixture => {
-                read_optional_string(&team_dir.join("preamble.fs"))?.unwrap_or_default()
-            }
-        };
-
         let meta_path = team_dir.join("meta.toml");
         let (display_name, skill_budget) = if meta_path.exists() {
             let meta = read_toml::<MetaTomlDto>(&meta_path)?;
@@ -142,7 +134,6 @@ impl FsTeamStorage {
         Ok(FsTeamData {
             display_name,
             skill_budget,
-            preamble,
             players,
         })
     }
@@ -192,8 +183,6 @@ impl FsTeamStorage {
             },
         )
         .map_err(FsStorageError::Storage)?;
-        write_string(&team_dir.join("preamble.fs"), &data.preamble)
-            .map_err(FsStorageError::Storage)?;
 
         for player in &data.players {
             let number = player.tactical.number;

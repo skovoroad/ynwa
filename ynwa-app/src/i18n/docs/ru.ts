@@ -469,35 +469,10 @@ export const ruHelpDocs: readonly HelpDocument[] = [
           {
             kind: 'bullets',
             items: [
-              '`decision:` **сразу завершает** обработчик и выходит из всех `if`, `for` и `use`.',
+              '`decision:` **сразу завершает** обработчик и выходит из всех `if` и `for`.',
               '`because <string>` — необязательная причина для логов матча.',
               'Если обработчик дошёл до конца без `decision:`, игрок выполнит `stop` с причиной `"no decision"`.',
             ],
-          },
-        ],
-      },
-      {
-        title: '`block` и `use`',
-        blocks: [
-          {
-            kind: 'code',
-            code: [
-              'let forwards = teammates[9, 10, 11]',
-              'let press_dist = 12',
-              '',
-              'block try_forward_pass',
-              '    for p in forwards',
-              '    where is_free(player = p) and is_ahead(pos = p, of = my_position)',
-              '    order by distance_to_me asc',
-              '    do',
-              '        decision: pass_to p because "pass forward"',
-              '    end for',
-              'end block',
-            ].join('\n'),
-          },
-          {
-            kind: 'code',
-            code: 'use try_forward_pass\ndecision: run_to opponent_penalty_area',
           },
         ],
       },

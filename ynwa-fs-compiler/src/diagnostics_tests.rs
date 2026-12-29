@@ -85,24 +85,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
             "integer_overflow",
         ),
         (
-            DiagnosticKind::BlockNotAllowedHere,
-            "block_not_allowed_here",
-        ),
-        (
-            DiagnosticKind::TopLevelStatementInPreamble {
-                statement: "set".to_string(),
-            },
-            "top_level_statement_in_preamble",
-        ),
-        (
-            DiagnosticKind::NonLiteralPreambleConstant,
-            "non_literal_preamble_constant",
-        ),
-        (
-            DiagnosticKind::BlockNotAllowedInHandler,
-            "block_not_allowed_in_handler",
-        ),
-        (
             DiagnosticKind::UnknownIdentifier {
                 name: "x".to_string(),
             },
@@ -121,12 +103,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
             "unknown_action",
         ),
         (
-            DiagnosticKind::UnknownUseBlock {
-                name: "b".to_string(),
-            },
-            "unknown_use_block",
-        ),
-        (
             DiagnosticKind::UnknownOrderByKey {
                 name: "k".to_string(),
             },
@@ -141,18 +117,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
             "symbol_used_in_wrong_role",
         ),
         (
-            DiagnosticKind::DuplicateBlockName {
-                name: "a".to_string(),
-            },
-            "duplicate_block_name",
-        ),
-        (
-            DiagnosticKind::DuplicateConstantName {
-                name: "x".to_string(),
-            },
-            "duplicate_constant_name",
-        ),
-        (
             DiagnosticKind::DuplicateVariable {
                 name: "x".to_string(),
             },
@@ -165,18 +129,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
             "name_conflicts_with_stdlib",
         ),
         (
-            DiagnosticKind::NameConflictsWithPreambleBlock {
-                name: "a".to_string(),
-            },
-            "name_conflicts_with_preamble_block",
-        ),
-        (
-            DiagnosticKind::NameConflictsWithPreambleConstant {
-                name: "x".to_string(),
-            },
-            "name_conflicts_with_preamble_constant",
-        ),
-        (
             DiagnosticKind::CannotAssignToUndeclaredVariable {
                 name: "x".to_string(),
             },
@@ -187,12 +139,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
                 name: "p".to_string(),
             },
             "cannot_assign_to_loop_variable",
-        ),
-        (
-            DiagnosticKind::CannotAssignToPreambleConstant {
-                name: "c".to_string(),
-            },
-            "cannot_assign_to_preamble_constant",
         ),
         (
             DiagnosticKind::CannotAssignToStdlibGlobal {
@@ -319,12 +265,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
         ),
         (DiagnosticKind::InvertedRegion, "inverted_region"),
         (
-            DiagnosticKind::CyclicBlockUse {
-                cycle: vec!["a".to_string(), "b".to_string(), "a".to_string()],
-            },
-            "cyclic_block_use",
-        ),
-        (
             DiagnosticKind::TooManyLocals { limit: 150 },
             "too_many_locals",
         ),
@@ -344,18 +284,6 @@ fn all_kinds() -> Vec<(DiagnosticKind, &'static str)> {
         (
             DiagnosticKind::SelfInTeammatesList { number: 7 },
             "self_in_teammates_list",
-        ),
-        (
-            DiagnosticKind::UnusedPreambleBlock {
-                name: "b".to_string(),
-            },
-            "unused_preamble_block",
-        ),
-        (
-            DiagnosticKind::UnusedPreambleConstant {
-                name: "c".to_string(),
-            },
-            "unused_preamble_constant",
         ),
     ]
 }

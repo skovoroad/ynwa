@@ -204,8 +204,6 @@ describe('ruHelpDocs structural completeness', () => {
     'if',
     'for',
     'decision:',
-    'block',
-    'use',
   ])('language document documents section or keyword %s', (section) => {
     expect(documentText(ruHelpDocs[1])).toContain(section);
   });
@@ -217,7 +215,7 @@ describe('ruHelpDocs structural completeness', () => {
     },
   );
 
-  it('language document includes code examples for variables, functions, loops, decisions, and blocks', () => {
+  it('language document includes code examples for variables, functions, loops, and decisions without block or use', () => {
     const codeBlocks = ruHelpDocs[1].groups.flatMap((group) =>
       group.blocks.filter((block) => block.kind === 'code'),
     );
@@ -232,7 +230,7 @@ describe('ruHelpDocs structural completeness', () => {
     expect(allCode).toContain('if ');
     expect(allCode).toContain('for ');
     expect(allCode).toContain('decision:');
-    expect(allCode).toContain('block ');
-    expect(allCode).toContain('use ');
+    expect(allCode).not.toMatch(/\b(block|use)\b/);
+    expect(documentText(ruHelpDocs[1])).not.toMatch(/\b(block|use)\b/);
   });
 });

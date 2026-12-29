@@ -75,7 +75,6 @@ describe('runMatch', () => {
 
 function sampleCheckRequest(): CheckTeamRequest {
   return {
-    preamble: 'let x = 1',
     players: [
       {
         number: 1,
@@ -97,7 +96,7 @@ function sampleCheckResult(): CheckTeamResult {
   return {
     errors: [
       {
-        location: { scope: 'preamble' },
+        location: { player: 1, handler: 'i_have_ball' },
         severity: 'error',
         line: 2,
         col: 5,
@@ -106,7 +105,7 @@ function sampleCheckResult(): CheckTeamResult {
     ],
     warnings: [
       {
-        location: { scope: 'handler', player: 9, handler: 'ball_is_free' },
+        location: { player: 9, handler: 'ball_is_free' },
         severity: 'warning',
         line: 1,
         col: 1,
@@ -133,11 +132,11 @@ describe('checkTeam', () => {
 
   it.each<[string, CheckTeamResult]>([
     [
-      'preamble error',
+      'handler error',
       {
         errors: [
           {
-            location: { scope: 'preamble' },
+            location: { player: 3, handler: 'i_have_ball' },
             severity: 'error',
             line: 1,
             col: 1,
@@ -154,7 +153,6 @@ describe('checkTeam', () => {
         warnings: [
           {
             location: {
-              scope: 'handler',
               player: 7,
               handler: 'team_has_set_piece',
             },

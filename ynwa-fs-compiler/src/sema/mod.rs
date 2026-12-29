@@ -1,18 +1,17 @@
 use crate::ast::{
     BinOp, CallExpr, DecisionStmt, DomainLit, Expr, ExprKind, ForStmt, IfBranch, IfStmt, OrderBy,
-    PlayerList, PlayerSide, Program, SortDirection, Spanned, Stmt, TopLevelItem, UnaryOp,
+    PlayerList, PlayerSide, Program, SortDirection, Spanned, Stmt, UnaryOp,
 };
 use crate::diagnostics::{Diagnostic, DiagnosticKind, Span};
 use crate::ir::{
-    CheckedBlock, CheckedConstant, CheckedDecisionStmt, CheckedExpr, CheckedExprKind,
-    CheckedForStmt, CheckedHandler, CheckedIfBranch, CheckedIfStmt, CheckedOrderBy,
-    CheckedPreamble, CheckedStmt,
+    CheckedDecisionStmt, CheckedExpr, CheckedExprKind, CheckedForStmt, CheckedHandler,
+    CheckedIfBranch, CheckedIfStmt, CheckedOrderBy, CheckedStmt,
 };
 use crate::registry::{ActionArg, StdlibRegistry};
 use crate::types::Type;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-/// Maximum number of simultaneously active local variables per block/handler.
+/// Maximum number of simultaneously active local variables per handler.
 pub const MAX_LOCALS: usize = 150;
 
 /// Pitch grid dimensions used for `region` bound checks.
@@ -29,156 +28,18 @@ pub struct AnalysisConfig {
     pub grid: GridDimensions,
 }
 
-/// Checks a preamble: top-level `block` declarations and literal `let` constants.
-///
-/// Returns `Ok` with the typed preamble plus non-blocking warnings, or `Err` with
-/// every collected error.
-pub fn check_preamble(
-    program: &Program,
-    config: &AnalysisConfig,
-) -> Result<(CheckedPreamble, Vec<Diagnostic>), Vec<Diagnostic>> {
-    let mut diags: Vec<Diagnostic> = Vec::new();
-    let mut constants: Vec<CheckedConstant> = Vec::new();
-    let mut constant_types: HashMap<String, CheckedType> = HashMap::new();
-    let mut blocks: Vec<(String, Vec<Stmt>, Span)> = Vec::new();
-    let mut block_names: Vec<String> = Vec::new();
-
-    // Pass 1: collect block names and literal constants with forward references.
-    for item in &program.items {
-        match item {
-            TopLevelItem::Block(block) => {
-                let name = block.name.node.clone();
-                if config.registry.contains_name(&name) {
-                    diags.push(Diagnostic::error(
-                        block.name.span,
-                        DiagnosticKind::NameConflictsWithStdlib { name: name.clone() },
-                    ));
-                }
-                if block_names.contains(&name) || constant_types.contains_key(&name) {
-                    diags.push(Diagnostic::error(
-                        block.name.span,
-                        DiagnosticKind::DuplicateBlockName { name: name.clone() },
-                    ));
-                }
-                if !block_names.contains(&name) {
-                    block_names.push(name.clone());
-                }
-                blocks.push((name, block.body.clone(), block.span));
-            }
-            TopLevelItem::Stmt(stmt) => match &**stmt {
-                Stmt::Let { name, value, span } => {
-                    let name_text = name.node.clone();
-                    if config.registry.contains_name(&name_text) {
-                        diags.push(Diagnostic::error(
-                            name.span,
-                            DiagnosticKind::NameConflictsWithStdlib {
-                                name: name_text.clone(),
-                            },
-                        ));
-                    }
-                    if constant_types.contains_key(&name_text) || block_names.contains(&name_text) {
-                        diags.push(Diagnostic::error(
-                            name.span,
-                            DiagnosticKind::DuplicateConstantName {
-                                name: name_text.clone(),
-                            },
-                        ));
-                    }
-                    let (value_expr, value_ty) =
-                        check_preamble_constant_value(value, &config.grid, &mut diags);
-                    if let (CheckedType::Known(ty), Some(expr)) = (value_ty, value_expr) {
-                        constants.push(CheckedConstant {
-                            name: name_text.clone(),
-                            value: expr,
-                            ty,
-                            span: *span,
-                        });
-                    }
-                    constant_types.insert(name_text, value_ty);
-                }
-                _ => {
-                    diags.push(Diagnostic::error(
-                        stmt_span(stmt),
-                        DiagnosticKind::TopLevelStatementInPreamble {
-                            statement: statement_kind(stmt).to_string(),
-                        },
-                    ));
-                }
-            },
-        }
-    }
-
-    // Pass 2: check block bodies with every block and constant visible.
-    let block_name_set: HashSet<String> = block_names.iter().cloned().collect();
-    let mut checker = Checker::new(
-        &config.registry,
-        &config.grid,
-        constant_types,
-        block_name_set,
-        None,
-    );
-    let mut checked_blocks: Vec<CheckedBlock> = Vec::new();
-    for (name, body, span) in &blocks {
-        checker.current_block = Some(name.clone());
-        checker.push_scope();
-        let (checked_body, _) = checker.check_statement_sequence(&body.iter().collect::<Vec<_>>());
-        checker.pop_scope();
-        checked_blocks.push(CheckedBlock {
-            name: name.clone(),
-            body: checked_body,
-            span: *span,
-        });
-    }
-
-    let mut all = diags;
-    all.extend(checker.diagnostics);
-    all.extend(detect_cycles(&block_names, &checker.edges));
-
-    let preamble = CheckedPreamble {
-        constants,
-        blocks: checked_blocks,
-    };
-    split_diagnostics(all, |diagnostics| (preamble, diagnostics))
-}
-
-/// Checks a handler body against an already validated preamble.
+/// Checks a standalone handler program.
 ///
 /// Returns `Ok` with the typed handler plus non-blocking warnings, or `Err` with
 /// every collected error.
 pub fn check_handler(
     program: &Program,
-    preamble: &CheckedPreamble,
     config: &AnalysisConfig,
     current_player: Option<u32>,
 ) -> Result<(CheckedHandler, Vec<Diagnostic>), Vec<Diagnostic>> {
-    let constant_types = preamble
-        .constants
-        .iter()
-        .map(|constant| (constant.name.clone(), CheckedType::Known(constant.ty)))
-        .collect();
-    let block_names = preamble
-        .blocks
-        .iter()
-        .map(|block| block.name.clone())
-        .collect();
+    let mut checker = Checker::new(&config.registry, &config.grid, current_player);
 
-    let mut checker = Checker::new(
-        &config.registry,
-        &config.grid,
-        constant_types,
-        block_names,
-        current_player,
-    );
-
-    let mut stmts: Vec<&Stmt> = Vec::new();
-    for item in &program.items {
-        match item {
-            TopLevelItem::Block(block) => {
-                checker.push_error(block.span, DiagnosticKind::BlockNotAllowedInHandler);
-            }
-            TopLevelItem::Stmt(stmt) => stmts.push(stmt),
-        }
-    }
+    let stmts: Vec<&Stmt> = program.statements.iter().collect();
 
     checker.push_scope();
     let (body, _) = checker.check_statement_sequence(&stmts);
@@ -217,35 +78,25 @@ struct Scope {
 struct Checker<'a> {
     registry: &'a StdlibRegistry,
     grid: &'a GridDimensions,
-    constant_types: HashMap<String, CheckedType>,
-    block_names: HashSet<String>,
     current_player: Option<u32>,
-    current_block: Option<String>,
     scopes: Vec<Scope>,
     active_locals: usize,
     diagnostics: Vec<Diagnostic>,
-    edges: Vec<(String, String, Span)>,
 }
 
 impl<'a> Checker<'a> {
     fn new(
         registry: &'a StdlibRegistry,
         grid: &'a GridDimensions,
-        constant_types: HashMap<String, CheckedType>,
-        block_names: HashSet<String>,
         current_player: Option<u32>,
     ) -> Self {
         Self {
             registry,
             grid,
-            constant_types,
-            block_names,
             current_player,
-            current_block: None,
             scopes: Vec::new(),
             active_locals: 0,
             diagnostics: Vec::new(),
-            edges: Vec::new(),
         }
     }
 
@@ -328,9 +179,6 @@ impl<'a> Checker<'a> {
         if self.registry.order_by_key(name).is_some() {
             return Some("order_by_key".to_string());
         }
-        if self.block_names.contains(name) {
-            return Some("block".to_string());
-        }
         None
     }
 
@@ -340,16 +188,6 @@ impl<'a> Checker<'a> {
             self.push_error(
                 name.span,
                 DiagnosticKind::NameConflictsWithStdlib { name: text },
-            );
-        } else if self.block_names.contains(&text) {
-            self.push_error(
-                name.span,
-                DiagnosticKind::NameConflictsWithPreambleBlock { name: text },
-            );
-        } else if self.constant_types.contains_key(&text) {
-            self.push_error(
-                name.span,
-                DiagnosticKind::NameConflictsWithPreambleConstant { name: text },
             );
         } else if self.find_local(&text).is_some() {
             self.push_error(name.span, DiagnosticKind::DuplicateVariable { name: text });
@@ -383,7 +221,6 @@ impl<'a> Checker<'a> {
             Stmt::Set { name, value, span } => self.check_set(name, value, *span),
             Stmt::If(if_stmt) => self.check_if(if_stmt),
             Stmt::For(for_stmt) => self.check_for(for_stmt),
-            Stmt::Use { name, span } => self.check_use(name, *span),
             Stmt::Decision(decision) => self.check_decision(decision),
         }
     }
@@ -425,14 +262,7 @@ impl<'a> Checker<'a> {
             }
             Some((_, BindingKind::Let)) => {}
             None => {
-                if self.constant_types.contains_key(&name.node) {
-                    self.push_error(
-                        name.span,
-                        DiagnosticKind::CannotAssignToPreambleConstant {
-                            name: name.node.clone(),
-                        },
-                    );
-                } else if self.registry.global(&name.node).is_some() {
+                if self.registry.global(&name.node).is_some() {
                     self.push_error(
                         name.span,
                         DiagnosticKind::CannotAssignToStdlibGlobal {
@@ -634,39 +464,6 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn check_use(&mut self, name: &Spanned<String>, span: Span) -> (CheckedStmt, bool) {
-        let text = name.node.clone();
-        if self.block_names.contains(&text) {
-            if let Some(caller) = self.current_block.clone() {
-                self.edges.push((caller, text.clone(), span));
-            }
-        } else if self.constant_types.contains_key(&text) {
-            self.push_error(
-                name.span,
-                DiagnosticKind::SymbolUsedInWrongRole {
-                    name: text.clone(),
-                    actual_role: "preamble_constant".to_string(),
-                    expected_role: "block".to_string(),
-                },
-            );
-        } else if let Some(role) = self.symbol_role(&text) {
-            self.push_error(
-                name.span,
-                DiagnosticKind::SymbolUsedInWrongRole {
-                    name: text.clone(),
-                    actual_role: role,
-                    expected_role: "block".to_string(),
-                },
-            );
-        } else {
-            self.push_error(
-                name.span,
-                DiagnosticKind::UnknownUseBlock { name: text.clone() },
-            );
-        }
-        (CheckedStmt::Use { name: text, span }, false)
-    }
-
     fn check_decision(&mut self, decision: &DecisionStmt) -> (CheckedStmt, bool) {
         let name = decision.action.node.clone();
         let action = self.registry.action(&name).cloned();
@@ -803,16 +600,6 @@ impl<'a> Checker<'a> {
             return (
                 CheckedExpr {
                     kind: CheckedExprKind::LocalVar(name.to_string()),
-                    ty: concrete_type(ty, Type::Boolean),
-                    span,
-                },
-                ty,
-            );
-        }
-        if let Some(ty) = self.constant_types.get(name).copied() {
-            return (
-                CheckedExpr {
-                    kind: CheckedExprKind::PreambleConst(name.to_string()),
                     ty: concrete_type(ty, Type::Boolean),
                     span,
                 },
@@ -1234,117 +1021,9 @@ fn check_domain_lit(
     }
 }
 
-fn check_preamble_constant_value(
-    expr: &Expr,
-    grid: &GridDimensions,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> (Option<CheckedExpr>, CheckedType) {
-    match &expr.kind {
-        ExprKind::Number(value) => (
-            Some(CheckedExpr {
-                kind: CheckedExprKind::Number(*value),
-                ty: Type::Number,
-                span: expr.span,
-            }),
-            CheckedType::Known(Type::Number),
-        ),
-        ExprKind::String(value) => (
-            Some(CheckedExpr {
-                kind: CheckedExprKind::String(value.clone()),
-                ty: Type::String,
-                span: expr.span,
-            }),
-            CheckedType::Known(Type::String),
-        ),
-        ExprKind::Bool(value) => (
-            Some(CheckedExpr {
-                kind: CheckedExprKind::Bool(*value),
-                ty: Type::Boolean,
-                span: expr.span,
-            }),
-            CheckedType::Known(Type::Boolean),
-        ),
-        ExprKind::Domain(lit) => {
-            let ty = domain_type(lit);
-            let checked = check_domain_lit(lit, grid, None, diagnostics);
-            (
-                Some(CheckedExpr {
-                    kind: CheckedExprKind::Domain(lit.clone()),
-                    ty,
-                    span: expr.span,
-                }),
-                checked,
-            )
-        }
-        ExprKind::Unary {
-            op: UnaryOp::Neg,
-            operand,
-        } => match check_preamble_number_literal(operand) {
-            Some(operand) => (
-                Some(CheckedExpr {
-                    kind: CheckedExprKind::Unary {
-                        op: UnaryOp::Neg,
-                        operand: Box::new(operand),
-                    },
-                    ty: Type::Number,
-                    span: expr.span,
-                }),
-                CheckedType::Known(Type::Number),
-            ),
-            None => {
-                diagnostics.push(Diagnostic::error(
-                    expr.span,
-                    DiagnosticKind::NonLiteralPreambleConstant,
-                ));
-                (None, CheckedType::Error)
-            }
-        },
-        _ => {
-            diagnostics.push(Diagnostic::error(
-                expr.span,
-                DiagnosticKind::NonLiteralPreambleConstant,
-            ));
-            (None, CheckedType::Error)
-        }
-    }
-}
-
-fn check_preamble_number_literal(expr: &Expr) -> Option<CheckedExpr> {
-    match &expr.kind {
-        ExprKind::Number(value) => Some(CheckedExpr {
-            kind: CheckedExprKind::Number(*value),
-            ty: Type::Number,
-            span: expr.span,
-        }),
-        ExprKind::Unary {
-            op: UnaryOp::Neg,
-            operand,
-        } => check_preamble_number_literal(operand).map(|operand| CheckedExpr {
-            kind: CheckedExprKind::Unary {
-                op: UnaryOp::Neg,
-                operand: Box::new(operand),
-            },
-            ty: Type::Number,
-            span: expr.span,
-        }),
-        _ => None,
-    }
-}
-
-fn statement_kind(stmt: &Stmt) -> &'static str {
-    match stmt {
-        Stmt::Let { .. } => "let",
-        Stmt::Set { .. } => "set",
-        Stmt::If(_) => "if",
-        Stmt::For(_) => "for",
-        Stmt::Use { .. } => "use",
-        Stmt::Decision(_) => "decision",
-    }
-}
-
 fn stmt_span(stmt: &Stmt) -> Span {
     match stmt {
-        Stmt::Let { span, .. } | Stmt::Set { span, .. } | Stmt::Use { span, .. } => *span,
+        Stmt::Let { span, .. } | Stmt::Set { span, .. } => *span,
         Stmt::If(if_stmt) => if_stmt.span,
         Stmt::For(for_stmt) => for_stmt.span,
         Stmt::Decision(decision) => decision.span,
@@ -1364,73 +1043,4 @@ fn binary_result_type(op: BinOp) -> Type {
         | BinOp::Ge
         | BinOp::In => Type::Boolean,
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Color {
-    Unvisited,
-    Visiting,
-    Visited,
-}
-
-fn detect_cycles(blocks: &[String], edges: &[(String, String, Span)]) -> Vec<Diagnostic> {
-    let mut adjacency: HashMap<&str, Vec<(&str, Span)>> = HashMap::new();
-    for (from, to, span) in edges {
-        adjacency
-            .entry(from.as_str())
-            .or_default()
-            .push((to.as_str(), *span));
-    }
-
-    let mut color: HashMap<&str, Color> = HashMap::new();
-    for block in blocks {
-        color.insert(block.as_str(), Color::Unvisited);
-    }
-
-    let mut stack: Vec<&str> = Vec::new();
-    let mut diagnostics = Vec::new();
-    for block in blocks {
-        if color[block.as_str()] == Color::Unvisited {
-            dfs_cycle(
-                block.as_str(),
-                &adjacency,
-                &mut color,
-                &mut stack,
-                &mut diagnostics,
-            );
-        }
-    }
-    diagnostics
-}
-
-fn dfs_cycle<'a>(
-    node: &'a str,
-    adjacency: &HashMap<&'a str, Vec<(&'a str, Span)>>,
-    color: &mut HashMap<&'a str, Color>,
-    stack: &mut Vec<&'a str>,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    color.insert(node, Color::Visiting);
-    stack.push(node);
-    if let Some(neighbors) = adjacency.get(node) {
-        for (next, span) in neighbors {
-            match color.get(next).copied().unwrap_or(Color::Unvisited) {
-                Color::Unvisited => dfs_cycle(next, adjacency, color, stack, diagnostics),
-                Color::Visiting => {
-                    if let Some(start) = stack.iter().position(|name| *name == *next) {
-                        let mut cycle: Vec<String> =
-                            stack[start..].iter().map(|name| name.to_string()).collect();
-                        cycle.push(next.to_string());
-                        diagnostics.push(Diagnostic::error(
-                            *span,
-                            DiagnosticKind::CyclicBlockUse { cycle },
-                        ));
-                    }
-                }
-                Color::Visited => {}
-            }
-        }
-    }
-    stack.pop();
-    color.insert(node, Color::Visited);
 }

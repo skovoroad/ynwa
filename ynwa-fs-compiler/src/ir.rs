@@ -3,48 +3,6 @@ use crate::diagnostics::Span;
 use crate::types::Type;
 use serde::Serialize;
 
-/// A validated, typed preamble ready for Lua code generation.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct CheckedPreamble {
-    pub constants: Vec<CheckedConstant>,
-    pub blocks: Vec<CheckedBlock>,
-}
-
-impl CheckedPreamble {
-    /// An empty preamble, usable when checking a standalone handler.
-    pub fn empty() -> Self {
-        Self {
-            constants: Vec::new(),
-            blocks: Vec::new(),
-        }
-    }
-
-    pub fn has_block(&self, name: &str) -> bool {
-        self.blocks.iter().any(|block| block.name == name)
-    }
-
-    pub fn constant(&self, name: &str) -> Option<&CheckedConstant> {
-        self.constants.iter().find(|constant| constant.name == name)
-    }
-}
-
-/// A validated, immutable preamble constant.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct CheckedConstant {
-    pub name: String,
-    pub value: CheckedExpr,
-    pub ty: Type,
-    pub span: Span,
-}
-
-/// A validated preamble block.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct CheckedBlock {
-    pub name: String,
-    pub body: Vec<CheckedStmt>,
-    pub span: Span,
-}
-
 /// A validated, typed handler body.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CheckedHandler {
@@ -66,10 +24,6 @@ pub enum CheckedStmt {
     },
     If(CheckedIfStmt),
     For(CheckedForStmt),
-    Use {
-        name: String,
-        span: Span,
-    },
     Decision(CheckedDecisionStmt),
 }
 
@@ -138,7 +92,6 @@ pub enum CheckedExprKind {
         right: Box<CheckedExpr>,
     },
     LocalVar(String),
-    PreambleConst(String),
     StdlibGlobal {
         name: String,
         lua_fn: String,

@@ -61,9 +61,7 @@ export function getErrorPlayerNumbers(
     return players;
   }
   for (const diagnostic of result.errors) {
-    if (diagnostic.location.scope === 'handler') {
-      players.add(diagnostic.location.player);
-    }
+    players.add(diagnostic.location.player);
   }
   return players;
 }
@@ -73,14 +71,12 @@ export function cloneTeam(team: TeamDetails): TeamDetails {
     team_id: team.team_id,
     display_name: team.display_name,
     skill_budget: team.skill_budget,
-    preamble: team.preamble,
     players: team.players.map(clonePlayer),
   };
 }
 
 export function toCheckTeamRequest(team: TeamDetails): CheckTeamRequest {
   return {
-    preamble: team.preamble,
     players: team.players.map((player) => ({
       number: player.number,
       handlers: { ...player.handlers },
@@ -112,9 +108,6 @@ function handlersChanged(
 }
 
 export function hasCodeChanged(saved: TeamDetails, draft: TeamDetails): boolean {
-  if (saved.preamble !== draft.preamble) {
-    return true;
-  }
   return handlersChanged(saved, draft);
 }
 

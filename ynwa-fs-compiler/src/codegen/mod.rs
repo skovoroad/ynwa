@@ -2,8 +2,8 @@
 
 use crate::ast::{BinOp, DomainLit, PlayerList, PlayerSide, UnaryOp};
 use crate::ir::{
-    CheckedBlock, CheckedDecisionStmt, CheckedExpr, CheckedExprKind, CheckedForStmt,
-    CheckedHandler, CheckedIfStmt, CheckedPreamble, CheckedStmt,
+    CheckedDecisionStmt, CheckedExpr, CheckedExprKind, CheckedForStmt, CheckedHandler,
+    CheckedIfStmt, CheckedStmt,
 };
 use crate::types::Type;
 use serde::Serialize;
@@ -92,22 +92,6 @@ impl fmt::Display for UnknownHandlerKind {
 
 impl std::error::Error for UnknownHandlerKind {}
 
-/// Lowers a validated preamble into standalone Lua defining its constants and blocks.
-pub fn emit_preamble(preamble: &CheckedPreamble) -> String {
-    let mut writer = LuaWriter::new();
-    for constant in &preamble.constants {
-        let value = emit_expr(&constant.value);
-        writer.line(&format!(
-            "function _fs_c_{}() return {value} end",
-            constant.name
-        ));
-    }
-    for block in &preamble.blocks {
-        emit_block(block, &mut writer);
-    }
-    writer.output
-}
-
 /// Lowers a validated handler body into a named global Lua handler function.
 pub fn emit_handler(kind: HandlerKind, handler: &CheckedHandler) -> String {
     let mut writer = LuaWriter::new();
@@ -146,16 +130,6 @@ impl LuaWriter {
     }
 }
 
-fn emit_block(block: &CheckedBlock, writer: &mut LuaWriter) {
-    writer.line(&format!("function _fs_blk_{}()", block.name));
-    writer.indent += 1;
-    for stmt in &block.body {
-        emit_stmt(stmt, writer);
-    }
-    writer.indent -= 1;
-    writer.line("end");
-}
-
 fn emit_stmt(stmt: &CheckedStmt, writer: &mut LuaWriter) {
     match stmt {
         CheckedStmt::Let { name, value, .. } => {
@@ -166,7 +140,6 @@ fn emit_stmt(stmt: &CheckedStmt, writer: &mut LuaWriter) {
         }
         CheckedStmt::If(if_stmt) => emit_if(if_stmt, writer),
         CheckedStmt::For(for_stmt) => emit_for(for_stmt, writer),
-        CheckedStmt::Use { name, .. } => emit_use(name, writer),
         CheckedStmt::Decision(decision) => {
             writer.line(&format!("return {}", emit_decision(decision)));
         }
@@ -281,19 +254,6 @@ fn emit_for(for_stmt: &CheckedForStmt, writer: &mut LuaWriter) {
     }
 }
 
-fn emit_use(name: &str, writer: &mut LuaWriter) {
-    writer.line("do");
-    writer.indent += 1;
-    writer.line(&format!("local _fs_d = _fs_blk_{name}()"));
-    writer.line("if _fs_d ~= nil then");
-    writer.indent += 1;
-    writer.line("return _fs_d");
-    writer.indent -= 1;
-    writer.line("end");
-    writer.indent -= 1;
-    writer.line("end");
-}
-
 fn emit_decision(decision: &CheckedDecisionStmt) -> String {
     match (&decision.arg, &decision.reason) {
         (None, None) => format!("{}()", decision.lua_fn),
@@ -319,7 +279,6 @@ fn emit_expr(expr: &CheckedExpr) -> String {
         CheckedExprKind::Unary { op, operand } => emit_unary(*op, operand),
         CheckedExprKind::Binary { op, left, right } => emit_binary(*op, left, right),
         CheckedExprKind::LocalVar(name) => format!("_fs_v_{name}"),
-        CheckedExprKind::PreambleConst(name) => format!("_fs_c_{name}()"),
         CheckedExprKind::StdlibGlobal { lua_fn, .. } => format!("{lua_fn}()"),
         CheckedExprKind::Call { lua_fn, args, .. } => {
             let args = args.iter().map(emit_expr).collect::<Vec<_>>().join(", ");

@@ -56,25 +56,15 @@ impl ScriptedDecisionMaker {
 
     fn build_config(game: &Game) -> serde_json::Value {
         let config = game.config();
-        let scripting = &config.scripting;
 
         let field_width = config.field.width().get::<meter>();
         let field_length = config.field.length().get::<meter>();
 
         // static_data duplicated for each player to maintain orientation
         json!({
-            "team_preambles": {
-                "team_a": scripting.team_a_preamble,
-                "team_b": scripting.team_b_preamble
-            },
             "players": config.players.iter().map(|p| {
-                let team_key = match p.team {
-                    Team::A => "team_a",
-                    Team::B => "team_b",
-                };
                 json!({
                     "script": p.script,
-                    "team": team_key,
                     "static_data": {
                         "zones": Self::zones_to_json_for_team(&config.field, p.team, field_width, field_length),
                         "field": {
@@ -1286,6 +1276,19 @@ mod tests {
             -4.0,
         );
         assert_velocity(&ctx_b["ball"]["velocity"], -9.0, 10.0);
+    }
+
+    #[test]
+    fn test_build_config_matches_engine_json_schema() {
+        let game = create_velocity_test_game();
+        let config_json = ScriptedDecisionMaker::build_config(&game);
+
+        let top_level: Vec<&String> = config_json.as_object().unwrap().keys().collect();
+        assert_eq!(top_level, ["players"]);
+        for player in config_json["players"].as_array().unwrap() {
+            let keys: Vec<&String> = player.as_object().unwrap().keys().collect();
+            assert_eq!(keys, ["script", "static_data"]);
+        }
     }
 
     #[test]

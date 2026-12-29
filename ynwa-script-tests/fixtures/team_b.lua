@@ -1,2 +1,0 @@
--- Shared helper functions for script tests.
--- Reaction handlers live in each player's script.

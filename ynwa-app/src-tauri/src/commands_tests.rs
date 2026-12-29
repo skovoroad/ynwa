@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use ynwa_app_service::{
     CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes,
-    ServiceError, SimulationRequest, SimulationService, SkillBudgetRules, TeamDetails, TeamPlayer,
-    TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
+    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes, ServiceError,
+    SimulationRequest, SimulationService, SkillBudgetRules, TeamDetails, TeamPlayer, TeamService,
+    TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
 use ynwa_replay_format::{MatchReplay, ReplayHeader};
 
@@ -322,7 +322,6 @@ fn sample_team_details() -> TeamDetails {
         team_id: "arsenal".to_string(),
         display_name: "Arsenal".to_string(),
         skill_budget: Some(500),
-        preamble: "let x = 1".to_string(),
         players: vec![TeamPlayer {
             number: 1,
             name: "Keeper".to_string(),
@@ -339,7 +338,6 @@ fn sample_team_dto() -> TeamDetailsDto {
         team_id: "arsenal".to_string(),
         display_name: "Arsenal".to_string(),
         skill_budget: Some(500),
-        preamble: "let x = 1".to_string(),
         players: vec![TeamPlayerDto {
             number: 1,
             name: "Keeper".to_string(),
@@ -353,7 +351,6 @@ fn sample_team_dto() -> TeamDetailsDto {
 
 fn sample_check_request() -> CheckTeamRequest {
     CheckTeamRequest {
-        preamble: "let x = 1".to_string(),
         players: vec![CheckPlayerSource {
             number: 1,
             handlers: sample_handlers(),
@@ -363,7 +360,6 @@ fn sample_check_request() -> CheckTeamRequest {
 
 fn sample_check_request_dto() -> CheckTeamRequestDto {
     CheckTeamRequestDto {
-        preamble: "let x = 1".to_string(),
         players: vec![CheckPlayerSourceDto {
             number: 1,
             handlers: sample_handlers_dto(),
@@ -374,14 +370,17 @@ fn sample_check_request_dto() -> CheckTeamRequestDto {
 fn sample_check_result() -> CheckTeamResult {
     CheckTeamResult {
         errors: vec![CheckDiagnostic {
-            location: CheckDiagnosticLocation::Preamble,
+            location: CheckDiagnosticLocation {
+                player: 2,
+                handler: HandlerId::IHaveBall,
+            },
             severity: DiagnosticSeverity::Error,
             line: 2,
             col: 5,
             message: "error at 2:5: boom".to_string(),
         }],
         warnings: vec![CheckDiagnostic {
-            location: CheckDiagnosticLocation::Handler {
+            location: CheckDiagnosticLocation {
                 player: 1,
                 handler: HandlerId::BallIsFree,
             },
@@ -396,14 +395,17 @@ fn sample_check_result() -> CheckTeamResult {
 fn expected_check_result_dto() -> CheckTeamResultDto {
     CheckTeamResultDto {
         errors: vec![CheckDiagnosticDto {
-            location: CheckDiagnosticLocationDto::Preamble,
+            location: CheckDiagnosticLocationDto {
+                player: 2,
+                handler: HandlerIdDto::IHaveBall,
+            },
             severity: DiagnosticSeverityDto::Error,
             line: 2,
             col: 5,
             message: "error at 2:5: boom".to_string(),
         }],
         warnings: vec![CheckDiagnosticDto {
-            location: CheckDiagnosticLocationDto::Handler {
+            location: CheckDiagnosticLocationDto {
                 player: 1,
                 handler: HandlerIdDto::BallIsFree,
             },
@@ -603,10 +605,9 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
             team_service: Arc::new(team_service),
             simulation_service: Arc::new(NoSimulation),
         };
-        let rules_error = tauri::async_runtime::block_on(get_skill_budget_rules_for_state(
-            &rules_state,
-        ))
-        .expect_err("get_skill_budget_rules must fail");
+        let rules_error =
+            tauri::async_runtime::block_on(get_skill_budget_rules_for_state(&rules_state))
+                .expect_err("get_skill_budget_rules must fail");
         assert_api_error(rules_error, expected_code, &expected_message);
 
         let (simulation_service, _) = check_simulation_stub(None, Some(error.clone()));
@@ -677,8 +678,7 @@ fn get_skill_budget_rules_delegates_and_returns_serialized_dto() {
         simulation_service: Arc::new(NoSimulation),
     };
 
-    let result =
-        tauri::async_runtime::block_on(get_skill_budget_rules_for_state(&state)).unwrap();
+    let result = tauri::async_runtime::block_on(get_skill_budget_rules_for_state(&state)).unwrap();
 
     assert_eq!(
         serde_json::to_value(&result).unwrap(),
@@ -686,4 +686,3 @@ fn get_skill_budget_rules_delegates_and_returns_serialized_dto() {
     );
     assert_eq!(result.cost_table.len(), 10);
 }
-

@@ -1,7 +1,7 @@
 use crate::types::{is_keyword, is_valid_ident, Type, UnknownType};
 use std::str::FromStr;
 
-const RESERVED_KEYWORDS: [&str; 28] = [
+const RESERVED_KEYWORDS: [&str; 26] = [
     "let",
     "set",
     "if",
@@ -16,8 +16,6 @@ const RESERVED_KEYWORDS: [&str; 28] = [
     "desc",
     "where",
     "do",
-    "block",
-    "use",
     "decision",
     "because",
     "and",
@@ -110,6 +108,8 @@ fn non_keywords_are_not_reserved() {
         "Player",
         "REGION",
         "teammate_",
+        "block",
+        "use",
         "",
     ] {
         assert!(!is_keyword(name), "`{name}` must not be reserved");

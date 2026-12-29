@@ -82,7 +82,6 @@ export interface TeamDetails {
   team_id: string;
   display_name: string;
   skill_budget: number | null;
-  preamble: string;
   players: TeamPlayer[];
 }
 
@@ -92,15 +91,15 @@ export interface CheckPlayerSource {
 }
 
 export interface CheckTeamRequest {
-  preamble: string;
   players: CheckPlayerSource[];
 }
 
 export type DiagnosticSeverity = 'error' | 'warning';
 
-export type CheckDiagnosticLocation =
-  | { scope: 'preamble' }
-  | { scope: 'handler'; player: number; handler: HandlerId };
+export interface CheckDiagnosticLocation {
+  player: number;
+  handler: HandlerId;
+}
 
 export interface CheckDiagnostic {
   location: CheckDiagnosticLocation;

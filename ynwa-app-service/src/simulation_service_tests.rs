@@ -531,7 +531,11 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     let invalid_script_dir = TempDir::new().unwrap();
     let broken = invalid_script_dir.path().join("broken");
     copy_dir(&teams_dir().join("arsenal"), &broken);
-    fs::write(broken.join("preamble.fs"), "this is not valid lua !!!").unwrap();
+    fs::write(
+        broken.join("players/01/i_have_ball.fs"),
+        "decision: bogus_action",
+    )
+    .unwrap();
     assert_simulation_error(
         &LocalSimulationService::with_config(
             invalid_script_dir.path(),
@@ -540,7 +544,7 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
         ),
         "broken",
         "bournemouth",
-        "preamble",
+        "unknown action `bogus_action`",
     );
 
     let invalid_player_toml_dir = TempDir::new().unwrap();
@@ -624,7 +628,6 @@ fn set_handler(handlers: &mut PlayerHandlers, kind: HandlerId, body: &str) {
 
 fn valid_check_request() -> CheckTeamRequest {
     CheckTeamRequest {
-        preamble: String::new(),
         players: (1..=11).map(check_player).collect(),
     }
 }
@@ -674,11 +677,12 @@ fn check_team_compiles_valid_team_in_memory_without_storage() {
         tmp.path().join("missing-preambles"),
     );
     let request = CheckTeamRequest {
-        preamble: "block entry\nuse inner\ndecision: stop\nend block\nblock inner\ndecision: stop\nend block\n".to_string(),
         players: (1..=11)
             .map(|number| {
                 let mut handlers = stop_handlers();
-                handlers.team_has_ball = "use entry".to_string();
+                handlers.team_has_ball =
+                    "let phrase = \"hold\"\ndecision: run_to attack_position because phrase"
+                        .to_string();
                 CheckPlayerSource { number, handlers }
             })
             .collect(),
@@ -696,91 +700,65 @@ fn check_team_compiles_valid_team_in_memory_without_storage() {
 }
 
 #[test]
-fn check_team_preserves_preamble_and_handler_warnings() {
+fn check_team_preserves_handler_warnings() {
     let mut request = valid_check_request();
-    request.preamble = "block unused_block\ndecision: stop\nend block\n".to_string();
     set_handler(
         &mut request.players[0].handlers,
         HandlerId::IHaveBall,
         "let unused = 5\ndecision: stop",
+    );
+    set_handler(
+        &mut request.players[1].handlers,
+        HandlerId::BallIsFree,
+        "let squad = teammates[2]\nfor p in squad where p == teammate 1 do decision: stop end for",
     );
 
     let result = check_team(&checking_service(), request).unwrap();
 
     assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
     assert_eq!(result.warnings.len(), 2, "warnings: {:?}", result.warnings);
-    let preamble_warning = result
+
+    let unused_warning = result
         .warnings
         .iter()
-        .find(|warning| warning.location == CheckDiagnosticLocation::Preamble)
-        .expect("preamble warning must be preserved");
-    assert_eq!(preamble_warning.severity, DiagnosticSeverity::Warning);
-    assert_eq!(preamble_warning.line, 1);
-    assert_eq!(preamble_warning.col, 1);
-    assert_rendered_message(
-        preamble_warning,
-        "warning",
-        "unused preamble block `unused_block`",
+        .find(|warning| warning.message.contains("unused variable `unused`"))
+        .expect("unused variable warning must be preserved");
+    assert_eq!(unused_warning.severity, DiagnosticSeverity::Warning);
+    assert_eq!(
+        unused_warning.location,
+        CheckDiagnosticLocation {
+            player: 1,
+            handler: HandlerId::IHaveBall,
+        }
     );
-    let handler_warning = result
+    assert_eq!(unused_warning.line, 1);
+    assert_eq!(unused_warning.col, 5);
+    assert_rendered_message(unused_warning, "warning", "unused variable `unused`");
+
+    let self_warning = result
         .warnings
         .iter()
         .find(|warning| {
-            warning.location
-                == CheckDiagnosticLocation::Handler {
-                    player: 1,
-                    handler: HandlerId::IHaveBall,
-                }
+            warning
+                .message
+                .contains("is listed in its own `teammates[...]`")
         })
-        .expect("handler warning must be preserved");
-    assert_eq!(handler_warning.severity, DiagnosticSeverity::Warning);
-    assert_eq!(handler_warning.line, 1);
-    assert_eq!(handler_warning.col, 5);
-    assert_rendered_message(handler_warning, "warning", "unused variable `unused`");
-}
-
-#[test]
-fn check_team_reports_preamble_syntax_and_semantic_errors() {
-    let cases = [
-        (
-            "let s = \"unterminated",
-            1,
-            9,
-            "unterminated string literal",
-        ),
-        (
-            "block a\nuse missing\nend block\n",
-            2,
-            5,
-            "unknown block `missing` in `use`",
-        ),
-    ];
-
-    for (preamble, expected_line, expected_col, expected_fragment) in cases {
-        let mut request = valid_check_request();
-        request.preamble = preamble.to_string();
-        request.players[0].handlers.i_have_ball = "decision: bogus_action".to_string();
-
-        let result = check_team(&checking_service(), request).unwrap();
-
-        assert!(
-            result.warnings.is_empty(),
-            "warnings: {:?}",
-            result.warnings
-        );
-        assert_eq!(
-            result.errors.len(),
-            1,
-            "preamble {preamble:?}: {:?}",
-            result.errors
-        );
-        let error: &CheckDiagnostic = &result.errors[0];
-        assert_eq!(error.location, CheckDiagnosticLocation::Preamble);
-        assert_eq!(error.severity, DiagnosticSeverity::Error);
-        assert_eq!(error.line, expected_line, "preamble {preamble:?}");
-        assert_eq!(error.col, expected_col, "preamble {preamble:?}");
-        assert_rendered_message(error, "error", expected_fragment);
-    }
+        .expect("self-in-teammates warning must be preserved");
+    assert_eq!(self_warning.severity, DiagnosticSeverity::Warning);
+    assert_eq!(
+        self_warning.location,
+        CheckDiagnosticLocation {
+            player: 2,
+            handler: HandlerId::BallIsFree,
+        }
+    );
+    assert_eq!(self_warning.line, 1);
+    assert_eq!(self_warning.col, 13);
+    assert_rendered_message(
+        self_warning,
+        "warning",
+        "is listed in its own `teammates[...]`",
+    );
 }
 
 #[test]
@@ -820,7 +798,7 @@ fn check_team_reports_handler_errors_for_all_seven_handlers() {
             let error = &result.errors[0];
             assert_eq!(
                 error.location,
-                CheckDiagnosticLocation::Handler { player: 2, handler }
+                CheckDiagnosticLocation { player: 2, handler }
             );
             assert_eq!(error.severity, DiagnosticSeverity::Error);
             assert_eq!(error.line, expected_line, "body {body:?}");
@@ -857,15 +835,15 @@ fn check_team_aggregates_errors_across_players_and_handlers() {
     assert_eq!(
         locations,
         vec![
-            CheckDiagnosticLocation::Handler {
+            CheckDiagnosticLocation {
                 player: 2,
                 handler: HandlerId::IHaveBall,
             },
-            CheckDiagnosticLocation::Handler {
+            CheckDiagnosticLocation {
                 player: 9,
                 handler: HandlerId::BallIsFree,
             },
-            CheckDiagnosticLocation::Handler {
+            CheckDiagnosticLocation {
                 player: 11,
                 handler: HandlerId::IHaveSetPiece,
             },
@@ -898,18 +876,18 @@ fn check_team_rejects_malformed_requests_upfront() {
         vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12],
     ] {
         let request = CheckTeamRequest {
-            preamble: String::new(),
             players: numbers.iter().copied().map(check_player).collect(),
         };
         cases.push((request, format!("roster {numbers:?}")));
     }
 
-    let mut invalid_with_broken_preamble = valid_check_request();
-    invalid_with_broken_preamble.preamble = "let s = \"unterminated".to_string();
-    invalid_with_broken_preamble.players.pop();
+    let mut invalid_with_broken_handler = valid_check_request();
+    invalid_with_broken_handler.players[0].handlers.i_have_ball =
+        "let s = \"unterminated".to_string();
+    invalid_with_broken_handler.players.pop();
     cases.push((
-        invalid_with_broken_preamble,
-        "invalid roster with broken preamble".to_string(),
+        invalid_with_broken_handler,
+        "invalid roster with broken handler".to_string(),
     ));
 
     let service = checking_service();

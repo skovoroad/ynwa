@@ -7,15 +7,13 @@ Usage: ynwa-fsc <command> [options]
 
 Commands:
   parse <file | ->   Parse FootballScript source and print the AST
-  check <file | ->   Type-check a preamble or handler
-  compile <file | -> Compile FootballScript source to Lua
+  check <file | ->   Type-check a standalone handler
+  compile <file | -> Compile a standalone handler to Lua
   registry           Print the builtin standard-library registry as JSON
   catalog            Print the editor language catalog as JSON
 
 Options:
   --json              Emit JSON output
-  --preamble <file>   Check a handler against this preamble file
-  --preamble-only     Check or compile a preamble file
   --handler <name>    Compile the named reaction handler
   --columns <N>       Pitch grid columns (default 26)
   --rows <N>          Pitch grid rows (default 40)
@@ -44,8 +42,6 @@ impl From<&str> for InputSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckCommand {
     pub input: InputSource,
-    pub preamble: Option<InputSource>,
-    pub preamble_only: bool,
     pub columns: u32,
     pub rows: u32,
     pub player: Option<u32>,
@@ -56,8 +52,6 @@ pub struct CheckCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompileCommand {
     pub input: InputSource,
-    pub preamble: Option<InputSource>,
-    pub preamble_only: bool,
     pub handler: Option<HandlerKind>,
     pub columns: u32,
     pub rows: u32,
@@ -118,8 +112,6 @@ fn parse_parse(args: &[String]) -> Result<Command, String> {
 
 fn parse_check(args: &[String]) -> Result<Command, String> {
     let mut input: Option<InputSource> = None;
-    let mut preamble: Option<InputSource> = None;
-    let mut preamble_only = false;
     let mut columns: Option<u32> = None;
     let mut rows: Option<u32> = None;
     let mut player: Option<u32> = None;
@@ -129,21 +121,6 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--json" => json = set_json(json)?,
-            "--preamble-only" => {
-                if preamble_only {
-                    return Err("`--preamble-only` specified more than once".to_string());
-                }
-                preamble_only = true;
-            }
-            "--preamble" => {
-                if preamble.is_some() {
-                    return Err("`--preamble` specified more than once".to_string());
-                }
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--preamble requires a file path".to_string())?;
-                preamble = Some(InputSource::from(value.as_str()));
-            }
             "--columns" => parse_u32_flag_once(&mut columns, iter.next(), "--columns")?,
             "--rows" => parse_u32_flag_once(&mut rows, iter.next(), "--rows")?,
             "--player" => parse_u32_flag_once(&mut player, iter.next(), "--player")?,
@@ -153,15 +130,9 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
         }
     }
 
-    if preamble_only && preamble.is_some() {
-        return Err("`--preamble` cannot be combined with `--preamble-only`".to_string());
-    }
-
     let input = input.ok_or_else(|| "check requires a file path or `-`".to_string())?;
     Ok(Command::Check(CheckCommand {
         input,
-        preamble,
-        preamble_only,
         columns: columns.unwrap_or(26),
         rows: rows.unwrap_or(40),
         player,
@@ -171,8 +142,6 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
 
 fn parse_compile(args: &[String]) -> Result<Command, String> {
     let mut input: Option<InputSource> = None;
-    let mut preamble: Option<InputSource> = None;
-    let mut preamble_only = false;
     let mut handler: Option<HandlerKind> = None;
     let mut columns: Option<u32> = None;
     let mut rows: Option<u32> = None;
@@ -181,12 +150,6 @@ fn parse_compile(args: &[String]) -> Result<Command, String> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "--preamble-only" => {
-                if preamble_only {
-                    return Err("`--preamble-only` specified more than once".to_string());
-                }
-                preamble_only = true;
-            }
             "--handler" => {
                 if handler.is_some() {
                     return Err("`--handler` specified more than once".to_string());
@@ -195,15 +158,6 @@ fn parse_compile(args: &[String]) -> Result<Command, String> {
                     .next()
                     .ok_or_else(|| "--handler requires a value".to_string())?;
                 handler = Some(HandlerKind::from_str(value).map_err(|err| err.to_string())?);
-            }
-            "--preamble" => {
-                if preamble.is_some() {
-                    return Err("`--preamble` specified more than once".to_string());
-                }
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--preamble requires a file path".to_string())?;
-                preamble = Some(InputSource::from(value.as_str()));
             }
             "--columns" => parse_u32_flag_once(&mut columns, iter.next(), "--columns")?,
             "--rows" => parse_u32_flag_once(&mut rows, iter.next(), "--rows")?,
@@ -214,24 +168,13 @@ fn parse_compile(args: &[String]) -> Result<Command, String> {
         }
     }
 
-    if preamble_only && handler.is_some() {
-        return Err("`--preamble-only` cannot be combined with `--handler`".to_string());
-    }
-    if !preamble_only && handler.is_none() {
-        return Err("compile requires `--preamble-only` or `--handler <name>`".to_string());
-    }
-    if preamble_only && preamble.is_some() {
-        return Err("`--preamble` cannot be combined with `--preamble-only`".to_string());
-    }
-    if preamble_only && player.is_some() {
-        return Err("`--player` cannot be combined with `--preamble-only`".to_string());
+    if handler.is_none() {
+        return Err("compile requires `--handler <name>`".to_string());
     }
 
     let input = input.ok_or_else(|| "compile requires a file path or `-`".to_string())?;
     Ok(Command::Compile(CompileCommand {
         input,
-        preamble,
-        preamble_only,
         handler,
         columns: columns.unwrap_or(26),
         rows: rows.unwrap_or(40),

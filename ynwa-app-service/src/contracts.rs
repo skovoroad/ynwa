@@ -64,7 +64,6 @@ pub struct TeamDetails {
     pub team_id: String,
     pub display_name: String,
     pub skill_budget: Option<u32>,
-    pub preamble: String,
     pub players: Vec<TeamPlayer>,
 }
 
@@ -100,7 +99,6 @@ pub struct SimulationRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckTeamRequest {
-    pub preamble: String,
     pub players: Vec<CheckPlayerSource>,
 }
 
@@ -126,9 +124,9 @@ pub struct CheckDiagnostic {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckDiagnosticLocation {
-    Preamble,
-    Handler { player: u32, handler: HandlerId },
+pub struct CheckDiagnosticLocation {
+    pub player: u32,
+    pub handler: HandlerId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

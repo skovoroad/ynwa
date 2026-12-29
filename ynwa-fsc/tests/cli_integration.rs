@@ -7,7 +7,7 @@ use ynwa_fs_compiler::lexer::KEYWORDS;
 use ynwa_fs_compiler::registry::StdlibRegistry;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ynwa-fsc");
-const VALID_PROGRAM: &str = "block a\nend block\nlet x = 1\nuse a";
+const VALID_PROGRAM: &str = "let x = 1\nset x = 2\ndecision: stop";
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -88,10 +88,13 @@ fn parsing_a_valid_file_with_json_prints_json_and_exits_with_zero() {
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let ast = json(&stdout(&output));
-    let items = ast["items"].as_array().expect("items must be an array");
-    assert!(items[0]["block"].is_object(), "{ast}");
-    assert_eq!(items[1]["stmt"]["let"]["value"]["kind"]["number"], 1.0);
-    assert!(items[2]["stmt"]["use"].is_object(), "{ast}");
+    let statements = ast["statements"]
+        .as_array()
+        .expect("statements must be an array");
+    assert_eq!(statements.len(), 3, "{ast}");
+    assert_eq!(statements[0]["let"]["value"]["kind"]["number"], 1.0);
+    assert!(statements[1]["set"].is_object(), "{ast}");
+    assert!(statements[2]["decision"].is_object(), "{ast}");
 }
 
 #[test]
@@ -102,7 +105,7 @@ fn parsing_valid_stdin_prints_the_ast_and_exits_with_zero() {
 
     let as_json = run_with_stdin(&["parse", "-", "--json"], VALID_PROGRAM);
     assert_eq!(as_json.status.code(), Some(0), "{}", stderr(&as_json));
-    assert!(json(&stdout(&as_json))["items"].is_array());
+    assert!(json(&stdout(&as_json))["statements"].is_array());
 }
 
 #[test]
@@ -176,6 +179,11 @@ fn catalog_prints_the_sorted_language_catalog_and_exits_with_zero() {
         ]
     );
     assert_eq!(catalog["keywords"], serde_json::json!(KEYWORDS));
+    let keywords = catalog["keywords"].as_array().expect("keywords array");
+    assert_eq!(keywords.len(), 26);
+    assert!(!keywords
+        .iter()
+        .any(|keyword| keyword == "block" || keyword == "use"));
 
     let registry = StdlibRegistry::builtin();
     let globals: Vec<&str> = registry.globals().map(|(name, _)| name).collect();
@@ -264,27 +272,6 @@ fn a_missing_file_prints_an_error_and_exits_with_two() {
 }
 
 #[test]
-fn checking_a_valid_preamble_exits_zero() {
-    let script = TempScript::new("block a\nend block\nlet x = 1");
-    let output = run(&["check", script.path(), "--preamble-only"]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{}", stdout(&output));
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
-fn checking_a_valid_handler_with_preamble_exits_zero() {
-    let preamble = TempScript::new("block a\nend block\nlet x = 1");
-    let handler = TempScript::new("decision: stop");
-    let output = run(&["check", handler.path(), "--preamble", preamble.path()]);
-
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "{}", stdout(&output));
-    assert!(output.stderr.is_empty(), "{}", stderr(&output));
-}
-
-#[test]
 fn checking_warnings_prints_to_stderr_and_exits_zero() {
     let handler = TempScript::new("let x = 1");
     let output = run(&["check", handler.path()]);
@@ -335,63 +322,25 @@ fn checking_semantic_errors_with_json_prints_structured_diagnostics() {
 }
 
 #[test]
-fn checking_a_handler_with_a_broken_preamble_short_circuits() {
-    let preamble = TempScript::new("set x = 1");
-    let handler = TempScript::new("decision: stop");
-    let output = run(&["check", handler.path(), "--preamble", preamble.path()]);
-
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert!(
-        stderr(&output).contains("top_level_statement_in_preamble"),
-        "{}",
-        stderr(&output)
-    );
-}
-
-#[test]
 fn checking_a_missing_file_exits_two() {
     let output = run(&["check", "ynwa-fsc-does-not-exist.fs"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
 
 #[test]
-fn checking_a_missing_preamble_exits_two() {
+fn checking_a_valid_handler_exits_zero() {
     let handler = TempScript::new("decision: stop");
-    let output = run(&["check", handler.path(), "--preamble", "missing-preamble.fs"]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-}
-
-#[test]
-fn compiling_a_preamble_prints_lua_and_exits_zero() {
-    let script = TempScript::new("block a\nend block\nlet x = 1");
-    let output = run(&["compile", script.path(), "--preamble-only"]);
+    let output = run(&["check", handler.path()]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(
-        stdout(&output).contains("function _fs_c_x() return 1 end"),
-        "{}",
-        stdout(&output)
-    );
-    assert!(
-        stdout(&output).contains("function _fs_blk_a()"),
-        "{}",
-        stdout(&output)
-    );
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
     assert!(output.stderr.is_empty(), "{}", stderr(&output));
 }
 
 #[test]
 fn compiling_a_handler_prints_lua_and_exits_zero() {
-    let preamble = TempScript::new("block a\nend block\nlet x = 1");
     let handler = TempScript::new("decision: stop");
-    let output = run(&[
-        "compile",
-        handler.path(),
-        "--handler",
-        "i_have_ball",
-        "--preamble",
-        preamble.path(),
-    ]);
+    let output = run(&["compile", handler.path(), "--handler", "i_have_ball"]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(
@@ -408,7 +357,7 @@ fn compiling_a_handler_prints_lua_and_exits_zero() {
 }
 
 #[test]
-fn compiling_a_handler_without_preamble_exits_zero() {
+fn compiling_a_handler_with_a_decision_argument_exits_zero() {
     let handler = TempScript::new("decision: chase_ball");
     let output = run(&["compile", handler.path(), "--handler", "team_has_ball"]);
 
@@ -470,22 +419,44 @@ fn compiling_syntax_errors_exit_one() {
 #[test]
 fn compiling_invalid_usage_exits_two() {
     let handler = TempScript::new("decision: stop");
-    for args in [
-        &["compile", handler.path()][..],
-        &[
-            "compile",
-            handler.path(),
+    let output = run(&["compile", handler.path()]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(!output.stderr.is_empty());
+}
+
+#[test]
+fn removed_preamble_flags_exit_two() {
+    let handler = TempScript::new("decision: stop");
+    for (args, flag) in [
+        (
+            &["check", handler.path(), "--preamble-only"][..],
             "--preamble-only",
-            "--handler",
-            "i_have_ball",
-        ][..],
-        &[
-            "compile",
-            handler.path(),
-            "--handler",
-            "i_have_ball",
+        ),
+        (
+            &["check", handler.path(), "--preamble", "p.fs"][..],
+            "--preamble",
+        ),
+        (
+            &[
+                "compile",
+                handler.path(),
+                "--handler",
+                "i_have_ball",
+                "--preamble-only",
+            ][..],
             "--preamble-only",
-        ][..],
+        ),
+        (
+            &[
+                "compile",
+                handler.path(),
+                "--handler",
+                "i_have_ball",
+                "--preamble",
+                "p.fs",
+            ][..],
+            "--preamble",
+        ),
     ] {
         let output = run(args);
         assert_eq!(
@@ -494,7 +465,11 @@ fn compiling_invalid_usage_exits_two() {
             "{args:?}: {}",
             stderr(&output)
         );
-        assert!(!output.stderr.is_empty(), "{args:?}");
+        assert!(
+            stderr(&output).contains(flag),
+            "{args:?}: {}",
+            stderr(&output)
+        );
     }
 }
 
@@ -513,22 +488,11 @@ fn compiling_an_unknown_handler_exits_two() {
 
 #[test]
 fn compiling_a_missing_file_exits_two() {
-    let output = run(&["compile", "ynwa-fsc-does-not-exist.fs", "--preamble-only"]);
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
-
-    let handler = TempScript::new("decision: stop");
-    let missing_preamble = run(&[
+    let output = run(&[
         "compile",
-        handler.path(),
+        "ynwa-fsc-does-not-exist.fs",
         "--handler",
         "i_have_ball",
-        "--preamble",
-        "missing-preamble.fs",
     ]);
-    assert_eq!(
-        missing_preamble.status.code(),
-        Some(2),
-        "{}",
-        stderr(&missing_preamble)
-    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }

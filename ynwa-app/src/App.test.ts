@@ -85,7 +85,6 @@ function sampleTeamDetails(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let x = 1',
     players: [
       {
         number: 1,

@@ -240,7 +240,6 @@ pub struct FootballWorldBuilder<'a> {
     team_b_id: &'a str,
     rng: Box<dyn RngManager>,
     stage: GameStage,
-    placeholder_fallback: bool,
 }
 
 impl<'a> FootballWorldBuilder<'a> {
@@ -252,7 +251,6 @@ impl<'a> FootballWorldBuilder<'a> {
             team_b_id: "team_b",
             rng: create_player_rng_manager(),
             stage: GameStage::Setup("kick off".to_string()),
-            placeholder_fallback: false,
         }
     }
 
@@ -273,35 +271,14 @@ impl<'a> FootballWorldBuilder<'a> {
         self
     }
 
-    /// When enabled, a failed scripted decision engine falls back to the placeholder decision
-    /// system instead of failing the build.
-    pub fn with_placeholder_fallback(mut self) -> Self {
-        self.placeholder_fallback = true;
-        self
-    }
-
     /// Builds the world, failing on any repository, tactics, scripting or preamble error.
     pub fn build(self) -> Result<World, String> {
-        let placeholder_fallback = self.placeholder_fallback;
         let game = self.create_game()?;
         let mut world = World::new(game);
 
-        let decision_system = match ScriptedDecisionMaker::new(world.game()) {
-            Ok(scripted) => DecisionSystem::new().with_decision_maker(Box::new(scripted)),
-            Err(error) if placeholder_fallback => {
-                eprintln!(
-                    "Warning: failed to initialize ScriptedDecisionMaker: {}. Using placeholder.",
-                    error
-                );
-                DecisionSystem::new()
-            }
-            Err(error) => {
-                return Err(format!(
-                    "Failed to initialize ScriptedDecisionMaker: {}",
-                    error
-                ));
-            }
-        };
+        let scripted = ScriptedDecisionMaker::new(world.game())
+            .map_err(|error| format!("Failed to initialize ScriptedDecisionMaker: {}", error))?;
+        let decision_system = DecisionSystem::new().with_decision_maker(Box::new(scripted));
 
         add_football_systems(&mut world, decision_system);
         Ok(world)
@@ -354,8 +331,6 @@ impl<'a> FootballWorldBuilder<'a> {
             scripting: ScriptingConfig {
                 core_preamble: load_preamble("core.lua")?,
                 stdlib_preamble: load_preamble("stdlib.lua")?,
-                team_a_preamble: team_a_record.preamble,
-                team_b_preamble: team_b_record.preamble,
             },
         };
 
@@ -515,7 +490,6 @@ mod tests {
         );
         let world = FootballWorldBuilder::new(&repo, preambles_path)
             .with_teams("arsenal", "bournemouth")
-            .with_placeholder_fallback()
             .build()
             .expect("Failed to create world from repository");
 
@@ -549,7 +523,6 @@ mod tests {
         };
         let record = TeamRecord {
             display_name: String::new(),
-            preamble: String::new(),
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
@@ -632,7 +605,6 @@ mod tests {
         };
         let record = TeamRecord {
             display_name: String::new(),
-            preamble: String::new(),
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
@@ -688,7 +660,6 @@ mod tests {
         };
         let record = TeamRecord {
             display_name: String::new(),
-            preamble: String::new(),
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
@@ -728,7 +699,6 @@ mod tests {
         };
         TeamRecord {
             display_name: String::new(),
-            preamble: String::new(),
             players: vec![PlayerRecord {
                 static_data: PlayerStatic {
                     name: "P".to_string(),
@@ -856,7 +826,6 @@ mod tests {
         };
         TeamRecord {
             display_name: String::new(),
-            preamble: String::new(),
             players: players_positions
                 .iter()
                 .enumerate()

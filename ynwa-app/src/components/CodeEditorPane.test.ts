@@ -52,7 +52,6 @@ function makeTeam(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let attack_speed = 2',
     players: [
       {
         number: 1,
@@ -94,7 +93,6 @@ function cleanResult(): CheckTeamResult {
 
 function diagnosticLabels(): DiagnosticLabels {
   return {
-    preamble: messages.editor.code.diagnostic.preamble,
     line: messages.editor.code.diagnostic.line,
     player: messages.editor.code.diagnostic.player,
     handlers: messages.editor.code.handlers,
@@ -105,14 +103,7 @@ function makeDiagnostics(): CheckTeamResult {
   return {
     errors: [
       {
-        location: { scope: 'preamble' },
-        severity: 'error',
-        line: 2,
-        col: 1,
-        message: 'unexpected token',
-      },
-      {
-        location: { scope: 'handler', player: 1, handler: 'i_have_ball' },
+        location: { player: 1, handler: 'i_have_ball' },
         severity: 'error',
         line: 1,
         col: 1,
@@ -121,7 +112,7 @@ function makeDiagnostics(): CheckTeamResult {
     ],
     warnings: [
       {
-        location: { scope: 'handler', player: 1, handler: 'ball_is_free' },
+        location: { player: 1, handler: 'ball_is_free' },
         severity: 'warning',
         line: 3,
         col: 2,
@@ -172,42 +163,34 @@ afterEach(() => {
 });
 
 describe('CodeEditorPane tabs and handlers accordion', () => {
-  it('renders three tabs with the active player pill outside the tab buttons and hides it on the preamble tab', async () => {
+  it('renders two tabs with the active player pill outside the tab buttons', async () => {
     renderPane();
 
     const pane = screen.getByTestId('code-editor-pane');
     const tabbar = screen.getByTestId('code-tabbar');
     const playTab = screen.getByTestId('code-tab-play');
     const setPieceTab = screen.getByTestId('code-tab-setpiece');
-    const preambleTab = screen.getByTestId('code-tab-preamble');
     const tablist = within(tabbar).getByRole('tablist');
 
-    expect(within(tabbar).getAllByRole('tab')).toEqual([
-      playTab,
-      setPieceTab,
-      preambleTab,
-    ]);
+    expect(within(tabbar).getAllByRole('tab')).toEqual([playTab, setPieceTab]);
+    expect(screen.queryByTestId('code-tab-preamble')).toBeNull();
     expect(playTab.getAttribute('aria-selected')).toBe('true');
     expect(setPieceTab.getAttribute('aria-selected')).toBe('false');
-    expect(preambleTab.getAttribute('aria-selected')).toBe('false');
     expect(playTab.textContent?.trim()).toBe(messages.editor.code.playTab);
     expect(setPieceTab.textContent?.trim()).toBe(
       messages.editor.code.setPiecesTab,
-    );
-    expect(preambleTab.textContent?.trim()).toBe(
-      messages.editor.code.preambleTab,
     );
 
     const pill = within(tabbar).getByTestId('code-player-pill');
     expect(pill.textContent).toBe('#01');
     expect(pill.closest('[role="tablist"]')).toBeNull();
     expect(within(tablist).queryByTestId('code-player-pill')).toBeNull();
-    for (const tab of [playTab, setPieceTab, preambleTab]) {
+    for (const tab of [playTab, setPieceTab]) {
       expect(tab.querySelector('[data-testid="code-player-pill"]')).toBeNull();
     }
 
     expect(pane.querySelectorAll('button')).toHaveLength(
-      3 + PLAY_HANDLER_IDS.length + 1,
+      2 + PLAY_HANDLER_IDS.length + 1,
     );
     expect(within(pane).getAllByRole('separator')).toHaveLength(1);
 
@@ -216,10 +199,6 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     expect(within(tabbar).getByTestId('code-player-pill').textContent).toBe(
       '#01',
     );
-
-    await fireEvent.click(preambleTab);
-    expect(preambleTab.getAttribute('aria-selected')).toBe('true');
-    expect(screen.queryByTestId('code-player-pill')).toBeNull();
 
     await fireEvent.click(playTab);
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#01');
@@ -380,32 +359,6 @@ describe('CodeEditorPane tabs and handlers accordion', () => {
     );
   });
 
-  it('switches to the preamble tab showing the team preamble CodeMirror editor', async () => {
-    renderPane();
-    await tick();
-
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await tick();
-    expect(
-      screen.getByTestId('code-tab-preamble').getAttribute('aria-selected'),
-    ).toBe('true');
-    expect(
-      screen.getByTestId('code-tab-play').getAttribute('aria-selected'),
-    ).toBe('false');
-    expect(
-      screen.getByTestId('code-tab-setpiece').getAttribute('aria-selected'),
-    ).toBe('false');
-    expect(screen.getByTestId('preamble-title').textContent?.trim()).toBe(
-      messages.editor.code.preambleTitle,
-    );
-    expect(isCodeMirrorMounted('preamble-textarea')).toBe(true);
-    expect(getCodeEditorValue('preamble-textarea')).toBe('let attack_speed = 2');
-    expect(screen.queryByTestId('handler-accordion')).toBeNull();
-
-    await fireEvent.click(screen.getByTestId('code-tab-play'));
-    expect(screen.getByTestId('handler-accordion')).toBeTruthy();
-    expect(screen.queryByTestId('preamble-textarea')).toBeNull();
-  });
 });
 
 describe('CodeEditorPane editing callbacks', () => {
@@ -443,22 +396,6 @@ describe('CodeEditorPane editing callbacks', () => {
     },
   );
 
-  it('emits a preamble update when editing in the preamble CodeMirror editor', async () => {
-    const team = makeTeam();
-    const { onCodeChange } = renderPane({ team });
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await tick();
-
-    setCodeEditorValue('preamble-textarea', 'let press_distance = 10');
-    await tick();
-
-    expect(onCodeChange).toHaveBeenCalledTimes(1);
-    const emitted = onCodeChange.mock.calls[0][0] as TeamDetails;
-    expect(emitted.preamble).toBe('let press_distance = 10');
-    expect(emitted.players).toEqual(team.players);
-    expect(emitted).not.toBe(team);
-    expect(team.preamble).toBe('let attack_speed = 2');
-  });
 });
 
 describe('CodeEditorPane undo history isolation', () => {
@@ -527,7 +464,7 @@ describe('CodeEditorPane diagnostics and errors panel', () => {
     expect(screen.getByTestId('code-errors-panel').dataset.errorsOpen).toBe(
       'true',
     );
-    expect(screen.getAllByTestId('code-error-item')).toHaveLength(2);
+    expect(screen.getAllByTestId('code-error-item')).toHaveLength(1);
   });
 
   it('keeps the panel collapsed for warnings-only results and shows warnings when opened', async () => {
@@ -564,7 +501,7 @@ describe('CodeEditorPane diagnostics and errors panel', () => {
     );
     expect(screen.getByTestId('code-errors-status').textContent).toBe('!');
     const errorItems = screen.getAllByTestId('code-error-item');
-    expect(errorItems).toHaveLength(2);
+    expect(errorItems).toHaveLength(1);
     expect(errorItems.map((item) => item.textContent)).toEqual(
       failing.errors.map((diagnostic) => formatDiagnosticText(diagnostic, labels)),
     );
@@ -608,18 +545,14 @@ describe('CodeEditorPane diagnostics and errors panel', () => {
     const failing: CheckTeamResult = {
       errors: [
         {
-          location: { scope: 'handler', player: 1, handler: 'i_have_ball' },
+          location: { player: 1, handler: 'i_have_ball' },
           severity: 'error',
           line: 1,
           col: 1,
           message: 'play handler error',
         },
         {
-          location: {
-            scope: 'handler',
-            player: 1,
-            handler: 'i_have_set_piece',
-          },
+          location: { player: 1, handler: 'i_have_set_piece', },
           severity: 'error',
           line: 2,
           col: 1,

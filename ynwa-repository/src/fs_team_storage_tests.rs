@@ -62,11 +62,10 @@ fn player(number: u32, handler: &str) -> FsPlayerData {
     }
 }
 
-fn team(display_name: &str, preamble: &str) -> FsTeamData {
+fn team(display_name: &str) -> FsTeamData {
     FsTeamData {
         display_name: display_name.to_string(),
         skill_budget: Some(500),
-        preamble: preamble.to_string(),
         players: (1..=11)
             .map(|number| player(number, "decision: stop"))
             .collect(),
@@ -76,7 +75,6 @@ fn team(display_name: &str, preamble: &str) -> FsTeamData {
 fn assert_team_eq(actual: &FsTeamData, expected: &FsTeamData) {
     assert_eq!(actual.display_name, expected.display_name);
     assert_eq!(actual.skill_budget, expected.skill_budget);
-    assert_eq!(actual.preamble, expected.preamble);
     for (index, (actual_player, expected_player)) in actual
         .players
         .iter()
@@ -138,10 +136,8 @@ fn list_teams_sorts_by_id_and_reads_display_name() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
 
-    storage.save_team("zeta", &team("Zeta United", "")).unwrap();
-    storage
-        .save_team("alpha", &team("Alpha Rovers", ""))
-        .unwrap();
+    storage.save_team("zeta", &team("Zeta United")).unwrap();
+    storage.save_team("alpha", &team("Alpha Rovers")).unwrap();
 
     let entries = storage.list_teams().unwrap();
     assert_eq!(
@@ -183,7 +179,6 @@ fn save_load_round_trip_including_uncompilable_draft() {
     let draft = FsTeamData {
         display_name: "Draft Team".to_string(),
         skill_budget: Some(500),
-        preamble: "this is not valid footballscript !!!".to_string(),
         players: (1..=11)
             .map(|number| player(number, "also not valid footballscript"))
             .collect(),
@@ -192,13 +187,17 @@ fn save_load_round_trip_including_uncompilable_draft() {
     storage.save_team("Draft Team", &draft).unwrap();
     let loaded = storage.load_team("Draft Team").unwrap();
     assert_team_eq(&loaded, &draft);
+    assert!(
+        !tmp.path().join("Draft Team/preamble.fs").exists(),
+        "save_team must not write preamble.fs"
+    );
 }
 
 #[test]
 fn save_load_round_trips_empty_player_name() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
-    let mut data = team("Team", "");
+    let mut data = team("Team");
     data.players[0].static_data.name = String::new();
 
     storage.save_team("t", &data).unwrap();
@@ -214,7 +213,7 @@ fn save_team_rejects_rates_outside_10_to_100() {
         for rate in [0, 9, 101] {
             let tmp = tempfile::tempdir().unwrap();
             let storage = FsTeamStorage::new(tmp.path());
-            let mut data = team("Team", "");
+            let mut data = team("Team");
             data.players[0].static_data = static_with_rate(field, rate);
 
             assert!(
@@ -231,11 +230,11 @@ fn save_team_accepts_boundary_rates() {
     let storage = FsTeamStorage::new(tmp.path());
 
     for field in 0..5 {
-        let mut data = team("Team", "");
+        let mut data = team("Team");
         data.players[0].static_data = static_with_rate(field, 10);
         storage.save_team("low", &data).unwrap();
 
-        let mut data = team("Team", "");
+        let mut data = team("Team");
         data.players[0].static_data = static_with_rate(field, 100);
         storage.save_team("high", &data).unwrap();
     }
@@ -256,7 +255,7 @@ fn save_team_rejects_invalid_team_id() {
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        let data = team("Team", "");
+        let data = team("Team");
 
         assert!(
             storage.save_team(team_id, &data).is_err(),
@@ -278,7 +277,7 @@ fn team_ids_with_allowed_characters_round_trip() {
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        let data = team("Team", "");
+        let data = team("Team");
 
         storage.save_team(team_id, &data).unwrap();
         let loaded = storage.load_team(team_id).unwrap();
@@ -295,7 +294,7 @@ fn save_team_rejects_player_number_out_of_1_to_11() {
     for number in [0, 12] {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        let mut data = team("Team", "");
+        let mut data = team("Team");
         data.players[0].tactical.number = number;
 
         assert!(
@@ -306,25 +305,11 @@ fn save_team_rejects_player_number_out_of_1_to_11() {
 }
 
 #[test]
-fn load_team_requires_preamble_fs() {
-    let tmp = tempfile::tempdir().unwrap();
-    let storage = FsTeamStorage::new(tmp.path());
-    storage.save_team("t", &team("Team", "")).unwrap();
-    fs::remove_file(tmp.path().join("t/preamble.fs")).unwrap();
-
-    let error = storage.load_team("t").err().expect("must fail");
-    assert!(
-        error.contains("preamble.fs"),
-        "error should name preamble.fs: {error}"
-    );
-}
-
-#[test]
 fn load_team_requires_every_handler_file() {
     for kind in HandlerKind::ALL {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        storage.save_team("t", &team("Team", "")).unwrap();
+        storage.save_team("t", &team("Team")).unwrap();
         fs::remove_file(
             tmp.path()
                 .join(format!("t/players/01/{}.fs", kind.as_str())),
@@ -344,7 +329,7 @@ fn load_team_requires_every_handler_file() {
 fn load_team_requires_eleven_players() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
-    storage.save_team("t", &team("Team", "")).unwrap();
+    storage.save_team("t", &team("Team")).unwrap();
     fs::remove_dir_all(tmp.path().join("t/players/05")).unwrap();
 
     let error = storage.load_team("t").err().expect("must fail");
@@ -358,7 +343,7 @@ fn load_team_requires_eleven_players() {
 fn load_team_rejects_player_number_mismatch() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
-    storage.save_team("t", &team("Team", "")).unwrap();
+    storage.save_team("t", &team("Team")).unwrap();
     fs::write(tmp.path().join("t/players/03/tactical.toml"), "number = 1").unwrap();
 
     let error = storage.load_team("t").err().expect("must fail");
@@ -369,7 +354,6 @@ fn partial_team(display_name: &str, numbers: &[u32], handler: &str) -> FsTeamDat
     FsTeamData {
         display_name: display_name.to_string(),
         skill_budget: Some(500),
-        preamble: String::new(),
         players: numbers
             .iter()
             .map(|&number| player(number, handler))
@@ -429,13 +413,12 @@ fn partial_fixture_uses_same_team_id_rule_as_strict() {
 }
 
 #[test]
-fn partial_load_applies_defaults_for_missing_handlers_and_preamble() {
+fn partial_load_applies_defaults_for_missing_handlers() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new_partial(tmp.path());
     storage
         .save_team("t", &partial_team("Partial", &[1, 2], "decision: stop"))
         .unwrap();
-    fs::remove_file(tmp.path().join("t/preamble.fs")).unwrap();
     for kind in HandlerKind::ALL {
         fs::remove_file(
             tmp.path()
@@ -445,7 +428,6 @@ fn partial_load_applies_defaults_for_missing_handlers_and_preamble() {
     }
 
     let loaded = storage.load_team("t").unwrap();
-    assert_eq!(loaded.preamble, "");
     assert_eq!(loaded.players.len(), 2);
     assert_eq!(loaded.players[0].tactical.number, 1);
     for kind in HandlerKind::ALL {
@@ -616,7 +598,6 @@ fn strict_load_errors_on_missing_players_dir() {
     let tmp = tempfile::tempdir().unwrap();
     let team_dir = tmp.path().join("t");
     fs::create_dir_all(&team_dir).unwrap();
-    fs::write(team_dir.join("preamble.fs"), "").unwrap();
 
     assert!(FsTeamStorage::new(tmp.path()).load_team("t").is_err());
 }
@@ -684,7 +665,7 @@ fn skill_budget_round_trips_numeric_and_unlimited_values_in_meta_toml() {
     for (budget, expected_line) in cases {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        let mut data = team("Team", "");
+        let mut data = team("Team");
         data.skill_budget = budget;
 
         storage.save_team("t", &data).unwrap();
@@ -714,7 +695,7 @@ fn load_team_rejects_missing_or_invalid_skill_budget_in_meta_toml() {
     for meta in invalid_meta_files {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        storage.save_team("t", &team("Team", "")).unwrap();
+        storage.save_team("t", &team("Team")).unwrap();
         fs::write(tmp.path().join("t/meta.toml"), meta).unwrap();
 
         let error = storage.load_team("t").err().expect("must reject meta.toml");
@@ -736,7 +717,7 @@ fn save_team_rejects_skill_budget_change_on_existing_team() {
     for (persisted, attempted) in cases {
         let tmp = tempfile::tempdir().unwrap();
         let storage = FsTeamStorage::new(tmp.path());
-        let mut original = team("Team", "");
+        let mut original = team("Team");
         original.skill_budget = persisted;
         storage.save_team("t", &original).unwrap();
         let meta_before = fs::read(tmp.path().join("t/meta.toml")).unwrap();
@@ -761,10 +742,10 @@ fn save_team_rejects_skill_budget_change_on_existing_team() {
 fn save_team_reports_corrupted_meta_toml_as_storage_error() {
     let tmp = tempfile::tempdir().unwrap();
     let storage = FsTeamStorage::new(tmp.path());
-    storage.save_team("t", &team("Team", "")).unwrap();
+    storage.save_team("t", &team("Team")).unwrap();
     fs::write(tmp.path().join("t/meta.toml"), "not valid toml ][").unwrap();
 
-    let error = storage.save_team("t", &team("Team", "")).unwrap_err();
+    let error = storage.save_team("t", &team("Team")).unwrap_err();
     assert!(
         matches!(error, FsStorageError::Storage(_)),
         "expected Storage error, got {error:?}"

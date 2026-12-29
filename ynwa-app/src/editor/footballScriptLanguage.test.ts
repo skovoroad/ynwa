@@ -47,6 +47,12 @@ function catalogWordCases(): Array<[string, FootballScriptTokenClass]> {
 }
 
 describe('FootballScript catalog structural integrity', () => {
+  it('contains exactly the 26 reserved keywords without block and use', () => {
+    expect(catalog.keywords).toHaveLength(26);
+    expect(catalog.keywords).not.toContain('block');
+    expect(catalog.keywords).not.toContain('use');
+  });
+
   it.each(CATALOG_SECTIONS)('%s is non-empty, sorted, and duplicate-free', (section) => {
     const entries = catalog[section];
     expect(entries.length).toBeGreaterThan(0);
@@ -76,6 +82,8 @@ describe('FootballScript word classification', () => {
   });
 
   it.each([
+    ['block', 'identifier'],
+    ['use', 'identifier'],
     ['if_close', 'identifier'],
     ['for_player', 'identifier'],
     ['end_zone', 'identifier'],
@@ -199,14 +207,13 @@ describe('FootballScript unrecognized characters', () => {
 describe('FootballScript realistic multi-line program', () => {
   const program = [
     'let press_distance = 20.5',
-    '',
-    'block team_shape',
-    '  if ball_position == A1 then',
-    '    decision: pass_to teammate 7 because "open lane" # find runner',
-    '  else',
-    '    decision: chase_ball because "recover"',
-    '  end if',
-    'end block',
+    'let block = press_distance',
+    'let use = block',
+    'if ball_position == A1 then',
+    '  decision: pass_to teammate 7 because "open lane" # find runner',
+    'else',
+    '  decision: chase_ball because "recover"',
+    'end if',
     'for teammate in teammates order by distance_to_ball asc where is_free(teammate) do',
     '  decision: run_to attack_position',
     'end for',
@@ -218,7 +225,8 @@ describe('FootballScript realistic multi-line program', () => {
     expect(pairs).toContainEqual(['let', 'keyword']);
     expect(pairs).toContainEqual(['press_distance', 'identifier']);
     expect(pairs).toContainEqual(['20.5', 'number']);
-    expect(pairs).toContainEqual(['block', 'keyword']);
+    expect(pairs).toContainEqual(['block', 'identifier']);
+    expect(pairs).toContainEqual(['use', 'identifier']);
     expect(pairs).toContainEqual(['if', 'keyword']);
     expect(pairs).toContainEqual(['ball_position', 'global']);
     expect(pairs).toContainEqual(['==', 'operator']);

@@ -71,10 +71,45 @@ fn parse_program(src: &str) -> Program {
 
 fn parse_single_stmt(src: &str) -> Stmt {
     let program = parse_program(src);
-    assert_eq!(program.items.len(), 1, "expected one item for `{src}`");
-    match program.items.into_iter().next().unwrap() {
-        TopLevelItem::Stmt(stmt) => *stmt,
-        other => panic!("expected statement for `{src}`, got {other:?}"),
+    assert_eq!(
+        program.statements.len(),
+        1,
+        "expected one statement for `{src}`"
+    );
+    program.statements.into_iter().next().unwrap()
+}
+
+#[test]
+fn parses_standalone_statements_into_program_ast() {
+    let program = parse_program(
+        "let x = 1\nset x = 2\nif true then\ndecision: stop\nend if\n\
+         for p in teammates[...]\ndo\ndecision: run_to p\nend for\ndecision: stop",
+    );
+    assert_eq!(program.statements.len(), 5);
+    match &program.statements[0] {
+        Stmt::Let { span, .. } => assert_eq!(*span, whole_span("let x = 1")),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn rejects_legacy_block_and_use_syntax() {
+    let cases = [
+        ("block a\nend block", "block"),
+        ("use a", "use"),
+        ("if true then\nblock a\nend block\nend if", "block"),
+    ];
+    for (src, needle) in cases {
+        let err = parse_err(src);
+        assert_eq!(
+            err.kind,
+            DiagnosticKind::UnexpectedToken {
+                expected: "statement".to_string(),
+                found: format!("identifier `{needle}`"),
+            },
+            "for `{src}`"
+        );
+        assert_eq!(err.span, first_span(src, needle), "for `{src}`");
     }
 }
 
@@ -112,34 +147,6 @@ fn player_list_lit(expr: &Expr) -> (PlayerSide, PlayerList) {
     match &expr.kind {
         ExprKind::Domain(DomainLit::PlayerList(list)) => (list.side, list.players.clone()),
         other => panic!("expected player list literal, got {other:?}"),
-    }
-}
-
-#[test]
-fn parses_top_level_blocks_and_statements() {
-    let program = parse_program("block a\nend block\nlet x = 1\nuse a");
-    assert_eq!(program.items.len(), 3);
-    assert!(matches!(program.items[0], TopLevelItem::Block(_)));
-    assert!(matches!(
-        &program.items[1],
-        TopLevelItem::Stmt(stmt) if matches!(stmt.as_ref(), Stmt::Let { .. })
-    ));
-    assert!(matches!(
-        &program.items[2],
-        TopLevelItem::Stmt(stmt) if matches!(stmt.as_ref(), Stmt::Use { .. })
-    ));
-}
-
-#[test]
-fn parses_block_declaration() {
-    let program = parse_program("block my_block\nlet x = 1\nset x = 2\nend block");
-    assert_eq!(program.items.len(), 1);
-    match &program.items[0] {
-        TopLevelItem::Block(block) => {
-            assert_eq!(block.name.node, "my_block");
-            assert_eq!(block.body.len(), 2);
-        }
-        other => panic!("expected block, got {other:?}"),
     }
 }
 
@@ -264,14 +271,6 @@ fn parses_for_with_all_clause_combinations() {
 }
 
 #[test]
-fn parses_use_statement() {
-    match parse_single_stmt("use my_block") {
-        Stmt::Use { name, .. } => assert_eq!(name.node, "my_block"),
-        other => panic!("expected use, got {other:?}"),
-    }
-}
-
-#[test]
 fn parses_decision_statement_forms() {
     let d = match parse_single_stmt("decision: chase_ball") {
         Stmt::Decision(d) => d,
@@ -317,13 +316,11 @@ fn parses_decision_statement_forms() {
     assert!(d.reason.is_none());
 
     let program = parse_program("decision: chase_ball\nlet x = 1");
-    assert_eq!(program.items.len(), 2);
-    match &program.items[0] {
-        TopLevelItem::Stmt(stmt) => {
-            assert!(matches!(stmt.as_ref(), Stmt::Decision(d) if d.arg.is_none()));
-        }
-        other => panic!("expected decision, got {other:?}"),
-    }
+    assert_eq!(program.statements.len(), 2);
+    assert!(
+        matches!(&program.statements[0], Stmt::Decision(d) if d.arg.is_none()),
+        "expected decision with no arg"
+    );
 }
 
 #[test]
@@ -631,15 +628,7 @@ fn rejects_invalid_sort_direction() {
 fn rejects_mismatched_end_keywords() {
     for (src, found, expected) in [
         ("if a then\nlet x = 1\nend for", "for", "if"),
-        ("if a then\nlet x = 1\nend block", "block", "if"),
-        ("block b\nlet x = 1\nend if", "if", "block"),
-        ("block b\nlet x = 1\nend for", "for", "block"),
         ("for p in teammates[]\ndo\nlet x = 1\nend if", "if", "for"),
-        (
-            "for p in teammates[]\ndo\nlet x = 1\nend block",
-            "block",
-            "for",
-        ),
     ] {
         let err = parse_err(src);
         assert_eq!(
@@ -663,7 +652,6 @@ fn rejects_unclosed_constructs() {
             "`end`",
             "end of input",
         ),
-        ("block b\nlet x = 1", "`end`", "end of input"),
         ("let y = (1 + 2", "`)`", "end of input"),
         ("let y = teammates[1, 2", "`]`", "end of input"),
     ] {
@@ -678,14 +666,6 @@ fn rejects_unclosed_constructs() {
         );
         assert_eq!(err.span, eof_span(src), "for `{src}`");
     }
-}
-
-#[test]
-fn rejects_nested_block_declarations() {
-    let src = "if a then\nblock b\nend block\nend if";
-    let err = parse_err(src);
-    assert_eq!(err.kind, DiagnosticKind::BlockNotAllowedHere);
-    assert_eq!(err.span, first_span(src, "block"));
 }
 
 #[test]
@@ -809,21 +789,16 @@ fn rejects_invalid_player_numbers() {
 
 #[test]
 fn rejects_keywords_as_identifiers() {
-    for (src, needle, found) in [
-        ("let if = 1", "if", "`if`"),
-        ("block for\nend block", "for", "`for`"),
-    ] {
-        let err = parse_err(src);
-        assert_eq!(
-            err.kind,
-            DiagnosticKind::ExpectedToken {
-                expected: "identifier".to_string(),
-                found: found.to_string()
-            },
-            "for `{src}`"
-        );
-        assert_eq!(err.span, first_span(src, needle), "for `{src}`");
-    }
+    let src = "let if = 1";
+    let err = parse_err(src);
+    assert_eq!(
+        err.kind,
+        DiagnosticKind::ExpectedToken {
+            expected: "identifier".to_string(),
+            found: "`if`".to_string()
+        }
+    );
+    assert_eq!(err.span, first_span(src, "if"));
 }
 
 #[test]
@@ -881,12 +856,6 @@ fn rejects_expressions_as_statements() {
 
 fn whole_span(src: &str) -> Span {
     span_of(src, 0, src.len())
-}
-
-fn span_after(src: &str, anchor: &str, needle: &str) -> Span {
-    let anchor_end = src.find(anchor).expect("anchor") + anchor.len();
-    let start = anchor_end + src[anchor_end..].find(needle).expect("needle after anchor");
-    span_of(src, start, start + needle.len())
 }
 
 #[test]
@@ -1018,11 +987,8 @@ fn parses_parenthesized_comparisons_inside_comparison() {
 
 fn decision_arg(src: &str) -> Option<Expr> {
     let program = parse_program(src);
-    match &program.items[0] {
-        TopLevelItem::Stmt(stmt) => match stmt.as_ref() {
-            Stmt::Decision(d) => d.arg.clone(),
-            other => panic!("expected decision, got {other:?}"),
-        },
+    match &program.statements[0] {
+        Stmt::Decision(d) => d.arg.clone(),
         other => panic!("expected decision, got {other:?}"),
     }
 }
@@ -1033,23 +999,18 @@ fn parses_decision_arg_boundaries() {
         "set y = 1",
         "if a then\nend if",
         "for p in teammates[]\ndo\nend for",
-        "use b",
         "decision: stop",
-        "block b\nend block",
     ] {
         let src = format!("decision: chase_ball\n{follower}");
         assert!(decision_arg(&src).is_none(), "arg must be none for `{src}`");
     }
 
     let program = parse_program(r#"decision: chase_ball because "press""#);
-    match &program.items[0] {
-        TopLevelItem::Stmt(stmt) => match stmt.as_ref() {
-            Stmt::Decision(d) => {
-                assert!(d.arg.is_none());
-                assert!(d.reason.is_some());
-            }
-            other => panic!("{other:?}"),
-        },
+    match &program.statements[0] {
+        Stmt::Decision(d) => {
+            assert!(d.arg.is_none());
+            assert!(d.reason.is_some());
+        }
         other => panic!("{other:?}"),
     }
 
@@ -1058,12 +1019,9 @@ fn parses_decision_arg_boundaries() {
         "if a then\ndecision: chase_ball\nend if",
     ] {
         let program = parse_program(src);
-        match &program.items[0] {
-            TopLevelItem::Stmt(stmt) => match stmt.as_ref() {
-                Stmt::If(i) => match &i.if_branch.body[0] {
-                    Stmt::Decision(d) => assert!(d.arg.is_none(), "for `{src}`"),
-                    other => panic!("{other:?}"),
-                },
+        match &program.statements[0] {
+            Stmt::If(i) => match &i.if_branch.body[0] {
+                Stmt::Decision(d) => assert!(d.arg.is_none(), "for `{src}`"),
                 other => panic!("{other:?}"),
             },
             other => panic!("{other:?}"),
@@ -1075,35 +1033,32 @@ fn parses_decision_arg_boundaries() {
 fn parses_decision_with_complex_arg_and_reason() {
     let src = r#"decision: run_to position_ahead(pos = ball_position, dist = 5) because "a" + "b""#;
     let program = parse_program(src);
-    match &program.items[0] {
-        TopLevelItem::Stmt(stmt) => match stmt.as_ref() {
-            Stmt::Decision(d) => {
-                assert_eq!(d.action.node, "run_to");
-                let arg = d.arg.as_ref().expect("arg");
-                match &arg.kind {
-                    ExprKind::Call(call) => {
-                        assert_eq!(call.name.node, "position_ahead");
-                        assert_eq!(call.args.len(), 2);
-                        assert_eq!(call.args[0].name.node, "pos");
-                        assert_eq!(call.args[1].name.node, "dist");
-                    }
-                    other => panic!("expected call arg, got {other:?}"),
+    match &program.statements[0] {
+        Stmt::Decision(d) => {
+            assert_eq!(d.action.node, "run_to");
+            let arg = d.arg.as_ref().expect("arg");
+            match &arg.kind {
+                ExprKind::Call(call) => {
+                    assert_eq!(call.name.node, "position_ahead");
+                    assert_eq!(call.args.len(), 2);
+                    assert_eq!(call.args[0].name.node, "pos");
+                    assert_eq!(call.args[1].name.node, "dist");
                 }
-                assert_eq!(
-                    stripped(d.reason.as_ref().unwrap()),
-                    binary(BinOp::Add, str_lit("a"), str_lit("b"))
-                );
+                other => panic!("expected call arg, got {other:?}"),
             }
-            other => panic!("{other:?}"),
-        },
+            assert_eq!(
+                stripped(d.reason.as_ref().unwrap()),
+                binary(BinOp::Add, str_lit("a"), str_lit("b"))
+            );
+        }
         other => panic!("{other:?}"),
     }
 }
 
 #[test]
 fn parses_empty_programs_and_bodies() {
-    assert!(parse_program("").items.is_empty());
-    assert!(parse_program("# only comment").items.is_empty());
+    assert!(parse_program("").statements.is_empty());
+    assert!(parse_program("# only comment").statements.is_empty());
 
     match parse_single_stmt("if a then\nend if") {
         Stmt::If(i) => {
@@ -1131,14 +1086,11 @@ fn parses_empty_programs_and_bodies() {
 
 #[test]
 fn parses_deeply_nested_constructs() {
-    let src = "block outer\nfor p in teammates[...]\ndo\nif a then\ndecision: chase_ball\nelse if b then\nlet x = 1\nelse\nfor q in opponents[]\ndo\ndecision: run_to q\nend for\nend if\nend for\nend block";
+    let src = "for p in teammates[...]\ndo\nif a then\ndecision: chase_ball\nelse if b then\nlet x = 1\nelse\nfor q in opponents[]\ndo\ndecision: run_to q\nend for\nend if\nend for";
     let program = parse_program(src);
-    assert_eq!(program.items.len(), 1);
-    match &program.items[0] {
-        TopLevelItem::Block(block) => {
-            assert_eq!(block.name.node, "outer");
-            assert_eq!(block.body.len(), 1);
-        }
+    assert_eq!(program.statements.len(), 1);
+    match &program.statements[0] {
+        Stmt::For(outer) => assert_eq!(outer.body.len(), 1),
         other => panic!("{other:?}"),
     }
 }
@@ -1195,15 +1147,6 @@ fn positive_ast_nodes_carry_exact_spans() {
         other => panic!("{other:?}"),
     }
 
-    let src = "use my_block";
-    match parse_single_stmt(src) {
-        Stmt::Use { name, span } => {
-            assert_eq!(span, whole_span(src));
-            assert_eq!(name.span, first_span(src, "my_block"));
-        }
-        other => panic!("{other:?}"),
-    }
-
     let src = r#"decision: run_to target because "go""#;
     match parse_single_stmt(src) {
         Stmt::Decision(d) => {
@@ -1234,12 +1177,6 @@ fn positive_ast_nodes_carry_exact_spans() {
             assert_eq!(order.span, first_span(src, "order by distance_to_me asc"));
             assert_eq!(order.key.span, first_span(src, "distance_to_me"));
         }
-        other => panic!("{other:?}"),
-    }
-
-    let src = "block my_block\nlet x = 1\nend block";
-    match &parse_program(src).items[0] {
-        TopLevelItem::Block(b) => assert_eq!(b.span, whole_span(src)),
         other => panic!("{other:?}"),
     }
 
@@ -1575,22 +1512,6 @@ fn rejects_malformed_statement_structure() {
 }
 
 #[test]
-fn rejects_nested_blocks_in_blocks_and_fors() {
-    let cases = [
-        ("block a\nblock b\nend block\nend block", "block a\n"),
-        (
-            "for p in teammates[]\ndo\nblock b\nend block\nend for",
-            "do\n",
-        ),
-    ];
-    for (src, anchor) in cases {
-        let err = parse_err(src);
-        assert_eq!(err.kind, DiagnosticKind::BlockNotAllowedHere, "for `{src}`");
-        assert_eq!(err.span, span_after(src, anchor, "block"), "for `{src}`");
-    }
-}
-
-#[test]
 fn rejects_malformed_for_clauses() {
     for (src, needle, expected, found) in [
         (
@@ -1661,18 +1582,16 @@ fn rejects_truncated_statements_at_eof() {
         assert_eq!(err.span, eof_span(src), "for `{src}`");
     }
 
-    for src in ["use", "decision:"] {
-        let err = parse_err(src);
-        assert_eq!(
-            err.kind,
-            DiagnosticKind::ExpectedToken {
-                expected: "identifier".to_string(),
-                found: "end of input".to_string(),
-            },
-            "for `{src}`"
-        );
-        assert_eq!(err.span, eof_span(src), "for `{src}`");
-    }
+    let src = "decision:";
+    let err = parse_err(src);
+    assert_eq!(
+        err.kind,
+        DiagnosticKind::ExpectedToken {
+            expected: "identifier".to_string(),
+            found: "end of input".to_string(),
+        }
+    );
+    assert_eq!(err.span, eof_span(src));
 }
 
 #[test]
@@ -1680,7 +1599,6 @@ fn rejects_keywords_in_identifier_positions() {
     for (src, needle) in [
         ("set if = 1", "if"),
         ("for if in teammates[]\ndo\nend for", "if"),
-        ("use if", "if"),
         ("decision: if", "if"),
         ("for p in teammates[]\norder by if\ndo\nend for", "if"),
     ] {

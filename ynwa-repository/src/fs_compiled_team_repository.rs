@@ -1,9 +1,7 @@
 use ynwa_core::repository::{PlayerRecord, TeamRecord, TeamRepository};
 use ynwa_fs_compiler::registry::StdlibRegistry;
 use ynwa_fs_compiler::sema::{AnalysisConfig, GridDimensions};
-use ynwa_fs_compiler::team::{
-    assemble_partial_team, assemble_team, TeamDiagnostic, TeamDiagnosticLocation, TeamSource,
-};
+use ynwa_fs_compiler::team::{assemble_partial_team, assemble_team, TeamDiagnostic, TeamSource};
 
 use crate::fs_team_storage::{FsTeamData, FsTeamStorage, TeamLoadMode};
 
@@ -35,12 +33,10 @@ impl TeamRepository for FsCompiledTeamRepository {
         let FsTeamData {
             display_name,
             skill_budget: _,
-            preamble,
             players,
         } = self.storage.load_team(team_id)?;
 
         let source = TeamSource {
-            preamble,
             players: players
                 .iter()
                 .map(|player| player.handlers.clone())
@@ -78,7 +74,6 @@ impl TeamRepository for FsCompiledTeamRepository {
 
         Ok(TeamRecord {
             display_name,
-            preamble: compiled.preamble_lua,
             players: records,
         })
     }
@@ -98,12 +93,7 @@ fn format_diagnostic(diagnostic: &TeamDiagnostic) -> String {
             location,
             diagnostic,
         } => {
-            let location = match location {
-                TeamDiagnosticLocation::Preamble => "preamble".to_string(),
-                TeamDiagnosticLocation::Handler { player, handler } => {
-                    format!("player {player} / {}", handler.as_str())
-                }
-            };
+            let location = format!("player {} / {}", location.player, location.handler.as_str());
             let position = diagnostic.span.start;
             format!(
                 "{}: {}:{}: {}: {}",

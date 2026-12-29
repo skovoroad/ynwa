@@ -24,7 +24,6 @@ export const HANDLERS: readonly HandlerEntry[] = [
 ];
 
 export interface DiagnosticLabels {
-  preamble: string;
   line: (line: number) => string;
   player: (playerNumber: number) => string;
   handlers: Record<HandlerId, string>;
@@ -50,18 +49,6 @@ export function updatePlayerHandler(
   return next;
 }
 
-export function updateTeamPreamble(
-  team: TeamDetails,
-  preamble: string,
-): TeamDetails {
-  if (team.preamble === preamble) {
-    return team;
-  }
-  const next = cloneTeam(team);
-  next.preamble = preamble;
-  return next;
-}
-
 export function getHandlerPreview(source: string, emptyLabel: string): string {
   for (const line of source.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -82,7 +69,7 @@ export function getErrorHandlersForPlayer(
   }
   for (const diagnostic of diagnostics.errors) {
     const { location } = diagnostic;
-    if (location.scope === 'handler' && location.player === playerNumber) {
+    if (location.player === playerNumber) {
       handlers.add(location.handler);
     }
   }
@@ -94,9 +81,6 @@ function formatLocation(
   labels: DiagnosticLabels,
 ): string {
   const { location } = diagnostic;
-  if (location.scope === 'preamble') {
-    return `${labels.preamble} · ${labels.line(diagnostic.line)}`;
-  }
   return `${labels.player(location.player)} · ${labels.handlers[location.handler]} · ${labels.line(diagnostic.line)}`;
 }
 

@@ -24,7 +24,7 @@ fn span((offset, line, col): (usize, u32, u32), (off2, line2, col2): (usize, u32
     )
 }
 
-const KEYWORD_CASES: [(&str, TokenKind); 28] = [
+const KEYWORD_CASES: [(&str, TokenKind); 26] = [
     ("let", TokenKind::Let),
     ("set", TokenKind::Set),
     ("if", TokenKind::If),
@@ -39,8 +39,6 @@ const KEYWORD_CASES: [(&str, TokenKind); 28] = [
     ("desc", TokenKind::Desc),
     ("where", TokenKind::Where),
     ("do", TokenKind::Do),
-    ("block", TokenKind::Block),
-    ("use", TokenKind::Use),
     ("decision", TokenKind::Decision),
     ("because", TokenKind::Because),
     ("and", TokenKind::And),
@@ -70,7 +68,7 @@ fn tokenizes_every_reserved_keyword() {
 #[test]
 fn exported_keywords_are_sorted_unique_and_match_every_keyword_token() {
     let exported = crate::lexer::KEYWORDS;
-    assert!(!exported.is_empty());
+    assert_eq!(exported.len(), 26);
     assert!(
         exported.windows(2).all(|pair| pair[0] < pair[1]),
         "KEYWORDS must be sorted and duplicate-free: {exported:?}"
@@ -93,6 +91,18 @@ fn exported_keywords_are_sorted_unique_and_match_every_keyword_token() {
             tokens[0].kind.keyword_name(),
             Some(keyword),
             "for `{keyword}`"
+        );
+    }
+}
+
+#[test]
+fn tokenizes_removed_keywords_as_ordinary_identifiers() {
+    for name in ["block", "use"] {
+        assert!(!is_keyword(name), "`{name}` must not be reserved");
+        assert_eq!(
+            kinds(name),
+            vec![TokenKind::Ident(name.to_string()), TokenKind::Eof],
+            "for `{name}`"
         );
     }
 }

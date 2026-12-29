@@ -29,11 +29,10 @@
     value: string;
     resetKey: string;
     testId: string;
-    variant: 'handler' | 'preamble';
     onChange: (value: string) => void;
   }
 
-  let { value, resetKey, testId, variant, onChange }: Props = $props();
+  let { value, resetKey, testId, onChange }: Props = $props();
 
   let hostEl = $state<HTMLDivElement | undefined>(undefined);
   let view = $state.raw<EditorView | null>(null);
@@ -126,9 +125,7 @@
 </script>
 
 <div
-  class="football-script-editor"
-  class:football-script-editor-handler={variant === 'handler'}
-  class:football-script-editor-preamble={variant === 'preamble'}
+  class="football-script-editor football-script-editor-handler"
   data-testid={testId}
   bind:this={hostEl}
 ></div>

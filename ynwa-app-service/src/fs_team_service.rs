@@ -116,7 +116,6 @@ fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
         team_id: team_id.to_string(),
         display_name: data.display_name,
         skill_budget: data.skill_budget,
-        preamble: data.preamble,
         players: data
             .players
             .into_iter()
@@ -145,7 +144,6 @@ fn fs_team_data_from_details(team: TeamDetails) -> FsTeamData {
     FsTeamData {
         display_name: team.display_name,
         skill_budget: team.skill_budget,
-        preamble: team.preamble,
         players: team
             .players
             .into_iter()

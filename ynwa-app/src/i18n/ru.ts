@@ -78,7 +78,6 @@ export const ru = {
     code: {
       playTab: 'Игра',
       setPiecesTab: 'Стандарты',
-      preambleTab: 'Преамбула',
       handlers: {
         i_have_ball: 'Владею мячом',
         ball_is_free: 'Свободный мяч',
@@ -88,12 +87,10 @@ export const ru = {
         team_has_set_piece: 'Стандарт своей команды',
         opponent_has_set_piece: 'Стандарт соперника',
       },
-      preambleTitle: 'Преамбула команды',
       emptyPreview: '(пусто)',
       errorsHeader: 'Ошибки компиляции',
       cleanStatus: 'Ошибок нет',
       diagnostic: {
-        preamble: 'Преамбула',
         line: (line: number) => `стр. ${line}`,
         player: (number: number) =>
           `Игрок #${String(number).padStart(2, '0')}`,

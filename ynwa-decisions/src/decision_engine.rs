@@ -45,13 +45,6 @@ impl DecisionEngine {
         core_preamble: &str,
         stdlib_preamble: &str,
     ) -> Result<Self, DecisionEngineError> {
-        let team_preambles = config
-            .get("team_preambles")
-            .and_then(|tp| tp.as_object())
-            .ok_or_else(|| {
-                DecisionEngineError::InvalidConfig("Missing 'team_preambles' object".to_string())
-            })?;
-
         let players = config
             .get("players")
             .and_then(|p| p.as_array())
@@ -73,20 +66,7 @@ impl DecisionEngine {
                     ))
                 })?;
 
-            let team_key = player.get("team").and_then(|t| t.as_str()).ok_or_else(|| {
-                DecisionEngineError::InvalidConfig(format!(
-                    "Player {} missing 'team' field",
-                    player_index
-                ))
-            })?;
-
-            let team_preamble = team_preambles
-                .get(team_key)
-                .and_then(|tp| tp.as_str())
-                .unwrap_or("");
-
-            let combined_preamble =
-                format!("{}\n{}\n{}", core_preamble, stdlib_preamble, team_preamble);
+            let combined_preamble = format!("{}\n{}", core_preamble, stdlib_preamble);
 
             let mut executor_builder = LuaExecutor::builder()
                 .with_preamble(Some(combined_preamble))
@@ -178,14 +158,9 @@ mod tests {
 
     fn create_test_config(script: &str) -> JsonValue {
         json!({
-            "team_preambles": {
-                "team_a": "",
-                "team_b": ""
-            },
             "players": [
                 {
-                    "script": script,
-                    "team": "team_a"
+                    "script": script
                 }
             ]
         })
@@ -342,18 +317,12 @@ mod tests {
     #[test]
     fn test_decision_engine_multiple_players() {
         let config = json!({
-            "team_preambles": {
-                "team_a": "",
-                "team_b": ""
-            },
             "players": [
                 {
-                    "script": "function make_decision() return {action = 'stop'} end",
-                    "team": "team_a"
+                    "script": "function make_decision() return {action = 'stop'} end"
                 },
                 {
-                    "script": "function make_decision() return {action = 'stop'} end",
-                    "team": "team_b"
+                    "script": "function make_decision() return {action = 'stop'} end"
                 }
             ]
         });
@@ -368,7 +337,6 @@ mod tests {
 
     #[test]
     fn test_decision_engine_preambles_available_to_script() {
-        // Test that all three preamble levels (core, stdlib, team) are accessible in player script
         let core_preamble = r#"
             function core_function()
                 return "core"
@@ -381,30 +349,13 @@ mod tests {
             end
         "#;
 
-        let team_a_preamble = r#"
-            function team_function()
-                return "team_a"
-            end
-        "#;
-
-        let team_b_preamble = r#"
-            function team_function()
-                return "team_b"
-            end
-        "#;
-
         let config = json!({
-            "team_preambles": {
-                "team_a": team_a_preamble,
-                "team_b": team_b_preamble
-            },
             "players": [
                 {
                     "script": r#"
                         function make_decision()
                             local core_val = core_function()
                             local stdlib_val = stdlib_function()
-                            local team_val = team_function()
                             return {
                                 action = "run",
                                 target_type = "point",
@@ -412,28 +363,20 @@ mod tests {
                                     x = 10.0,
                                     z = 20.0
                                 },
-                                -- Store values to verify they were called
                                 debug_info = {
                                     core = core_val,
-                                    stdlib = stdlib_val,
-                                    team = team_val
+                                    stdlib = stdlib_val
                                 }
                             }
                         end
-                    "#,
-                    "team": "team_a"
+                    "#
                 },
                 {
                     "script": r#"
                         function make_decision()
-                            local team_val = team_function()
-                            return {
-                                action = "stop",
-                                debug_team = team_val
-                            }
+                            return {action = "stop"}
                         end
-                    "#,
-                    "team": "team_b"
+                    "#
                 }
             ]
         });
@@ -441,7 +384,6 @@ mod tests {
         let engine = DecisionEngine::new(&config, core_preamble, stdlib_preamble).unwrap();
         let context = json!({"me": {"number": 1}});
 
-        // Test team_a player
         let decision_a = engine.make_decision(0, &context).unwrap();
         assert_eq!(
             decision_a.get("action").and_then(|a| a.as_str()),
@@ -457,30 +399,17 @@ mod tests {
             debug_info.get("stdlib").and_then(|v| v.as_str()),
             Some("stdlib")
         );
-        assert_eq!(
-            debug_info.get("team").and_then(|v| v.as_str()),
-            Some("team_a")
-        );
 
-        // Test team_b player - should have access to team_b preamble
         let decision_b = engine.make_decision(1, &context).unwrap();
         assert_eq!(
             decision_b.get("action").and_then(|a| a.as_str()),
             Some("stop")
-        );
-        assert_eq!(
-            decision_b.get("debug_team").and_then(|v| v.as_str()),
-            Some("team_b")
         );
     }
 
     #[test]
     fn test_decision_engine_static_data_available() {
         let config = json!({
-            "team_preambles": {
-                "team_a": "",
-                "team_b": ""
-            },
             "players": [
                 {
                     "script": r#"
@@ -494,7 +423,6 @@ mod tests {
                             }
                         end
                     "#,
-                    "team": "team_a",
                     "static_data": {
                         "zones": {
                             "test_zone": {
@@ -531,10 +459,6 @@ mod tests {
         "#;
 
         let config = json!({
-            "team_preambles": {
-                "team_a": "",
-                "team_b": ""
-            },
             "players": [
                 {
                     "script": r#"
@@ -542,7 +466,6 @@ mod tests {
                             return {action = "stop", speed = avg_player_speed()}
                         end
                     "#,
-                    "team": "team_a",
                     "static_data": {
                         "physics": {"max_player_speed": 10.0}
                     }

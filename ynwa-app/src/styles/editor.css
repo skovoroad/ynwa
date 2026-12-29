@@ -964,49 +964,6 @@
   min-height: 0;
 }
 
-.code-panel-box {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.code-panel-header {
-  height: 32px;
-  padding: 0 12px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--hairline);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
-.sec-preamble .code-panel-header {
-  border-left: 3px solid var(--ide-accent);
-}
-
-.code-panel-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.football-script-editor-preamble {
-  height: 100%;
-}
-
-.football-script-editor-preamble:focus-within {
-  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.25);
-}
-
 .row-splitter {
   height: 6px;
   background: #070a0f;

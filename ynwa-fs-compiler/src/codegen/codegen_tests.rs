@@ -1,10 +1,10 @@
-use super::{emit_expr, emit_handler, emit_preamble, HandlerKind, UnknownHandlerKind};
+use super::{emit_expr, emit_handler, HandlerKind, UnknownHandlerKind};
 use crate::ast::{BinOp, DomainLit, GridCell, PlayerList, PlayerListLit, PlayerSide, UnaryOp};
 use crate::diagnostics::{Position, Span};
-use crate::ir::{CheckedExpr, CheckedExprKind, CheckedHandler, CheckedPreamble};
+use crate::ir::{CheckedExpr, CheckedExprKind, CheckedHandler};
 use crate::parser::parse;
 use crate::registry::StdlibRegistry;
-use crate::sema::{check_handler, check_preamble, AnalysisConfig, GridDimensions};
+use crate::sema::{check_handler, AnalysisConfig, GridDimensions};
 use crate::types::Type;
 use std::str::FromStr;
 
@@ -129,22 +129,11 @@ fn config() -> AnalysisConfig {
     }
 }
 
-fn check_preamble_src(src: &str) -> CheckedPreamble {
-    let program = parse(src).expect("preamble source must parse");
-    check_preamble(&program, &config())
-        .expect("preamble source must check")
-        .0
-}
-
-fn check_handler_src(src: &str, preamble: &CheckedPreamble) -> CheckedHandler {
+fn handler_src(src: &str) -> CheckedHandler {
     let program = parse(src).expect("handler source must parse");
-    check_handler(&program, preamble, &config(), None)
+    check_handler(&program, &config(), None)
         .expect("handler source must check")
         .0
-}
-
-fn handler_src(src: &str) -> CheckedHandler {
-    check_handler_src(src, &CheckedPreamble::empty())
 }
 
 #[test]
@@ -420,62 +409,6 @@ fn string_escaping_neutralizes_a_lua_injection_payload() {
 }
 
 #[test]
-fn preamble_emits_constants_as_getter_functions() {
-    let preamble = check_preamble_src(
-        "let n = 1\n\
-         let s = \"go\"\n\
-         let flag = true\n\
-         let area = region A1:B2\n\
-         let mate = teammate 10\n\
-         let all = teammates[...]\n\
-         let some = teammates[9, 11]\n\
-         let rivals = opponents[...]\n",
-    );
-
-    let lua = emit_preamble(&preamble);
-    assert_eq!(
-        lua,
-        "function _fs_c_n() return 1 end\n\
-         function _fs_c_s() return \"go\" end\n\
-         function _fs_c_flag() return true end\n\
-         function _fs_c_area() return region(\"A1\", \"B2\") end\n\
-         function _fs_c_mate() return teammate(10) end\n\
-         function _fs_c_all() return teammates() end\n\
-         function _fs_c_some() return teammates({9, 11}) end\n\
-         function _fs_c_rivals() return opponents() end\n"
-    );
-}
-
-#[test]
-fn preamble_constant_read_lowers_to_a_getter_call() {
-    let read = expr(
-        CheckedExprKind::PreambleConst("n".to_string()),
-        Type::Number,
-    );
-    assert_eq!(emit_expr(&read), "_fs_c_n()");
-}
-
-#[test]
-fn preamble_emits_blocks_with_use_wrapped_in_do_end() {
-    let preamble = check_preamble_src("block a\nuse b\nend block\nblock b\nend block\n");
-
-    let lua = emit_preamble(&preamble);
-    assert_eq!(
-        lua,
-        "function _fs_blk_a()\n\
-         \x20   do\n\
-         \x20       local _fs_d = _fs_blk_b()\n\
-         \x20       if _fs_d ~= nil then\n\
-         \x20           return _fs_d\n\
-         \x20       end\n\
-         \x20   end\n\
-         end\n\
-         function _fs_blk_b()\n\
-         end\n"
-    );
-}
-
-#[test]
 fn handler_emits_a_named_global_function_for_every_kind() {
     for kind in HandlerKind::ALL {
         let handler = handler_src("decision: stop");
@@ -660,19 +593,15 @@ fn nested_where_order_by_loops_use_distinct_temp_slots() {
 }
 
 #[test]
-fn use_inside_a_handler_reuses_preamble_blocks() {
-    let preamble = check_preamble_src("block attack\nend block\n");
-    let handler = check_handler_src("use attack\n", &preamble);
+fn removed_keywords_emit_as_ordinary_local_variables() {
+    let handler = handler_src("let block = my_position\nlet use = block\ndecision: run_to use");
     let lua = emit_handler(HandlerKind::IHaveBall, &handler);
     assert_eq!(
         lua,
         "function i_have_ball()\n\
-         \x20   do\n\
-         \x20       local _fs_d = _fs_blk_attack()\n\
-         \x20       if _fs_d ~= nil then\n\
-         \x20           return _fs_d\n\
-         \x20       end\n\
-         \x20   end\n\
+         \x20   local _fs_v_block = my_position()\n\
+         \x20   local _fs_v_use = _fs_v_block\n\
+         \x20   return run_to(_fs_v_use)\n\
          end\n"
     );
 }

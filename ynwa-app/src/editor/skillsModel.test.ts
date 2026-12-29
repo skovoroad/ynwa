@@ -135,7 +135,6 @@ function teamFixture(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let attack_speed = 2',
     players: playersFixture(),
   };
 }
@@ -269,7 +268,6 @@ describe('updatePlayerSkill', () => {
       team_id: original.team_id,
       display_name: original.display_name,
       skill_budget: original.skill_budget,
-      preamble: original.preamble,
     });
     expect(team).toEqual(original);
   });

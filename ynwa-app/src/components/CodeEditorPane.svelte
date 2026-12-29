@@ -8,7 +8,6 @@
     getErrorHandlersForPlayer,
     getHandlerPreview,
     updatePlayerHandler,
-    updateTeamPreamble,
     type DiagnosticLabels,
   } from '../editor/codeModel';
   import {
@@ -36,13 +35,12 @@
 
   const labels = messages.editor.code;
   const diagnosticLabels: DiagnosticLabels = {
-    preamble: labels.diagnostic.preamble,
     line: labels.diagnostic.line,
     player: labels.diagnostic.player,
     handlers: labels.handlers,
   };
 
-  let activeTab = $state<'play' | 'setpiece' | 'preamble'>('play');
+  let activeTab = $state<'play' | 'setpiece'>('play');
   let openHandlers = $state<HandlerId[]>(
     HANDLERS.map((handler) => handler.id),
   );
@@ -60,9 +58,7 @@
     team.players.find((candidate) => candidate.number === selectedPlayerNumber),
   );
   let visibleHandlers = $derived(
-    activeTab === 'preamble'
-      ? []
-      : HANDLERS.filter((handler) => handler.group === activeTab),
+    HANDLERS.filter((handler) => handler.group === activeTab),
   );
   let errorHandlers = $derived(
     getErrorHandlersForPlayer(diagnostics, selectedPlayerNumber),
@@ -99,10 +95,6 @@
     onCodeChange(
       updatePlayerHandler(team, selectedPlayerNumber, handlerId, source),
     );
-  }
-
-  function handlePreambleChange(source: string) {
-    onCodeChange(updateTeamPreamble(team, source));
   }
 
   function toggleErrors() {
@@ -171,31 +163,17 @@
       >
         {labels.setPiecesTab}
       </button>
-      <button
-        class="right-tab-btn"
-        class:active={activeTab === 'preamble'}
-        data-testid="code-tab-preamble"
-        type="button"
-        role="tab"
-        aria-selected={activeTab === 'preamble'}
-        onclick={() => (activeTab = 'preamble')}
-      >
-        {labels.preambleTab}
-      </button>
     </div>
-    {#if activeTab !== 'preamble'}
-      <span class="tab-player-pill" data-testid="code-player-pill">
-        {playerPill}
-      </span>
-    {/if}
+    <span class="tab-player-pill" data-testid="code-player-pill">
+      {playerPill}
+    </span>
   </div>
 
-  {#if activeTab !== 'preamble'}
-    <div
-      class="handler-accordion"
-      data-testid="handler-accordion"
-      role="tabpanel"
-    >
+  <div
+    class="handler-accordion"
+    data-testid="handler-accordion"
+    role="tabpanel"
+  >
       {#each visibleHandlers as handler (handler.id)}
         <div
           class="handler-acc-item"
@@ -242,34 +220,13 @@
                 value={handlerSource(handler.id)}
                 resetKey={`${team.team_id}:${selectedPlayerNumber}:${handler.id}`}
                 testId={`handler-textarea-${handler.id}`}
-                variant="handler"
                 onChange={(source) => handleHandlerChange(handler.id, source)}
               />
             </div>
           {/if}
         </div>
-      {/each}
-    </div>
-  {:else}
-    <div
-      class="code-panel-box sec-preamble"
-      data-testid="code-preamble-panel"
-      role="tabpanel"
-    >
-      <div class="code-panel-header">
-        <span data-testid="preamble-title">{labels.preambleTitle}</span>
-      </div>
-      <div class="code-panel-body">
-        <FootballScriptEditor
-          value={team.preamble}
-          resetKey={`${team.team_id}:preamble`}
-          testId="preamble-textarea"
-          variant="preamble"
-          onChange={handlePreambleChange}
-        />
-      </div>
-    </div>
-  {/if}
+    {/each}
+  </div>
 
   <div
     class="row-splitter"

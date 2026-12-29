@@ -121,7 +121,6 @@ fn team_details(team_id: &str) -> TeamDetails {
         team_id: team_id.to_string(),
         display_name: "Arsenal".to_string(),
         skill_budget: Some(500),
-        preamble: "let aggression = 50".to_string(),
         players: (1..=11).map(player).collect(),
     }
 }
@@ -152,7 +151,6 @@ fn persist_team(dir: &Path, team_id: &str, team: &TeamDetails) {
         ),
     )
     .unwrap();
-    fs::write(team_dir.join("preamble.fs"), &team.preamble).unwrap();
 
     for player in &team.players {
         let player_dir = players_dir.join(format!("{:02}", player.number));
@@ -306,7 +304,6 @@ fn save_team_round_trips_edited_uncompilable_draft() {
 
     let mut edited = get_team(&service, "arsenal").unwrap();
     edited.display_name = "Edited FC".to_string();
-    edited.preamble = "this is not valid footballscript !!!".to_string();
     edited.players[0].static_attributes = PlayerStaticAttributes {
         reaction_rate: 10,
         speed_rate: 10,
@@ -349,7 +346,6 @@ fn save_team_round_trips_edited_uncompilable_draft() {
     let numbers: Vec<u32> = loaded.players.iter().map(|player| player.number).collect();
     assert_eq!(numbers, (1..=11).collect::<Vec<_>>());
     assert_eq!(loaded.display_name, "Edited FC");
-    assert_eq!(loaded.preamble, "this is not valid footballscript !!!");
     assert!(loaded.players[4].name.is_empty());
     assert_eq!(
         loaded.players[2]
@@ -411,19 +407,6 @@ fn get_team_reports_storage_errors() {
     assert!(
         message.contains("missing"),
         "missing team message must name the team: {message}"
-    );
-    assert!(
-        message.contains("preamble.fs"),
-        "missing team message must name the missing file: {message}"
-    );
-
-    let tmp = tempfile::tempdir().unwrap();
-    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
-    fs::remove_file(tmp.path().join("arsenal/preamble.fs")).unwrap();
-    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
-    assert!(
-        message.contains("preamble.fs"),
-        "missing preamble message must name the file: {message}"
     );
 
     let tmp = tempfile::tempdir().unwrap();
@@ -600,7 +583,6 @@ fn save_team_persists_updated_skills_within_budget_and_preserves_tactic_and_code
     let loaded = get_team(&service, "arsenal").unwrap();
     assert_eq!(loaded, edited);
     assert_eq!(loaded.skill_budget, Some(500));
-    assert_eq!(loaded.preamble, original.preamble);
     for (loaded_player, original_player) in loaded.players.iter().zip(&original.players) {
         assert_eq!(loaded_player.name, original_player.name);
         assert_eq!(loaded_player.play_positions, original_player.play_positions);

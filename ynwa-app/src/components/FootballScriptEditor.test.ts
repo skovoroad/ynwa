@@ -9,7 +9,6 @@ interface EditorProps {
   value: string;
   resetKey: string;
   testId: string;
-  variant: 'handler' | 'preamble';
   onChange: (value: string) => void;
 }
 
@@ -27,7 +26,6 @@ function renderEditor(
     value: 'decision: stop',
     resetKey: 'arsenal:1:i_have_ball',
     testId: 'test-editor',
-    variant: 'handler',
     onChange,
     ...overrides,
   };
@@ -211,8 +209,6 @@ describe('FootballScriptEditor', () => {
   it('updates the document and DOM when external value changes while keeping onChange silent', async () => {
     const { props, wrapper, onChange, rerender } = renderEditor({
       value: 'let attack_speed = 2',
-      variant: 'preamble',
-      resetKey: 'arsenal:preamble',
     });
     await tick();
     const view = getView(wrapper);

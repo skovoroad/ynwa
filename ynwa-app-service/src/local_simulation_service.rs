@@ -5,7 +5,7 @@ use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_football::FootballWorldBuilder;
 use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::diagnostics::Severity;
-use ynwa_fs_compiler::team::{assemble_team, TeamDiagnostic, TeamDiagnosticLocation, TeamSource};
+use ynwa_fs_compiler::team::{assemble_team, TeamDiagnostic, TeamSource};
 use ynwa_recording::{ReplayJournalRecorder, ReplaySampler};
 use ynwa_replay_format::MatchReplay;
 use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
@@ -116,7 +116,6 @@ impl SimulationService for LocalSimulationService {
 
 fn compile_team_for_check(request: CheckTeamRequest) -> Result<CheckTeamResult, ServiceError> {
     let source = TeamSource {
-        preamble: request.preamble,
         players: request
             .players
             .iter()
@@ -146,14 +145,9 @@ fn map_team_diagnostics(
                 location,
                 diagnostic,
             } => Ok(CheckDiagnostic {
-                location: match location {
-                    TeamDiagnosticLocation::Preamble => CheckDiagnosticLocation::Preamble,
-                    TeamDiagnosticLocation::Handler { player, handler } => {
-                        CheckDiagnosticLocation::Handler {
-                            player,
-                            handler: handler_id_from_kind(handler),
-                        }
-                    }
+                location: CheckDiagnosticLocation {
+                    player: location.player,
+                    handler: handler_id_from_kind(location.handler),
                 },
                 severity: match diagnostic.severity {
                     Severity::Error => DiagnosticSeverity::Error,

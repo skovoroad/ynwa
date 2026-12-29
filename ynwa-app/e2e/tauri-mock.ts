@@ -210,7 +210,6 @@ export function createMockTeamDetails(
     team_id: teamId,
     display_name: displayName,
     skill_budget: 500,
-    preamble: 'let press_distance = 14',
     players: Array.from({ length: 11 }, (_, index) => {
       const number = index + 1;
       return {
@@ -345,7 +344,6 @@ export async function mockTauriTeams(
         team_id: teamId,
         display_name: displayName,
         skill_budget: 500,
-        preamble: 'let press_distance = 14',
         players: Array.from({ length: 11 }, (_, index) => {
           const number = index + 1;
           return {

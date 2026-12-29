@@ -223,8 +223,6 @@ pub struct RefereeState {
 pub struct ScriptingConfig {
     pub core_preamble: String,
     pub stdlib_preamble: String,
-    pub team_a_preamble: String,
-    pub team_b_preamble: String,
 }
 
 impl ScriptingConfig {
@@ -232,15 +230,6 @@ impl ScriptingConfig {
         Self {
             core_preamble: String::new(),
             stdlib_preamble: String::new(),
-            team_a_preamble: String::new(),
-            team_b_preamble: String::new(),
-        }
-    }
-
-    pub fn team_preamble(&self, team: Team) -> &str {
-        match team {
-            Team::A => &self.team_a_preamble,
-            Team::B => &self.team_b_preamble,
         }
     }
 }

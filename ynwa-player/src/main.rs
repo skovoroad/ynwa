@@ -395,7 +395,6 @@ fn team_repository(cli: &Cli) -> FsCompiledTeamRepository {
 fn load_world(cli: &Cli, repo: &FsCompiledTeamRepository) -> Result<World, String> {
     FootballWorldBuilder::new(repo, &cli.preambles_path)
         .with_teams(&cli.team_a_id, &cli.team_b_id)
-        .with_placeholder_fallback()
         .build()
 }
 

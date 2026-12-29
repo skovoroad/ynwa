@@ -83,7 +83,6 @@ function makeTeam(
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: skillBudget,
-    preamble: '',
     players,
   };
 }

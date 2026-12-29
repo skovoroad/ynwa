@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use ynwa_app_service::{
     CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes,
-    ServiceError, SkillBudgetRules, TeamDetails, TeamPlayer, TeamSummary,
+    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes, ServiceError,
+    SkillBudgetRules, TeamDetails, TeamPlayer, TeamSummary,
 };
 
 #[derive(Debug, Serialize)]
@@ -73,7 +73,6 @@ pub struct TeamDetailsDto {
     pub team_id: String,
     pub display_name: String,
     pub skill_budget: Option<u32>,
-    pub preamble: String,
     pub players: Vec<TeamPlayerDto>,
 }
 
@@ -104,7 +103,6 @@ pub struct CheckPlayerSourceDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckTeamRequestDto {
-    pub preamble: String,
     pub players: Vec<CheckPlayerSourceDto>,
 }
 
@@ -116,10 +114,9 @@ pub enum DiagnosticSeverityDto {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "scope", rename_all = "snake_case")]
-pub enum CheckDiagnosticLocationDto {
-    Preamble,
-    Handler { player: u32, handler: HandlerIdDto },
+pub struct CheckDiagnosticLocationDto {
+    pub player: u32,
+    pub handler: HandlerIdDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,7 +218,6 @@ impl From<TeamDetails> for TeamDetailsDto {
             team_id: team.team_id,
             display_name: team.display_name,
             skill_budget: team.skill_budget,
-            preamble: team.preamble,
             players: team.players.into_iter().map(TeamPlayerDto::from).collect(),
         }
     }
@@ -233,7 +229,6 @@ impl From<TeamDetailsDto> for TeamDetails {
             team_id: team.team_id,
             display_name: team.display_name,
             skill_budget: team.skill_budget,
-            preamble: team.preamble,
             players: team.players.into_iter().map(TeamPlayer::from).collect(),
         }
     }
@@ -274,7 +269,6 @@ impl From<CheckPlayerSourceDto> for CheckPlayerSource {
 impl From<CheckTeamRequestDto> for CheckTeamRequest {
     fn from(request: CheckTeamRequestDto) -> Self {
         Self {
-            preamble: request.preamble,
             players: request
                 .players
                 .into_iter()
@@ -309,14 +303,9 @@ impl From<DiagnosticSeverity> for DiagnosticSeverityDto {
 
 impl From<CheckDiagnosticLocation> for CheckDiagnosticLocationDto {
     fn from(location: CheckDiagnosticLocation) -> Self {
-        match location {
-            CheckDiagnosticLocation::Preamble => CheckDiagnosticLocationDto::Preamble,
-            CheckDiagnosticLocation::Handler { player, handler } => {
-                CheckDiagnosticLocationDto::Handler {
-                    player,
-                    handler: handler.into(),
-                }
-            }
+        Self {
+            player: location.player,
+            handler: location.handler.into(),
         }
     }
 }

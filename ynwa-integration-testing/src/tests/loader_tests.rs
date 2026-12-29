@@ -329,19 +329,6 @@ fn invalid_initial_state_is_error() {
 }
 
 #[test]
-fn preamble_syntax_error_fails_the_load() {
-    let dir = TempDir::new("broken_preamble");
-    copy_dir_all(&fixture("valid"), dir.path());
-    std::fs::write(
-        dir.path().join("teams/team_a/preamble.fs"),
-        "this is not valid footballscript !!!",
-    )
-    .unwrap();
-
-    assert!(load_scenario(dir.path()).is_err());
-}
-
-#[test]
 fn football_script_compile_error_fails_the_load() {
     let dir = TempDir::new("broken_handler");
     copy_dir_all(&fixture("valid"), dir.path());
@@ -359,10 +346,9 @@ fn football_script_compile_error_fails_the_load() {
 }
 
 #[test]
-fn partial_fixture_defaults_missing_preamble_and_handlers() {
+fn partial_fixture_defaults_missing_handlers() {
     let dir = TempDir::new("partial_defaults");
     copy_dir_all(&fixture("valid"), dir.path());
-    std::fs::write(dir.path().join("teams/team_a/preamble.fs"), "").unwrap();
     for kind in [
         "i_have_ball",
         "ball_is_free",

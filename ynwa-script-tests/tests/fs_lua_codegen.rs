@@ -6,14 +6,14 @@ use ynwa_core::game::{Decision, DecisionTarget, GameStage, PlayerDef, TACTICAL_P
 use ynwa_core::region::GridCell;
 use ynwa_core::systems::decision::{DecisionMaker, ScriptedDecisionMaker};
 use ynwa_core::team::Team;
-use ynwa_fs_compiler::codegen::{emit_handler, emit_preamble, HandlerKind};
+use ynwa_fs_compiler::codegen::{emit_handler, HandlerKind};
 use ynwa_fs_compiler::diagnostics::{Position, Span};
 use ynwa_fs_compiler::ir::{
-    CheckedDecisionStmt, CheckedExpr, CheckedExprKind, CheckedHandler, CheckedPreamble, CheckedStmt,
+    CheckedDecisionStmt, CheckedExpr, CheckedExprKind, CheckedHandler, CheckedStmt,
 };
 use ynwa_fs_compiler::parser::parse;
 use ynwa_fs_compiler::registry::StdlibRegistry;
-use ynwa_fs_compiler::sema::{check_handler, check_preamble, AnalysisConfig, GridDimensions};
+use ynwa_fs_compiler::sema::{check_handler, AnalysisConfig, GridDimensions};
 use ynwa_fs_compiler::types::Type;
 use ynwa_script_tests::create_test_game_with_all_preambles_and_stage;
 
@@ -31,32 +31,17 @@ fn config() -> AnalysisConfig {
     }
 }
 
-/// Compiles a preamble and one handler into a standalone Lua chunk.
-fn compile(preamble_src: &str, handler_src: &str, kind: HandlerKind) -> String {
-    let preamble = if preamble_src.is_empty() {
-        CheckedPreamble::empty()
-    } else {
-        check_preamble(
-            &parse(preamble_src).expect("preamble must parse"),
-            &config(),
-        )
-        .expect("preamble must check")
-        .0
-    };
+/// Compiles one standalone handler into a Lua chunk.
+fn compile(handler_src: &str, kind: HandlerKind) -> String {
     let handler = check_handler(
         &parse(handler_src).expect("handler must parse"),
-        &preamble,
         &config(),
         Some(1),
     )
     .expect("handler must check")
     .0;
 
-    format!(
-        "{}{}",
-        emit_preamble(&preamble),
-        emit_handler(kind, &handler)
-    )
+    emit_handler(kind, &handler)
 }
 
 fn player(team: Team, number: u32, script: &str) -> PlayerDef {
@@ -88,10 +73,9 @@ fn run_i_have_ball(script: &str) -> (Decision, Option<String>) {
 }
 
 #[test]
-fn preamble_string_constant_feeds_a_because_reason() {
+fn string_constant_feeds_a_because_reason() {
     let script = compile(
-        "let phrase = \"from-constant\"\n",
-        "decision: stop because phrase",
+        "let phrase = \"from-constant\"\ndecision: stop because phrase",
         HandlerKind::IHaveBall,
     );
 
@@ -103,8 +87,7 @@ fn preamble_string_constant_feeds_a_because_reason() {
 #[test]
 fn teammates_constant_excludes_the_current_player() {
     let script = compile(
-        "let squad = teammates[...]\n",
-        "let count = 0\n\
+        "let squad = teammates[...]\nlet count = 0\n\
          for p in squad do\n\
          set count = count + 1\n\
          end for\n\
@@ -124,8 +107,7 @@ fn teammates_constant_excludes_the_current_player() {
 #[test]
 fn number_constant_and_arithmetic_lower_and_evaluate() {
     let script = compile(
-        "let ten = 10\n",
-        "let n = ten + 5\n\
+        "let ten = 10\nlet n = ten + 5\n\
          if n == 15 then\n\
          decision: stop because \"fifteen\"\n\
          else\n\
@@ -142,8 +124,7 @@ fn number_constant_and_arithmetic_lower_and_evaluate() {
 #[test]
 fn region_constant_lowers_to_a_region_run_decision() {
     let script = compile(
-        "let zone = region A1:B2\n",
-        "decision: run_to zone",
+        "let zone = region A1:B2\ndecision: run_to zone",
         HandlerKind::IHaveBall,
     );
 
@@ -156,28 +137,8 @@ fn region_constant_lowers_to_a_region_run_decision() {
 }
 
 #[test]
-fn forward_use_propagates_an_early_decision() {
-    let script = compile(
-        "block main\n\
-         use attack\n\
-         decision: stop because \"late\"\n\
-         end block\n\
-         block attack\n\
-         decision: stop because \"early\"\n\
-         end block\n",
-        "use main",
-        HandlerKind::IHaveBall,
-    );
-
-    let (decision, reason) = run_i_have_ball(&script);
-    assert_eq!(decision, Decision::Stop);
-    assert_eq!(reason.as_deref(), Some("early"));
-}
-
-#[test]
 fn for_with_where_and_order_by_executes() {
     let script = compile(
-        "",
         "let count = 0\n\
          for p in teammates[...] where p == teammate 2 order by distance_to_me do\n\
          set count = count + 1\n\
@@ -198,7 +159,6 @@ fn for_with_where_and_order_by_executes() {
 #[test]
 fn equality_and_inequality_work_across_all_types() {
     let script = compile(
-        "",
         "if true == true and \"a\" == \"a\" and 1 == 1 and my_position == my_position and teammate 2 == teammate 2 and teammates[2] == teammates[2] and region A1:B2 == region A1:B2 and true != false and \"a\" != \"b\" and 1 != 2 and teammate 2 != teammate 3 and teammates[2] != teammates[3] and region A1:B2 != region A1:B3 and my_position != position_ahead(pos = my_position, dist = 1) then\n\
          decision: stop because \"all-types\"\n\
          else\n\
@@ -215,7 +175,6 @@ fn equality_and_inequality_work_across_all_types() {
 #[test]
 fn double_negation_lowers_and_executes() {
     let script = compile(
-        "",
         "let n = 5\n\
          let m = --n\n\
          if m == 5 then\n\
@@ -256,7 +215,7 @@ fn string_injection_payload_returns_the_literal_reason() {
 
 #[test]
 fn fallthrough_handler_returns_stop_no_decision() {
-    let script = compile("", "let x = 1\n", HandlerKind::IHaveBall);
+    let script = compile("let x = 1\n", HandlerKind::IHaveBall);
 
     let (decision, reason) = run_i_have_ball(&script);
     assert_eq!(decision, Decision::Stop);

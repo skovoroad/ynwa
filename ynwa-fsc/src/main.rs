@@ -3,13 +3,12 @@ mod cli;
 use cli::{CheckCommand, Command, CompileCommand, InputSource};
 use std::io::{Read, Write};
 use std::process::ExitCode;
-use ynwa_fs_compiler::codegen::{emit_handler, emit_preamble};
+use ynwa_fs_compiler::codegen::emit_handler;
 use ynwa_fs_compiler::diagnostics::Diagnostic;
-use ynwa_fs_compiler::ir::CheckedPreamble;
 use ynwa_fs_compiler::lexer::KEYWORDS;
 use ynwa_fs_compiler::parser::parse;
 use ynwa_fs_compiler::registry::StdlibRegistry;
-use ynwa_fs_compiler::sema::{check_handler, check_preamble, AnalysisConfig, GridDimensions};
+use ynwa_fs_compiler::sema::{check_handler, AnalysisConfig, GridDimensions};
 
 const EXIT_OK: u8 = 0;
 const EXIT_DIAGNOSTIC: u8 = 1;
@@ -108,8 +107,6 @@ fn check_source(
 ) -> ExitCode {
     let CheckCommand {
         input,
-        preamble,
-        preamble_only,
         columns,
         rows,
         player,
@@ -120,75 +117,16 @@ fn check_source(
         grid: GridDimensions { columns, rows },
     };
 
-    if preamble_only {
-        let (label, source) = match read_source(input, stdin) {
-            Ok(read) => read,
-            Err(message) => return fail(stderr, &message),
-        };
-        return match parse(&source) {
-            Err(diagnostic) => {
-                render_diagnostics(&[diagnostic], &label, json, stderr, EXIT_DIAGNOSTIC)
-            }
-            Ok(program) => match check_preamble(&program, &config) {
-                Ok((_, warnings)) => render_diagnostics(&warnings, &label, json, stderr, EXIT_OK),
-                Err(errors) => render_diagnostics(&errors, &label, json, stderr, EXIT_DIAGNOSTIC),
-            },
-        };
-    }
-
-    let preamble = match preamble {
-        Some(input) => match load_preamble(input, &config, json, stdin, stderr) {
-            Ok(preamble) => preamble,
-            Err(code) => return code,
-        },
-        None => CheckedPreamble::empty(),
-    };
-
     let (label, source) = match read_source(input, stdin) {
         Ok(read) => read,
         Err(message) => return fail(stderr, &message),
     };
     match parse(&source) {
         Err(diagnostic) => render_diagnostics(&[diagnostic], &label, json, stderr, EXIT_DIAGNOSTIC),
-        Ok(program) => match check_handler(&program, &preamble, &config, player) {
+        Ok(program) => match check_handler(&program, &config, player) {
             Ok((_, warnings)) => render_diagnostics(&warnings, &label, json, stderr, EXIT_OK),
             Err(errors) => render_diagnostics(&errors, &label, json, stderr, EXIT_DIAGNOSTIC),
         },
-    }
-}
-
-fn load_preamble(
-    input: InputSource,
-    config: &AnalysisConfig,
-    json: bool,
-    stdin: &mut impl Read,
-    stderr: &mut impl Write,
-) -> Result<CheckedPreamble, ExitCode> {
-    let (label, source) = match read_source(input, stdin) {
-        Ok(read) => read,
-        Err(message) => return Err(fail(stderr, &message)),
-    };
-    let program = match parse(&source) {
-        Ok(program) => program,
-        Err(diagnostic) => {
-            return Err(render_diagnostics(
-                &[diagnostic],
-                &label,
-                json,
-                stderr,
-                EXIT_DIAGNOSTIC,
-            ))
-        }
-    };
-    match check_preamble(&program, config) {
-        Ok((preamble, _)) => Ok(preamble),
-        Err(errors) => Err(render_diagnostics(
-            &errors,
-            &label,
-            json,
-            stderr,
-            EXIT_DIAGNOSTIC,
-        )),
     }
 }
 
@@ -200,8 +138,6 @@ fn compile_source(
 ) -> ExitCode {
     let CompileCommand {
         input,
-        preamble,
-        preamble_only,
         handler,
         columns,
         rows,
@@ -211,34 +147,7 @@ fn compile_source(
         registry: StdlibRegistry::builtin(),
         grid: GridDimensions { columns, rows },
     };
-
-    if preamble_only {
-        let (label, source) = match read_source(input, stdin) {
-            Ok(read) => read,
-            Err(message) => return fail(stderr, &message),
-        };
-        return match parse(&source) {
-            Err(diagnostic) => {
-                render_diagnostics(&[diagnostic], &label, false, stderr, EXIT_DIAGNOSTIC)
-            }
-            Ok(program) => match check_preamble(&program, &config) {
-                Ok((preamble, warnings)) => {
-                    write_line(stdout, &emit_preamble(&preamble));
-                    render_diagnostics(&warnings, &label, false, stderr, EXIT_OK)
-                }
-                Err(errors) => render_diagnostics(&errors, &label, false, stderr, EXIT_DIAGNOSTIC),
-            },
-        };
-    }
-
     let kind = handler.expect("handler mode requires --handler");
-    let preamble = match preamble {
-        Some(input) => match load_preamble(input, &config, false, stdin, stderr) {
-            Ok(preamble) => preamble,
-            Err(code) => return code,
-        },
-        None => CheckedPreamble::empty(),
-    };
 
     let (label, source) = match read_source(input, stdin) {
         Ok(read) => read,
@@ -248,7 +157,7 @@ fn compile_source(
         Err(diagnostic) => {
             render_diagnostics(&[diagnostic], &label, false, stderr, EXIT_DIAGNOSTIC)
         }
-        Ok(program) => match check_handler(&program, &preamble, &config, player) {
+        Ok(program) => match check_handler(&program, &config, player) {
             Ok((handler, warnings)) => {
                 write_line(stdout, &emit_handler(kind, &handler));
                 render_diagnostics(&warnings, &label, false, stderr, EXIT_OK)

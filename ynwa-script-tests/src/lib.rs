@@ -81,8 +81,6 @@ pub fn create_test_game_with_preambles_and_stage(script: &str, stage: GameStage)
         scripting: ynwa_core::game::ScriptingConfig {
             core_preamble,
             stdlib_preamble,
-            team_a_preamble: String::new(),
-            team_b_preamble: String::new(),
         },
     };
 
@@ -91,7 +89,7 @@ pub fn create_test_game_with_preambles_and_stage(script: &str, stage: GameStage)
         .build()
 }
 
-/// Create a test game with core, stdlib, and team A preambles loaded, at a specific stage
+/// Create a test game with core and stdlib preambles loaded, at a specific stage
 pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameStage) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
     let start_cell = GridCell::new(10, 10).unwrap();
@@ -102,14 +100,11 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
         .expect("Failed to get workspace root");
     let core_path = workspace_root.join("ynwa-scripts/preambles/core.lua");
     let stdlib_path = workspace_root.join("ynwa-scripts/preambles/stdlib.lua");
-    let team_a_path = workspace_root.join("ynwa-script-tests/fixtures/team_a.lua");
 
     let core_preamble = std::fs::read_to_string(&core_path)
         .unwrap_or_else(|e| panic!("Failed to load core preamble: {}", e));
     let stdlib_preamble = std::fs::read_to_string(&stdlib_path)
         .unwrap_or_else(|e| panic!("Failed to load stdlib preamble: {}", e));
-    let team_a_preamble = std::fs::read_to_string(&team_a_path)
-        .unwrap_or_else(|e| panic!("Failed to load team_a preamble: {}", e));
 
     let config = GameConfig {
         field,
@@ -129,8 +124,6 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
         scripting: ynwa_core::game::ScriptingConfig {
             core_preamble,
             stdlib_preamble,
-            team_a_preamble,
-            team_b_preamble: String::new(),
         },
     };
 
@@ -140,8 +133,7 @@ pub fn create_test_game_with_full_preambles_and_stage(script: &str, stage: GameS
 }
 
 /// Create a Setup-stage test game for set-piece dispatch: a single player of `team` with
-/// "basic", "attack", and "defence" tactical positions, and core + stdlib + both team preambles
-/// loaded.
+/// "basic", "attack", and "defence" tactical positions, and core + stdlib preambles loaded.
 pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game {
     let field = Field::from_meters(100.0, 60.0, 26, 44);
     let basic_cell = GridCell::new(10, 10).unwrap();
@@ -182,8 +174,6 @@ pub fn create_test_game_for_set_piece_dispatch(team: Team, script: &str) -> Game
         scripting: ynwa_core::game::ScriptingConfig {
             core_preamble: load("ynwa-scripts/preambles/core.lua"),
             stdlib_preamble: load("ynwa-scripts/preambles/stdlib.lua"),
-            team_a_preamble: load("ynwa-script-tests/fixtures/team_a.lua"),
-            team_b_preamble: load("ynwa-script-tests/fixtures/team_b.lua"),
         },
     };
 
@@ -228,8 +218,6 @@ pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {
         scripting: ynwa_core::game::ScriptingConfig {
             core_preamble,
             stdlib_preamble,
-            team_a_preamble: String::new(),
-            team_b_preamble: String::new(),
         },
     };
 
@@ -238,13 +226,13 @@ pub fn create_test_game_football_field_with_preambles(script: &str) -> Game {
         .build()
 }
 
-/// Create a test game with core, stdlib, and both team preambles loaded,
+/// Create a test game with core and stdlib preambles loaded,
 /// using a football field with goals. Players are provided by the caller.
 pub fn create_test_game_with_all_preambles(players: Vec<PlayerDef>) -> Game {
     create_test_game_with_all_preambles_and_stage(players, GameStage::Play)
 }
 
-/// Create a test game with core, stdlib, and both team preambles loaded,
+/// Create a test game with core and stdlib preambles loaded,
 /// using a football field with goals and a specific stage.
 pub fn create_test_game_with_all_preambles_and_stage(
     players: Vec<PlayerDef>,
@@ -274,8 +262,6 @@ pub fn create_test_game_with_all_preambles_and_stage(
         scripting: ynwa_core::game::ScriptingConfig {
             core_preamble: load("ynwa-scripts/preambles/core.lua"),
             stdlib_preamble: load("ynwa-scripts/preambles/stdlib.lua"),
-            team_a_preamble: load("ynwa-script-tests/fixtures/team_a.lua"),
-            team_b_preamble: load("ynwa-script-tests/fixtures/team_b.lua"),
         },
     };
 

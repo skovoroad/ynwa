@@ -1,5 +1,4 @@
-//! Tests for [`FootballWorldBuilder`](crate::FootballWorldBuilder): strict build errors and the
-//! placeholder fallback used by the playable entry point.
+//! Tests for [`FootballWorldBuilder`](crate::FootballWorldBuilder): strict build error policy.
 
 use crate::test_utils::deterministic_rng;
 use crate::FootballWorldBuilder;
@@ -8,19 +7,6 @@ use ynwa_core::game::GameStage;
 use ynwa_core::repository::{TeamRecord, TeamRepository};
 use ynwa_core::team::Team;
 use ynwa_repository::{FsCompiledTeamRepository, FsTeamStorage};
-
-/// Delegates to a real repository, replacing every team preamble with invalid Lua.
-struct BrokenPreambleRepository<'a> {
-    inner: &'a FsCompiledTeamRepository,
-}
-
-impl TeamRepository for BrokenPreambleRepository<'_> {
-    fn load_team(&self, team_id: &str) -> Result<TeamRecord, String> {
-        let mut record = self.inner.load_team(team_id)?;
-        record.preamble = "this is not valid lua !!!".to_string();
-        Ok(record)
-    }
-}
 
 /// Serves the real `arsenal` data for any requested id, deriving a display name from that id and
 /// recording every request so tests can assert which identifiers were loaded.
@@ -84,69 +70,12 @@ fn builder<'a>(
 }
 
 #[test]
-fn strict_build_fails_on_broken_preamble() {
-    let repo = real_repository();
-    let broken = BrokenPreambleRepository { inner: &repo };
-
-    let error = builder(&broken, preambles_path())
-        .with_rng(deterministic_rng())
-        .build()
-        .map(|_| ())
-        .unwrap_err();
-
-    assert!(
-        error.contains("ScriptedDecisionMaker"),
-        "unexpected error: {}",
-        error
-    );
-}
-
-#[test]
-fn placeholder_fallback_builds_on_broken_preamble() {
-    let repo = real_repository();
-    let broken = BrokenPreambleRepository { inner: &repo };
-
-    // The same broken repository must fail the strict build, proving that the successful build
-    // below goes through the placeholder fallback branch rather than the scripted engine.
-    assert!(
-        builder(&broken, preambles_path())
-            .with_rng(deterministic_rng())
-            .build()
-            .is_err(),
-        "strict build must fail on a broken preamble"
-    );
-
-    let world = builder(&broken, preambles_path())
-        .with_rng(deterministic_rng())
-        .with_placeholder_fallback()
-        .build()
-        .expect("fallback build must succeed with a placeholder decision system");
-
-    assert_eq!(world.game().config().players.len(), 22);
-}
-
-#[test]
 fn strict_build_fails_on_missing_preamble() {
     let repo = real_repository();
     let missing = std::path::Path::new("../ynwa-scripts/absent");
 
     let error = builder(&repo, missing)
         .with_rng(deterministic_rng())
-        .build()
-        .map(|_| ())
-        .unwrap_err();
-
-    assert!(error.contains("core.lua"), "unexpected error: {}", error);
-}
-
-#[test]
-fn placeholder_fallback_does_not_hide_missing_preamble() {
-    let repo = real_repository();
-    let missing = std::path::Path::new("../ynwa-scripts/absent");
-
-    let error = builder(&repo, missing)
-        .with_rng(deterministic_rng())
-        .with_placeholder_fallback()
         .build()
         .map(|_| ())
         .unwrap_err();

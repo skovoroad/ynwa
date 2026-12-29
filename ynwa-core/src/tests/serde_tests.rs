@@ -106,8 +106,6 @@ fn test_game_config() -> GameConfig {
         scripting: ScriptingConfig {
             core_preamble: "core".to_string(),
             stdlib_preamble: "stdlib".to_string(),
-            team_a_preamble: "team a".to_string(),
-            team_b_preamble: "team b".to_string(),
         },
     }
 }
@@ -372,6 +370,18 @@ fn referee_def_round_trip() {
 #[test]
 fn scripting_config_round_trip() {
     assert_round_trip(test_game_config().scripting);
+}
+
+#[test]
+fn scripting_config_serializes_only_system_preambles() {
+    let json = serde_json::to_value(test_game_config().scripting).unwrap();
+    let keys: Vec<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["core_preamble", "stdlib_preamble"]);
 }
 
 #[test]

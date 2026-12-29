@@ -37,7 +37,6 @@ fn sample_team_dto() -> TeamDetailsDto {
         team_id: "arsenal".to_string(),
         display_name: "Arsenal".to_string(),
         skill_budget: Some(500),
-        preamble: "let x = 1".to_string(),
         players: vec![TeamPlayerDto {
             number: 1,
             name: "Keeper".to_string(),
@@ -65,7 +64,6 @@ fn serializes_team_details_dto_with_exact_keys() {
             "team_id": "arsenal",
             "display_name": "Arsenal",
             "skill_budget": 500,
-            "preamble": "let x = 1",
             "players": [{
                 "number": 1,
                 "name": "Keeper",
@@ -108,7 +106,6 @@ fn save_team_request_dto_uses_expected_wire_shape() {
 #[test]
 fn check_team_request_dto_uses_expected_wire_shape() {
     let dto = CheckTeamRequestDto {
-        preamble: "block unused\ndecision: stop\nend block".to_string(),
         players: vec![CheckPlayerSourceDto {
             number: 1,
             handlers: sample_handlers(),
@@ -119,7 +116,6 @@ fn check_team_request_dto_uses_expected_wire_shape() {
     assert_eq!(
         wire,
         json!({
-            "preamble": "block unused\ndecision: stop\nend block",
             "players": [{
                 "number": 1,
                 "handlers": sample_handlers_json(),
@@ -136,7 +132,10 @@ fn check_team_request_dto_uses_expected_wire_shape() {
 fn check_team_result_dto_uses_expected_wire_shape() {
     let dto = CheckTeamResultDto {
         errors: vec![CheckDiagnosticDto {
-            location: CheckDiagnosticLocationDto::Preamble,
+            location: CheckDiagnosticLocationDto {
+                player: 1,
+                handler: HandlerIdDto::IHaveBall,
+            },
             severity: DiagnosticSeverityDto::Error,
             line: 2,
             col: 5,
@@ -149,7 +148,7 @@ fn check_team_result_dto_uses_expected_wire_shape() {
         serde_json::to_value(&dto).unwrap(),
         json!({
             "errors": [{
-                "location": { "scope": "preamble" },
+                "location": { "player": 1, "handler": "i_have_ball" },
                 "severity": "error",
                 "line": 2,
                 "col": 5,
@@ -205,15 +204,18 @@ fn converts_all_seven_service_handler_ids_to_dto() {
 fn check_diagnostic_dto_serializes_location_and_severity_combinations() {
     let locations = [
         (
-            CheckDiagnosticLocationDto::Preamble,
-            json!({ "scope": "preamble" }),
+            CheckDiagnosticLocationDto {
+                player: 1,
+                handler: HandlerIdDto::IHaveBall,
+            },
+            json!({ "player": 1, "handler": "i_have_ball" }),
         ),
         (
-            CheckDiagnosticLocationDto::Handler {
+            CheckDiagnosticLocationDto {
                 player: 9,
                 handler: HandlerIdDto::BallIsFree,
             },
-            json!({ "scope": "handler", "player": 9, "handler": "ball_is_free" }),
+            json!({ "player": 9, "handler": "ball_is_free" }),
         ),
     ];
     let severities = [

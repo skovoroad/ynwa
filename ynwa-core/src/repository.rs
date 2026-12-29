@@ -41,8 +41,6 @@ pub struct TeamRecord {
     /// Human-readable team name from `meta.toml`, defaulting to the repository `team_id`.
     pub display_name: String,
     pub players: Vec<PlayerRecord>,
-    /// Compiled Lua preamble shared by the team's players.
-    pub preamble: String,
 }
 
 pub trait TeamRepository {

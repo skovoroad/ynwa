@@ -37,7 +37,7 @@ fn load_workspace(rel: &str) -> String {
 /// One handler body per `HandlerKind::ALL` entry (in `HandlerKind::ALL` order).
 fn handler_bodies() -> [&'static str; 7] {
     [
-        "decision: stop because label",
+        "let label = \"compiled\"\ndecision: stop because label",
         "decision: stop because \"ball_is_free\"",
         "decision: stop because \"team_has_ball\"",
         "decision: stop because \"opponent_has_ball\"",
@@ -47,29 +47,23 @@ fn handler_bodies() -> [&'static str; 7] {
     ]
 }
 
-fn assemble_compiled_team() -> (String, Vec<String>) {
+fn assemble_compiled_team() -> Vec<String> {
     let bodies = handler_bodies();
     let players: Vec<PlayerSource> = (1..=11)
         .map(|number| PlayerSource::new(number, |kind| bodies[kind.index()].to_string()))
         .collect();
-    let source = TeamSource {
-        preamble: "let label = \"compiled\"\n".to_string(),
-        players,
-    };
+    let source = TeamSource { players };
 
     let (compiled, warnings) = assemble_team(&source, &config()).expect("team must assemble");
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
-    (
-        compiled.preamble_lua,
-        compiled
-            .player_scripts
-            .into_iter()
-            .map(|player| player.script)
-            .collect(),
-    )
+    compiled
+        .player_scripts
+        .into_iter()
+        .map(|player| player.script)
+        .collect()
 }
 
-fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
+fn build_game(player_scripts: &[String]) -> Game {
     let field = ynwa_football::field_builder::create_football_field();
     let start_region = GridCell::new(10, 10).unwrap();
 
@@ -107,8 +101,6 @@ fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
         scripting: ScriptingConfig {
             core_preamble: load_workspace("ynwa-scripts/preambles/core.lua"),
             stdlib_preamble: load_workspace("ynwa-scripts/preambles/stdlib.lua"),
-            team_a_preamble: preamble_lua.to_string(),
-            team_b_preamble: String::new(),
         },
     };
 
@@ -119,8 +111,8 @@ fn build_game(preamble_lua: &str, player_scripts: &[String]) -> Game {
 
 #[test]
 fn assembled_team_executes_all_handlers_in_the_lua_vm() {
-    let (preamble_lua, player_scripts) = assemble_compiled_team();
-    let mut game = build_game(&preamble_lua, &player_scripts);
+    let player_scripts = assemble_compiled_team();
+    let mut game = build_game(&player_scripts);
     let mut maker = ScriptedDecisionMaker::new(&game).expect("decision maker");
 
     let decide = |game: &Game, maker: &mut ScriptedDecisionMaker| {

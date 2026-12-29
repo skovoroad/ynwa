@@ -78,7 +78,6 @@ function makeTeam(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let attack_speed = 2',
     players: [
       {
         number: 1,
@@ -146,7 +145,6 @@ function makeFullTeam(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let attack_speed = 2',
     players: Array.from({ length: 11 }, (_, index) => {
       const number = index + 1;
       return {
@@ -176,7 +174,7 @@ function makeFullTeam(): TeamDetails {
 
 function diagnostic(severity: 'error' | 'warning'): CheckDiagnostic {
   return {
-    location: { scope: 'preamble' },
+    location: { player: 1, handler: 'i_have_ball' },
     severity,
     line: 1,
     col: 1,
@@ -262,7 +260,8 @@ function createHarnessSnippets() {
           const context = getContext();
           const next = cloneTeam(context.team);
           codeEdits += 1;
-          next.preamble = `${context.team.preamble}\n-- edit ${codeEdits}`;
+          next.players[0].handlers.i_have_ball =
+            `${context.team.players[0].handlers.i_have_ball}\n# edit ${codeEdits}`;
           context.onCodeChange(next);
         });
       element
@@ -271,7 +270,7 @@ function createHarnessSnippets() {
           const output = element.querySelector(
             '[data-testid="harness-code-value"]',
           )!;
-          output.textContent = getContext().team.preamble;
+          output.textContent = getContext().team.players[0].handlers.i_have_ball;
         });
     },
   }));
@@ -723,7 +722,7 @@ describe('EditorScreen live editing, check, save, and revert', () => {
 
     expect(checkTeamMock).toHaveBeenCalledTimes(2);
     const request = checkTeamMock.mock.calls[1][0];
-    expect(request.preamble).toContain('-- edit 1');
+    expect(request.players[0].handlers.i_have_ball).toContain('# edit 1');
     expect(saveTeamMock).not.toHaveBeenCalled();
     expect(checkButton().disabled).toBe(true);
     expect(checkButton().dataset.checkState).toBe('checking');
@@ -930,7 +929,7 @@ describe('EditorScreen live editing, check, save, and revert', () => {
     await fireEvent.click(screen.getByTestId('harness-edit-code'));
     expect(
       (await readOutput('harness-read-code', 'harness-code-value'))?.trim(),
-    ).toContain('-- edit 1');
+    ).toContain('# edit 1');
 
     await fireEvent.click(revertButton());
     await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
@@ -947,7 +946,7 @@ describe('EditorScreen live editing, check, save, and revert', () => {
     ).toBe('K1');
     expect(
       (await readOutput('harness-read-code', 'harness-code-value'))?.trim(),
-    ).toBe('let attack_speed = 2');
+    ).toBe('decision: shoot_to_goal');
 
     recheck.resolve(errorResult());
     await waitFor(() => {
@@ -1246,7 +1245,7 @@ describe('EditorScreen error modals', () => {
       expect(checkButton().dataset.checkState).toBe('stale');
       expect(
         (await readOutput('harness-read-code', 'harness-code-value'))?.trim(),
-      ).toContain('-- edit 1');
+      ).toContain('# edit 1');
       unmount();
     },
   );
@@ -1372,7 +1371,7 @@ describe('EditorScreen back navigation and stale responses', () => {
     expect(view.onexit).not.toHaveBeenCalled();
     expect(
       (await readOutput('harness-read-code', 'harness-code-value'))?.trim(),
-    ).toContain('-- edit 1');
+    ).toContain('# edit 1');
 
     for (const cancel of [
       () => fireEvent.keyDown(window, { key: 'Escape' }),
@@ -1573,7 +1572,6 @@ describe('EditorScreen code editor integration', () => {
 
   function diagnosticLabels(): DiagnosticLabels {
     return {
-      preamble: messages.editor.code.diagnostic.preamble,
       line: messages.editor.code.diagnostic.line,
       player: messages.editor.code.diagnostic.player,
       handlers: messages.editor.code.handlers,
@@ -1595,7 +1593,7 @@ describe('EditorScreen code editor integration', () => {
     view.unmount();
   });
 
-  it('switches between play, set-piece, and preamble tabs while updating the player pill and set-piece sources', async () => {
+  it('switches between play and set-piece tabs while updating the player pill and set-piece sources', async () => {
     installPitchLayout();
     const team = makeTeam();
     team.players[1].handlers.i_have_set_piece = 'decision: shoot_to_goal';
@@ -1625,50 +1623,34 @@ describe('EditorScreen code editor integration', () => {
       'decision: shoot_to_goal',
     );
 
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    expect(screen.queryByTestId('code-player-pill')).toBeNull();
-    expect(screen.getByTestId('preamble-textarea')).toBeTruthy();
-
     await fireEvent.click(screen.getByTestId('code-tab-play'));
     expect(screen.getByTestId('code-player-pill').textContent).toBe('#09');
     expect(screen.getByTestId('handler-textarea-i_have_ball')).toBeTruthy();
+    expect(screen.queryByTestId('code-tab-preamble')).toBeNull();
     view.unmount();
   });
 
-  it.each<[string, 'handler' | 'preamble']>([
-    ['handler', 'handler'],
-    ['preamble', 'preamble'],
-  ])(
-    'editing %s code enables actions and clears the red error dot',
-    async (_label, target) => {
-      const view = await renderLoaded({ initialCheck: errorResult() });
-      expect(checkButton().dataset.checkState).toBe('error');
-      expect(screen.getByTestId('editor-check-error-dot')).toBeTruthy();
+  it('editing handler code enables actions and clears the red error dot', async () => {
+    const view = await renderLoaded({ initialCheck: errorResult() });
+    expect(checkButton().dataset.checkState).toBe('error');
+    expect(screen.getByTestId('editor-check-error-dot')).toBeTruthy();
 
-      if (target === 'handler') {
-        setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
-        await tick();
-      } else {
-        await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-        await tick();
-        setCodeEditorValue('preamble-textarea', 'let attack_speed = 3');
-        await tick();
-      }
+    setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
+    await tick();
 
-      expect(checkButton().dataset.checkState).toBe('stale');
-      expect(checkButton().disabled).toBe(false);
-      expect(screen.queryByTestId('editor-check-error-dot')).toBeNull();
-      expect(saveButton().disabled).toBe(false);
-      expect(revertButton().disabled).toBe(false);
-      view.unmount();
-    },
-  );
+    expect(checkButton().dataset.checkState).toBe('stale');
+    expect(checkButton().disabled).toBe(false);
+    expect(screen.queryByTestId('editor-check-error-dot')).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+    expect(revertButton().disabled).toBe(false);
+    view.unmount();
+  });
 
   it('manual check updates the errors panel and handler and pitch error badges', async () => {
     const handlerError: CheckTeamResult = {
       errors: [
         {
-          location: { scope: 'handler', player: 1, handler: 'i_have_ball' },
+          location: { player: 1, handler: 'i_have_ball' },
           severity: 'error',
           line: 1,
           col: 1,
@@ -1713,7 +1695,7 @@ describe('EditorScreen code editor integration', () => {
     view.unmount();
   });
 
-  it('saving edited handler and preamble code persists it without re-checking', async () => {
+  it('saving edited handler code persists it without re-checking', async () => {
     getTeamMock.mockResolvedValue(makeTeam());
     checkTeamMock.mockResolvedValue(cleanResult());
     saveTeamMock.mockResolvedValue(undefined);
@@ -1727,17 +1709,12 @@ describe('EditorScreen code editor integration', () => {
       'decision: pass_to teammate 7',
     );
     await tick();
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await tick();
-    setCodeEditorValue('preamble-textarea', 'let attack_speed = 9');
-    await tick();
     await fireEvent.click(saveButton());
     await waitFor(() => {
       expect(saveTeamMock).toHaveBeenCalledTimes(1);
     });
 
     const savedTeam = saveTeamMock.mock.calls[0][1];
-    expect(savedTeam.preamble).toBe('let attack_speed = 9');
     expect(savedTeam.players[0].handlers.i_have_ball).toBe(
       'decision: pass_to teammate 7',
     );
@@ -1747,7 +1724,7 @@ describe('EditorScreen code editor integration', () => {
     view.unmount();
   });
 
-  it('confirming revert restores saved handler and preamble code and re-runs checkTeam', async () => {
+  it('confirming revert restores saved handler code and re-runs checkTeam', async () => {
     getTeamMock.mockResolvedValue(makeTeam());
     checkTeamMock.mockResolvedValue(cleanResult());
     const view = renderEditor();
@@ -1757,13 +1734,6 @@ describe('EditorScreen code editor integration', () => {
 
     setCodeEditorValue('handler-textarea-i_have_ball', 'decision: stop');
     await tick();
-    await fireEvent.click(screen.getByTestId('code-tab-preamble'));
-    await tick();
-    setCodeEditorValue('preamble-textarea', 'let attack_speed = 9');
-    await tick();
-    expect(getCodeEditorValue('preamble-textarea')).toBe(
-      'let attack_speed = 9',
-    );
 
     await fireEvent.click(revertButton());
     await fireEvent.click(screen.getByTestId('editor-revert-confirm-btn'));
@@ -1773,9 +1743,6 @@ describe('EditorScreen code editor integration', () => {
     expect(checkTeamMock.mock.calls[1][0]).toEqual(
       toCheckTeamRequest(makeTeam()),
     );
-    expect(getCodeEditorValue('preamble-textarea')).toBe('let attack_speed = 2');
-    await fireEvent.click(screen.getByTestId('code-tab-play'));
-    await tick();
     expect(getCodeEditorValue('handler-textarea-i_have_ball')).toBe(
       'decision: shoot_to_goal',
     );
@@ -1810,11 +1777,7 @@ describe('EditorScreen tactical pitch error wiring', () => {
   const handlerErrorResult: CheckTeamResult = {
     errors: [
       {
-        location: {
-          scope: 'handler',
-          player: 1,
-          handler: 'i_have_ball',
-        },
+        location: { player: 1, handler: 'i_have_ball', },
         severity: 'error',
         line: 1,
         col: 1,
@@ -1826,7 +1789,6 @@ describe('EditorScreen tactical pitch error wiring', () => {
 
   it.each<[string, CheckTeamResult, boolean]>([
     ['handler error for the taker', handlerErrorResult, true],
-    ['preamble-only error', errorResult(), false],
   ])(
     'wires %s into the taker error badge',
     async (_label, initialResult, expectTakerError) => {

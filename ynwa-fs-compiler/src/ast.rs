@@ -14,24 +14,10 @@ impl<T> Spanned<T> {
     }
 }
 
-/// A parsed FootballScript program: an ordered mix of blocks and statements.
+/// A parsed FootballScript program: an ordered list of statements.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Program {
-    pub items: Vec<TopLevelItem>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TopLevelItem {
-    Block(BlockDecl),
-    Stmt(Box<Stmt>),
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct BlockDecl {
-    pub name: Spanned<String>,
-    pub body: Vec<Stmt>,
-    pub span: Span,
+    pub statements: Vec<Stmt>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -49,10 +35,6 @@ pub enum Stmt {
     },
     If(IfStmt),
     For(ForStmt),
-    Use {
-        name: Spanned<String>,
-        span: Span,
-    },
     Decision(DecisionStmt),
 }
 

@@ -57,7 +57,6 @@ function makeTeam(): TeamDetails {
     team_id: 'arsenal',
     display_name: 'Arsenal',
     skill_budget: 500,
-    preamble: 'let attack_speed = 2',
     players: [
       {
         number: 1,
@@ -111,7 +110,7 @@ function makeState(
 
 function diagnostic(severity: 'error' | 'warning'): CheckDiagnostic {
   return {
-    location: { scope: 'preamble' },
+    location: { player: 1, handler: 'i_have_ball' },
     severity,
     line: 1,
     col: 1,
@@ -147,7 +146,6 @@ describe('cloneTeam', () => {
       original.players[0].set_piece_positions,
     );
 
-    clone.preamble = 'changed preamble';
     clone.players[0].name = 'Changed';
     clone.players[0].play_positions.basic = 'Z40';
     clone.players[0].set_piece_positions['kick off own'] = 'A1';
@@ -159,7 +157,6 @@ describe('cloneTeam', () => {
       number: 11,
     });
 
-    expect(original.preamble).toBe('let attack_speed = 2');
     expect(original.players).toHaveLength(2);
     expect(original.players[0].name).toBe('Keeper');
     expect(original.players[0].play_positions.basic).toBe('K1');
@@ -175,13 +172,12 @@ describe('cloneTeam', () => {
 });
 
 describe('toCheckTeamRequest', () => {
-  it('projects only preamble and each player number with copied handlers', () => {
+  it('projects each player number with copied handlers', () => {
     const team = makeTeam();
 
     const request = toCheckTeamRequest(team);
 
     expect(request).toEqual({
-      preamble: team.preamble,
       players: team.players.map((player) => ({
         number: player.number,
         handlers: player.handlers,
@@ -204,14 +200,6 @@ describe('hasCodeChanged', () => {
     const draft = cloneTeam(saved);
 
     expect(hasCodeChanged(saved, draft)).toBe(false);
-  });
-
-  it('returns true when the preamble changes', () => {
-    const saved = makeTeam();
-    const draft = cloneTeam(saved);
-    draft.preamble = 'let attack_speed = 3';
-
-    expect(hasCodeChanged(saved, draft)).toBe(true);
   });
 
   it.each(HANDLER_IDS)(
@@ -397,7 +385,7 @@ describe.each(CHECK_STATES)('session transitions from %s', (checkState) => {
       'skills and code',
       (team) => {
         team.players[0].static_attributes.speed_rate = 100;
-        team.preamble = 'let changed = true';
+        team.players[0].handlers.i_have_ball = 'decision: changed';
       },
       true,
     ],
@@ -423,12 +411,6 @@ describe.each(CHECK_STATES)('session transitions from %s', (checkState) => {
   );
 
   it.each<[string, (team: TeamDetails) => void]>([
-    [
-      'preamble',
-      (team) => {
-        team.preamble = 'let changed = true';
-      },
-    ],
     ...HANDLER_IDS.map<[string, (team: TeamDetails) => void]>((handlerId) => [
       handlerId,
       (team) => {
@@ -464,7 +446,7 @@ describe('getErrorPlayerNumbers', () => {
     handlerId: HandlerId = 'i_have_ball',
   ): CheckDiagnostic {
     return {
-      location: { scope: 'handler', player, handler: handlerId },
+      location: { player, handler: handlerId },
       severity: 'error',
       line: 1,
       col: 1,
@@ -474,7 +456,7 @@ describe('getErrorPlayerNumbers', () => {
 
   function handlerWarning(player: number): CheckDiagnostic {
     return {
-      location: { scope: 'handler', player, handler: 'ball_is_free' },
+      location: { player, handler: 'ball_is_free' },
       severity: 'warning',
       line: 2,
       col: 1,
@@ -489,7 +471,6 @@ describe('getErrorPlayerNumbers', () => {
   it('includes only handler errors from the errors list', () => {
     const result = checkResult(
       [
-        diagnostic('error'),
         handlerError(3, 'i_have_ball'),
         handlerError(7, 'opponent_has_set_piece'),
         handlerError(3, 'ball_is_free'),
@@ -505,7 +486,6 @@ describe('getErrorPlayerNumbers', () => {
   it.each<[string, CheckTeamResult]>([
     ['clean result', checkResult()],
     ['warnings only', checkResult([], [handlerWarning(4)])],
-    ['preamble error only', checkResult([diagnostic('error')])],
   ])('returns an empty set for %s', (_label, result) => {
     expect([...getErrorPlayerNumbers(result)]).toEqual([]);
   });
