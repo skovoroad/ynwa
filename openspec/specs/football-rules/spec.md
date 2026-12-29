@@ -42,13 +42,13 @@ Every football `Field` SHALL register exactly **19** zones (`3` neutral `None` z
 - **AND** the 4 `opp` keys (`count("on_ball") == 0`) are `"kick off opp"`, `"goal kick opp"`, `"corner opp left"`, and `"corner opp right"`
 - **AND** `"throw in ..."` keys are no longer required or used
 
-### Requirement: FootballWorldBuilder vs `create_football_world` Error Policy
+### Requirement: FootballWorldBuilder Strict Error Policy
 
-`FootballWorldBuilder::new(repo, preambles_path)` SHALL load `team_a_id` then `team_b_id` (defaulting to `"team_a"` and `"team_b"`), store team IDs and `display_name`s in `GameConfig`, flip `Team::B` regions, load `core.lua` and `stdlib.lua`, default to `PLAYER_RNG_TEMPERATURE = 0.7` (unseeded) and `Setup("kick off")` with `restart_team = Some(Team::A)`, and wire the 6-system live pipeline. `build()` MUST return `Err` on `ScriptedDecisionMaker` failure unless `.with_placeholder_fallback()` is enabled.
+`FootballWorldBuilder::new(repo, preambles_path)` SHALL load `team_a_id` then `team_b_id` (defaulting to `"team_a"` and `"team_b"`), store team IDs and `display_name`s in `GameConfig`, flip `Team::B` regions, load `core.lua` and `stdlib.lua`, default to `PLAYER_RNG_TEMPERATURE = 0.7` (unseeded) and `Setup("kick off")` with `restart_team = Some(Team::A)`, and wire the 6-system live pipeline. `build()` MUST return `Err` on any repository, tactics, preamble-file, or `ScriptedDecisionMaker` failure.
 
-#### Scenario: Strict builder failure vs playable fallback
-- **WHEN** `team_a/preamble.lua` contains a Lua syntax error
-- **THEN** `FootballWorldBuilder::new(repo, preambles).build()` returns `Err`, whereas `FootballWorldBuilder::new(repo, preambles).with_placeholder_fallback().build()` logs a warning to `stderr` and returns `Ok(World)` with `PlaceholderDecisionMaker` (while missing TOML files or invalid set-piece keys still return `Err` in both)
+#### Scenario: Missing system preamble fails build
+- **WHEN** `FootballWorldBuilder::new(repo, preambles).build()` is called with a `preambles_path` missing `core.lua` or `stdlib.lua`
+- **THEN** `build()` returns `Err` describing the missing preamble file
 
 #### Scenario: Custom team identifiers and display name loading
 - **WHEN** `FootballWorldBuilder::new(repo, preambles).with_teams("pressing", "counter").build()` is called

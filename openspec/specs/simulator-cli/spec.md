@@ -17,7 +17,7 @@ Defines the standalone headless match simulator CLI (`ynwa-simulator`) for fast 
 
 ### Requirement: Client-Driven Model-Time Simulation Loop
 
-`ynwa-simulator` SHALL assemble a live football `World` via `FootballWorldBuilder` (without placeholder decision fallback, failing immediately on Lua initialization errors) and advance `World::step(timestep)` synchronously in model time without frame pacing while `world.game().state().elapsed_time < duration`, then call `finish_journal()` and exit with code `0`.
+`ynwa-simulator` SHALL assemble a live football `World` via `FootballWorldBuilder` (failing immediately on repository, tactics, or Lua initialization errors) and advance `World::step(timestep)` synchronously in model time without frame pacing while `world.game().state().elapsed_time < duration`, then call `finish_journal()` and exit with code `0`.
 
 #### Scenario: Normal match completion and seeded determinism
 - **WHEN** two `ynwa-simulator` runs execute on the same platform with identical teams, `--seed`, `--temperature`, `--timestep`, and `--duration`

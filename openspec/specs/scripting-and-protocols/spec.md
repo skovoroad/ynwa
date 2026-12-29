@@ -26,19 +26,19 @@ User-authored Lua (`preamble.lua`, `script.lua`) is an intermediate representati
 
 ### Requirement: Lua VM Lifecycle and Stage Gating
 
-At `DecisionEngine::new`, each VM SHALL bind `static_data` **once** to global `GAME_DATA` **before** executing `"{core_preamble}\n{stdlib_preamble}\n{team_preamble}"` **once**, so top-level preamble code can read `GAME_DATA` at load time. On each `DecisionEngine::make_decision(idx, context)` call, the VM MUST overwrite global `context`, re-execute `script.lua`, and invoke `make_decision()`. `ScriptedDecisionMaker` SHALL delegate in both `Play` and `Setup(_)`.
+At `DecisionEngine::new`, each VM SHALL bind `static_data` **once** to global `GAME_DATA` **before** executing `"{core_preamble}\n{stdlib_preamble}"` **once**, so top-level system preamble code can read `GAME_DATA` at load time. On each `DecisionEngine::make_decision(idx, context)` call, the VM MUST overwrite global `context`, re-execute the player's compiled Lua script, and invoke `make_decision()`. `ScriptedDecisionMaker` SHALL delegate in both `Play` and `Setup(_)`.
 
 #### Scenario: Preamble persistence vs player script re-execution
 - **WHEN** `DecisionEngine::make_decision` runs across consecutive ticks for the same player
-- **THEN** tables/functions declared in `core.lua`, `stdlib.lua`, and team `preamble.lua` persist across ticks within that player's VM, while top-level statements in `script.lua` re-execute on every call before `make_decision()` runs
+- **THEN** tables/functions declared in `core.lua` and `stdlib.lua` persist across ticks within that player's VM, while top-level statements in the player's compiled script re-execute on every call before `make_decision()` runs
 
 #### Scenario: `GAME_DATA` available at preamble load time
-- **WHEN** `DecisionEngine::new` initializes a player VM whose `stdlib.lua` or `team_preamble` reads `GAME_DATA` at top level (outside any function)
+- **WHEN** `DecisionEngine::new` initializes a player VM whose `stdlib.lua` reads `GAME_DATA` at top level (outside any function)
 - **THEN** `GAME_DATA` is already bound in the VM and preamble loading succeeds without `attempt to index a nil value (global 'GAME_DATA')`
 
 ### Requirement: Engine Config and `GAME_DATA` JSON Schema
 
-Engine initialization SHALL pass `{"team_preambles": {"team_a", "team_b"}, "players": [{"script", "team", "static_data"}]}` where each player's `static_data` (exposed as `GAME_DATA`) contains `field: {width, length, columns, rows}`, `physics: {max_kick_speed, max_player_speed, avg_player_speed, ball_friction}` sourced from `ynwa-core` constants, and `zones` transformed into that player's team orientation (`Team::B` coordinates and arc angles flipped, while zone keys `<name>` / `<name>_a` / `<name>_b` keep their canonical names).
+Engine initialization SHALL pass `{"players": [{"script", "static_data"}]}` (without `team_preambles` or `players[].team`) where each player's `static_data` (exposed as `GAME_DATA`) contains `field: {width, length, columns, rows}`, `physics: {max_kick_speed, max_player_speed, avg_player_speed, ball_friction}` sourced from `ynwa-core` constants, and `zones` transformed into that player's team orientation (`Team::B` coordinates and arc angles flipped, while zone keys `<name>` / `<name>_a` / `<name>_b` keep their canonical names).
 
 #### Scenario: Zone JSON representations in `GAME_DATA.zones`
 - **WHEN** `Field` zones are serialized into `GAME_DATA.zones`
@@ -287,25 +287,25 @@ Decision-producing `stdlib.lua` actions that currently hard-code a `reason` SHAL
 - **WHEN** a script calls `default_goalkeeper_with_ball("build_up")` and the keeper passes to teammate `7`
 - **THEN** the decision's `reason` is `"build_up | pass_to_#7"`, preserving both the team's tag and the built-in pass target
 
-### Requirement: Team and Player Script Authoring Rules (Layers 3 and 4)
+### Requirement: Player Script Authoring Rules (Layer 3)
 
-Layer 3 `teams/<id>/preamble.lua` (shared helpers only, no `team_play`) and Layer 4 `teams/<id>/players/<NN>/script.lua` (all 7 reaction handlers explicitly defined, no `player_play`) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, (5) never read raw `.x`/`.y`/`.z`, and (6) prefer point-free handler assignment.
+Layer 3 compiled player scripts (all 7 reaction handlers explicitly defined, no team preamble, no `team_play` / `player_play`) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, and (5) never read raw `.x`/`.y`/`.z`.
 
 #### Scenario: Partial `player_play` override falling back to `team_play`
-- **WHEN** a team script defines legacy `team_play` or `player_play` tables instead of the 7 global handler functions
+- **WHEN** a player script defines legacy `team_play` or `player_play` tables instead of the 7 global handler functions
 - **THEN** `make_decision()` ignores `player_play` and `team_play` and raises a missing-handler error rather than falling back to `team_play`
 
-#### Scenario: Explicit 7-handler player script referencing team preamble helpers
-- **WHEN** `preamble.lua` defines shared helper functions (e.g. `press_or_defend`, `defender_with_ball`) without `team_play`, and a player's `script.lua` explicitly assigns all 7 handlers (`i_have_ball = defender_with_ball`, `ball_is_free = press_or_defend`, ..., `i_have_set_piece = default_set_piece_kick`)
-- **THEN** `make_decision()` invokes each assigned handler directly for its matching state without any fallback chain
+#### Scenario: Explicit standalone 7-handler player script
+- **WHEN** a player script explicitly defines all 7 global handler functions (`i_have_ball`, `ball_is_free`, `team_has_ball`, `opponent_has_ball`, `i_have_set_piece`, `team_has_set_piece`, `opponent_has_set_piece`) without a team preamble
+- **THEN** `make_decision()` invokes each defined handler directly for its matching state without any fallback chain
 
 #### Scenario: DSL-aligned loop via iterator helpers
-- **WHEN** a team preamble iterates (without nesting) with `each(...)` or `order_by_<key>_<dir>(...)` over `teammates(...)` or `opponents(...)`, and does not call `get_teammates()` or `get_opponents()`
+- **WHEN** a player script iterates (without nesting) with `each(...)` or `order_by_<key>_<dir>(...)` over `teammates(...)` or `opponents(...)`, and does not call `get_teammates()` or `get_opponents()`
 - **THEN** the script complies with Rule (4) and remains compatible with FootballScript transpilation
 
 ### Requirement: TeamRepository Contract and Filesystem Team Layout
 
-`ynwa-repository` SHALL provide `FsTeamStorage::new(base)` (strict 11×7 production mode) and `FsTeamStorage::new_partial(base)` (explicit partial-fixture mode for tests allowing `1..=11` players and defaulting omitted `<HandlerKind>.fs` files to `decision: stop`), plus `FsCompiledTeamRepository` compiling FootballScript teams via `ynwa-fs-compiler` into `TeamRecord`. `LuaFixtureTeamRepository` SHALL NOT exist; every repository path compiles FootballScript. `team_id` MUST be a non-blank identifier containing only Latin letters, digits, spaces, hyphens, and underscores, and empty player `name` values in `static.toml` SHALL be permitted. Every `tactical.toml` MUST declare single-cell (`GridCell`) positions for mandatory `[play_positions]` (`basic`, `attack`, `defence`) and `[set_piece_positions]` (or `"on_ball"` on `own` keys), and `"kick off opp"` MUST NOT be aliased as `"start"`.
+`ynwa-repository` SHALL provide `FsTeamStorage::new(base)` (strict 11×7 production mode) and `FsTeamStorage::new_partial(base)` (explicit partial-fixture mode for tests allowing `1..=11` players and defaulting omitted `<HandlerKind>.fs` files to `decision: stop`), plus `FsCompiledTeamRepository` compiling FootballScript teams via `ynwa-fs-compiler` into `TeamRecord` (without `preamble.fs` or `TeamRecord.preamble`). `LuaFixtureTeamRepository` SHALL NOT exist; every repository path compiles FootballScript. `team_id` MUST be a non-blank identifier containing only Latin letters, digits, spaces, hyphens, and underscores, and empty player `name` values in `static.toml` SHALL be permitted. Every `tactical.toml` MUST declare single-cell (`GridCell`) positions for mandatory `[play_positions]` (`basic`, `attack`, `defence`) and `[set_piece_positions]` (or `"on_ball"` on `own` keys), and `"kick off opp"` MUST NOT be aliased as `"start"`.
 
 #### Scenario: Player TOML schemas, tactical squad numbers, and custom play regions
 - **WHEN** `FsCompiledTeamRepository` loads a FootballScript team directory (in strict or partial-fixture mode)
@@ -323,11 +323,11 @@ Layer 3 `teams/<id>/preamble.lua` (shared helpers only, no `team_play`) and Laye
 
 #### Scenario: FsTeamStorage lists, loads, and saves FootballScript team directories
 - **WHEN** a caller saves a 11×7 `FsTeamData` (including uncompilable FootballScript draft text) via `FsTeamStorage::save_team`, lists available teams via `list_teams`, and loads it back via `load_team`
-- **THEN** `list_teams` returns every team's `id` and `display_name` sorted by `id`, `load_team` round-trips all attributes, single-cell positions (`basic`, `attack`, `defence`, and set-piece keys), `preamble.fs`, and 77 handler `.fs` files without running the compiler, and invalid static attributes (rate outside `10..=100`), invalid `team_id` (empty, blank, path-traversal, or outside the allowed charset), or missing required files return descriptive `Err(...)`
+- **THEN** `list_teams` returns every team's `id` and `display_name` sorted by `id`, `load_team` round-trips all attributes, single-cell positions (`basic`, `attack`, `defence`, and set-piece keys), and 77 handler `.fs` files without reading/writing `preamble.fs` or running the compiler, and invalid static attributes (rate outside `10..=100`), invalid `team_id` (empty, blank, path-traversal, or outside the allowed charset), or missing required files return descriptive `Err(...)`
 
 #### Scenario: FsCompiledTeamRepository loads and compiles a FootballScript team directory
-- **WHEN** `FsCompiledTeamRepository::load_team(team_id)` loads a FootballScript team directory via `FsTeamStorage` containing `preamble.fs` and 11 players (`1..=11`, or `1..=11` in explicit partial-fixture mode) each with `static.toml`, `tactical.toml`, and `<HandlerKind>.fs` files
-- **THEN** it compiles the team via `ynwa-fs-compiler` (`assemble_team` in strict mode, `assemble_partial_team` in partial-fixture mode) and returns `Ok(TeamRecord)` with ready-to-run Lua preamble and compiled player scripts; missing files, invalid player counts/numbers, or FootballScript compilation errors return `Err(...)` with descriptive diagnostics
+- **WHEN** `FsCompiledTeamRepository::load_team(team_id)` loads a FootballScript team directory via `FsTeamStorage` containing 11 players (`1..=11`, or `1..=11` in explicit partial-fixture mode) each with `static.toml`, `tactical.toml`, and `<HandlerKind>.fs` files (with no `preamble.fs`)
+- **THEN** it compiles the team via `ynwa-fs-compiler` (`assemble_team` in strict mode, `assemble_partial_team` in partial-fixture mode) and returns `Ok(TeamRecord)` with compiled player scripts; missing files, invalid player counts/numbers, or FootballScript compilation errors return `Err(...)` with descriptive diagnostics
 
 ### Requirement: Script Testing Infrastructure (`ynwa-script-tests`)
 
