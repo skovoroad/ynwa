@@ -127,14 +127,14 @@ decision: run_to defence_position
 План разбит на последовательные OpenSpec-ченжи так, чтобы обходиться без временных адаптеров в хранилище и сохранять рабочую сборку, тесты и UI после каждого ченжа (единственное контролируемое исключение — временное отключение 106 интеграционных сценариев в Ченже 3 с немедленной их миграцией и включением в Ченже 4).
 
 ## Ченж 1: `remove-team-preambles` — Отказ от командных преамбул и `block / use`
-- Удалить команды `deepseek`, `neon`, `opus`, `template` из `teams/`, а также удалить/очистить ссылающиеся на них конфиги турниров в `tools/configs/` (`ai`, `full`).
-- Инлайнить блоки из `preamble.fs` в автономные обработчики 4 оставшихся команд (`arsenal`, `bournemouth`, `coventry`, `derby`) и удалить их `preamble.fs`.
+- Удалить команды `deepseek`, `neon`, `opus`, `template` из `teams/`, а также удалить устаревшие конфиги турниров `tools/configs/ai` и `tools/configs/full` (оставив `tools/configs/england`).
+- Инлайнить блоки и константы из `preamble.fs` в автономные обработчики 4 оставшихся команд (`arsenal`, `bournemouth`, `coventry`, `derby`) и удалить их `preamble.fs`.
 - Инлайнить `block take_or_hold_attack` из `preamble.fs` в 25 сценариях `ynwa-integration-testing/scenarios/` и удалить их `preamble.fs`.
-- Удалить компиляцию преамбул из `ynwa-fs-compiler` и `ynwa-fsc` (`--preamble`, `--preamble-only`).
-- Удалить командную преамбулу из всех слоёв движка и сервиса: `ynwa-decisions` (`team_preambles`), `ynwa-core` (`TeamRecord.preamble`, `team_a_preamble`/`team_b_preamble`), `ynwa-football`, `ynwa-repository`, `ynwa-app-service`, `ynwa-app/src-tauri` (системные Lua-преамбулы `core.lua` и `stdlib.lua` сохраняются).
-- Удалить `.with_placeholder_fallback()` из `FootballWorldBuilder` (`ynwa-football`), `ynwa-player` и соответствующие тесты `strict_build_fails_on_broken_preamble` / `placeholder_fallback_builds_on_broken_preamble` в `ynwa-football/src/tests/world_builder_tests.rs`.
-- Убрать вкладку «Преамбула» из текущего `CodeEditorPane.svelte`.
-- Обновить тесты (`ynwa-script-tests`, `ynwa-integration-testing`, `ynwa-football`, `ynwa-app`) и спеки (`football-script`, `scripting-and-protocols`, `football-rules`, `desktop-app`).
+- Удалить компиляцию преамбул и конструкции `block / use` (28 -> 26 ключевых слов) из `ynwa-fs-compiler` и `ynwa-fsc` (`--preamble`, `--preamble-only`), перегенерировать `ynwa-app/src/editor/footballScriptCatalog.json` через `tools/generate_fs_catalog.sh`.
+- Удалить командную преамбулу из всех слоёв движка и сервиса: `ynwa-decisions` (`team_preambles` и неиспользуемое `players[].team`), `ynwa-core` (`TeamRecord.preamble`, `team_a_preamble`/`team_b_preamble`), `ynwa-football`, `ynwa-repository`, `ynwa-app-service`, `ynwa-app/src-tauri` (системные Lua-преамбулы `core.lua` и `stdlib.lua` сохраняются), а также упростить `TeamDiagnosticLocation` / `CheckDiagnosticLocation` (и DTO/TS) до структуры `{ player, handler }`.
+- Удалить `.with_placeholder_fallback()` из `FootballWorldBuilder` (`ynwa-football`) и `ynwa-player`, а также тесты `strict_build_fails_on_broken_preamble`, `placeholder_fallback_builds_on_broken_preamble` и `placeholder_fallback_does_not_hide_missing_preamble` в `ynwa-football/src/tests/world_builder_tests.rs` (`PlaceholderDecisionMaker` в `ynwa-core` сохраняется).
+- Убрать вкладку «Преамбула» из `CodeEditorPane.svelte` и раздел `` `block` и `use` `` (плюс упоминание `use` в `decision:`) из встроенной справки `ynwa-app/src/i18n/docs/ru.ts` (`HandlersSvg.svelte` и `context/user-docs/` не трогаются до переезда UI на задания).
+- Обновить тесты (`ynwa-script-tests`, `ynwa-integration-testing`, `ynwa-football`, `ynwa-app`) и спеки (`football-script`, `scripting-and-protocols`, `football-rules`, `desktop-app`, `integration-testing`, `simulator-cli`).
 
 ## Ченж 2: `task-template-library` — Крейт `ynwa-tasks` и хранилище библиотеки шаблонов (бэкенд)
 - Создать новый крейт `ynwa-tasks` (зависимость только на `ynwa-fs-compiler`):
@@ -185,5 +185,3 @@ decision: run_to defence_position
 - Удаление шаблонов с учётом ссылок из всех команд.
 - Клонирование существующего шаблона при создании нового и сохранение прямого кода из слота игрока в новый шаблон.
 - Дальнейшее упрощение FootballScript по `context/arch/simplify_dsl.md` и (при необходимости) проверки/предупреждения по допустимым действиям для конкретных ситуаций.
-- Новая схема позволяет полностью убрать понятие командной преамбулы во всех слоях системы (включая `ynwa-core`, `ynwa-decisions` и `ynwa-football`, оставив в движке только системные Lua-преамбулы `core.lua` и `stdlib.lua`), а также удалить конструкции `block / use` из FootballScript.
-- Сам FootballScript может быть дополнительно упрощён в соответствии с `context/arch/simplify_dsl.md`.
