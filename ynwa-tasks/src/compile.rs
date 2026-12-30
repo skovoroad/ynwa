@@ -41,7 +41,7 @@ pub fn validate_template(
 
     let expanded = expand_template_source(&template.description, &template.code, &BTreeMap::new());
     let result = match parse(&expanded.source) {
-        Ok(program) => check1_handler(&program, config, None).map(|(_handler, warnings)| warnings),
+        Ok(program) => check_handler(&program, config, None).map(|(_handler, warnings)| warnings),
         Err(diagnostic) => Err(vec![diagnostic]),
     };
 
