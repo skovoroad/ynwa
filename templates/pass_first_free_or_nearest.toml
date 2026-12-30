@@ -1,4 +1,4 @@
-name = "Pass to first free or nearest"
+name = "Пасуй первому свободному из списка"
 group = "play"
 description = '''
 Пасуй первому свободному из списка {let targets = teammates[...]}.

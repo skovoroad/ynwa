@@ -1,4 +1,4 @@
-name = "Pass to nearest from list"
+name = "Пасуй ближнему из списка"
 group = "play"
 description = "Пасуй ближнему из списка {let targets = teammates[...]}."
 code = '''

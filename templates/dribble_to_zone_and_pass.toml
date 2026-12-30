@@ -1,4 +1,4 @@
-name = "Dribble to zone and pass"
+name = "Прорыв в зону и пас свободному или ближнему"
 group = "play"
 description = "Беги с мячом в зону {let target_zone = region C30:G40}. Оказавшись в ней, пасуй первому свободному из {let targets = teammates[9, 10, 7, 11]}, а если свободных нет - ближайшему из них."
 code = '''

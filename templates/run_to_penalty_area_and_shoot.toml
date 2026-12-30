@@ -1,4 +1,4 @@
-name = "Run to penalty area and shoot"
+name = "Беги в чужую штрафную и бей"
 group = "play"
 description = "Беги в чужую штрафную и бей по воротам."
 code = '''

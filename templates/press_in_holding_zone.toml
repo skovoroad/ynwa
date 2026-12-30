@@ -1,4 +1,4 @@
-name = "Press in holding zone"
+name = "Отбор мяча в опорной зоне"
 group = "play"
 description = '''
 Если мяч в зоне {let target_region = region E8:V20} или ближе {let press_distance = 15} метров - отбирай его.

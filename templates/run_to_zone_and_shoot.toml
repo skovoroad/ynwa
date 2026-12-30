@@ -1,4 +1,4 @@
-name = "Run to zone and shoot"
+name = "Беги к воротам и бей"
 group = "play"
 description = "Беги в зону {let shooting_zone = region I27:R40} и бей по воротам."
 code = '''

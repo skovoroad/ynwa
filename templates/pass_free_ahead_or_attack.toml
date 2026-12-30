@@ -1,4 +1,4 @@
-name = "Pass to free ahead or attack"
+name = "Пасуй свободному из списка, если он перед тобой, или беги в атаку"
 group = "play"
 description = '''
 Пасуй ближнему свободному из списка {let targets = teammates[...]}, если он ближе тебя к чужим воротам.

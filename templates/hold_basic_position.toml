@@ -1,4 +1,4 @@
-name = "Hold basic position"
+name = "Занять базовую позицию"
 group = "setpiece"
 description = "Займи заданную базовую позицию."
 code = "decision: run_to basic_position"

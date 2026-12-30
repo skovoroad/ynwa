@@ -1,4 +1,4 @@
-name = "Pass forward ahead or shoot from box"
+name = "Пас форварду вперёд, или беги в штрафную и бей сам"
 group = "play"
 description = '''
 Пасуй нападающему из списка {let players = teammates[10, 11]}, если он впереди тебя.

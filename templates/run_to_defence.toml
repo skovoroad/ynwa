@@ -1,4 +1,4 @@
-name = "Run to defence"
+name = "Беги в оборону"
 group = "play"
 description = "Беги в заданную оборонительную позицию."
 code = "decision: run_to defence_position"

@@ -1,4 +1,4 @@
-name = "Run to shooting zone or pass under pressure"
+name = "Беги в зону удара и бей, под прессингом пасуй свободному"
 group = "play"
 description = "Если ты в зоне {let shooting_zone = region I32:R40} - бей по воротам. Если в радиусе {let pressure_radius = 5} метров есть соперник - пасуй свободному из {let targets = teammates[9, 10, 11]}. Иначе беги в {shooting_zone}."
 code = '''

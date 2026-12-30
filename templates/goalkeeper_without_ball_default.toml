@@ -1,4 +1,4 @@
-name = "Goalkeeper without ball default"
+name = "Стандартная игра голкипера без мяча"
 group = "play"
 description = '''
 Если мяч ближе {let catch_distance = 10} метров - лови.

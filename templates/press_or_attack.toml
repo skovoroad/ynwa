@@ -1,4 +1,4 @@
-name = "Press or attack"
+name = "Отбор или атака"
 group = "play"
 description = "Если ты среди {let press_count = 3} ближайших к мячу - отбирай мяч. В противном случае беги в атакующую позицию."
 code = '''

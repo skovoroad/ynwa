@@ -1,4 +1,4 @@
-name = "Press within radius or defend"
+name = "Отбор в заданном радиусе или оборона"
 group = "play"
 description = "Если мяч ближе {let press_distance = 15} метров - отбирай мяч. В противном случае беги в оборонительную позицию."
 code = '''

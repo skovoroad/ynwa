@@ -1,4 +1,4 @@
-name = "Goalkeeper with ball default"
+name = "Стандартное поведение голкипера с мячом"
 group = "play"
 description = "Если в радиусе 15 метров есть игрок - отдай пас ему, иначе выбей в поле."
 code = "decision: default_goalkeeper_with_ball"

@@ -1,4 +1,4 @@
-name = "Set piece default kick"
+name = "Стандартный розыгрыш"
 group = "setpiece"
 description = "Выполни стандартный розыгрыш мяча."
 code = "decision: default_set_piece_kick"
