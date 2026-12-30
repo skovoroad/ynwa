@@ -1,0 +1,20 @@
+name = "Pass to free ahead or shoot from box"
+group = "play"
+description = '''
+Пасуй первому свободному из списка {let targets = teammates[9, 10, 7, 11]}, если он ближе тебя к чужим воротам.
+Если свободных перед собой нет - беги в чужую штрафную и бей.
+'''
+code = '''
+for p in targets
+where
+    is_free(player = p) and is_ahead(pos = p, of = my_position)
+do
+    decision: pass_to p
+end for
+
+if my_position in opponent_penalty_area then
+    decision: shoot_to_goal
+end if
+
+decision: run_to opponent_penalty_area
+'''

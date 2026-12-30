@@ -1,0 +1,9 @@
+name = "Press within radius or defend"
+group = "play"
+description = "Если мяч ближе {let press_distance = 15} метров - отбирай мяч. В противном случае беги в оборонительную позицию."
+code = '''
+if distance(from = my_position, to = ball_position) < press_distance then
+    decision: chase_ball
+end if
+decision: run_to defence_position
+'''

@@ -1,0 +1,20 @@
+name = "Pass to first free or nearest"
+group = "play"
+description = '''
+Пасуй первому свободному из списка {let targets = teammates[...]}.
+Если свободных нет - пасуй ближайшему.
+'''
+code = '''
+for p in targets
+where
+    is_free(player = p)
+do
+    decision: pass_to p
+end for
+
+for p in targets
+order by distance_to_me asc
+do
+    decision: pass_to p
+end for
+'''

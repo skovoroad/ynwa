@@ -1,0 +1,4 @@
+name = "Run to attack"
+group = "play"
+description = "Беги в заданную атакующую позицию."
+code = "decision: run_to attack_position"

@@ -1,0 +1,22 @@
+name = "Goalkeeper without ball default"
+group = "play"
+description = '''
+Если мяч ближе {let catch_distance = 10} метров - лови.
+Смещайся в {let left_zone = region M1:M2}, если мяч на левой половине поля.
+Смещайся в {let right_zone = region N1:N2}, если мяч на правой половине поля.
+'''
+code = '''
+if distance(from = my_position, to = ball_position) < catch_distance then
+    decision: chase_ball because "goalkeeper's jump"
+end if
+
+if ball_position in left_half then
+    decision: run_to left_zone because "left side"
+end if
+
+if ball_position in right_half then
+    decision: run_to right_zone because "right side"
+end if
+
+decision: default_goalkeeper_cover_position
+'''

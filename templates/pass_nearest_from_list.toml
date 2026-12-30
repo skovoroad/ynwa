@@ -1,0 +1,10 @@
+name = "Pass to nearest from list"
+group = "play"
+description = "Пасуй ближнему из списка {let targets = teammates[...]}."
+code = '''
+for p in targets
+order by distance_to_me asc
+do
+    decision: pass_to p
+end for
+'''

@@ -1,0 +1,15 @@
+name = "Press in holding zone"
+group = "play"
+description = '''
+Если мяч в зоне {let target_region = region E8:V20} или ближе {let press_distance = 15} метров - отбирай его.
+Иначе беги в оборонительную позицию.
+'''
+code = '''
+if ball_position in target_region then
+    decision: chase_ball
+end if
+if distance(from = my_position, to = ball_position) < press_distance then
+    decision: chase_ball
+end if
+decision: run_to defence_position
+'''

@@ -4261,6 +4261,14 @@ dependencies = [
  "toml 0.8.23",
  "ynwa-core",
  "ynwa-fs-compiler",
+ "ynwa-tasks",
+]
+
+[[package]]
+name = "ynwa-tasks"
+version = "0.1.0"
+dependencies = [
+ "ynwa-fs-compiler",
 ]
 
 [[package]]

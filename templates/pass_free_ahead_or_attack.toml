@@ -1,0 +1,16 @@
+name = "Pass to free ahead or attack"
+group = "play"
+description = '''
+Пасуй ближнему свободному из списка {let targets = teammates[...]}, если он ближе тебя к чужим воротам.
+Если свободных перед собой нет - беги в атакующую позицию.
+'''
+code = '''
+for p in targets
+order by distance_to_me asc
+where
+    is_free(player = p) and is_ahead(pos = p, of = my_position)
+do
+    decision: pass_to p
+end for
+decision: run_to attack_position
+'''

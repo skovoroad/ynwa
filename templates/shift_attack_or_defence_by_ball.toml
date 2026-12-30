@@ -1,0 +1,9 @@
+name = "Shift attack or defence by ball"
+group = "play"
+description = "Если мяч позади тебя - беги в оборону, иначе беги в атакующую позицию."
+code = '''
+if is_behind(pos = ball, of = my_position) then
+    decision: run_to defence_position
+end if
+decision: run_to attack_position
+'''

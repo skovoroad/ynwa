@@ -1,0 +1,16 @@
+name = "Chase or shift by ball"
+group = "play"
+description = '''
+Если мяч впереди тебя - беги в атакующую позицию.
+Если мяч позади тебя - беги в оборонительную позицию.
+Если ты ближний к мячу - подбери его.
+'''
+code = '''
+if is_among_closest_to_ball(count = 1) then
+    decision: chase_ball
+end if
+if is_behind(pos = ball, of = my_position) then
+    decision: run_to defence_position
+end if
+decision: run_to attack_position
+'''

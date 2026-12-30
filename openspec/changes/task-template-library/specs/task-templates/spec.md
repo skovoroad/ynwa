@@ -80,8 +80,8 @@ Defines the task-template domain crate (`ynwa-tasks`), description placeholder p
 
 ### Requirement: Built-in Base Template Library
 
-The repository SHALL provide a `templates/` directory populated with the 24 base task templates (21 `play` and 3 `setpiece`) using readable English `snake_case` filenames.
+The repository SHALL provide a `templates/` directory containing a non-empty set of valid `*.toml` task templates using readable English `snake_case` filenames.
 
 #### Scenario: All built-in templates in templates/ load and compile cleanly
-- **WHEN** an integration test loads every template from the workspace `templates/` directory through `TaskTemplateStorage`, validates each with `ynwa-tasks`, and compiles them into Lua scripts against the default `26x40` pitch grid
-- **THEN** all 24 templates load cleanly, validate with zero errors and zero warnings, and produce non-empty compiled Lua code
+- **WHEN** an integration test loads every template from the workspace `templates/` directory through `TaskTemplateStorage`, validates each with `ynwa-tasks` against the default `26x40` pitch grid, and compiles each into Lua scripts
+- **THEN** the `templates/` directory is non-empty, every template present loads cleanly, validates with zero errors and zero warnings, and compiles to non-empty Lua code

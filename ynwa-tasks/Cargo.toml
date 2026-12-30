@@ -1,0 +1,8 @@
+[package]
+name = "ynwa-tasks"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+ynwa-fs-compiler = { path = "../ynwa-fs-compiler" }

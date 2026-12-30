@@ -1,0 +1,17 @@
+name = "Pass nearest ahead or nearest"
+group = "play"
+description = "Пасуй ближайшему игроку из {let targets = teammates[6, 7, 8]}, который находится впереди тебя. Если впереди никого нет - пасуй ближайшему из списка."
+code = '''
+for p in targets
+order by distance_to_me asc
+where
+    is_ahead(pos = p, of = my_position)
+do
+    decision: pass_to p
+end for
+for p in targets
+order by distance_to_me asc
+do
+    decision: pass_to p
+end for
+'''

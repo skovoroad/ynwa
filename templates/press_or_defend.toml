@@ -1,0 +1,9 @@
+name = "Press or defend"
+group = "play"
+description = "Если ты среди {let press_count = 3} ближайших к мячу - отбирай мяч. В противном случае беги в оборонительную позицию."
+code = '''
+if is_among_closest_to_ball(count = press_count) then
+    decision: chase_ball
+end if
+decision: run_to defence_position
+'''

@@ -1283,6 +1283,7 @@ dependencies = [
  "toml",
  "ynwa-core",
  "ynwa-fs-compiler",
+ "ynwa-tasks",
 ]
 
 [[package]]
@@ -1308,6 +1309,13 @@ dependencies = [
  "ynwa-football",
  "ynwa-recording",
  "ynwa-repository",
+]
+
+[[package]]
+name = "ynwa-tasks"
+version = "0.1.0"
+dependencies = [
+ "ynwa-fs-compiler",
 ]
 
 [[package]]

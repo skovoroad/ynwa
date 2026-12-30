@@ -1,0 +1,4 @@
+name = "Goalkeeper cover position"
+group = "play"
+description = "Оставайся в оборонительной позиции, смещайся, чтобы стоять напротив мяча."
+code = "decision: default_goalkeeper_cover_position"
