@@ -1,16 +1,16 @@
 number = 1
 
 [play_positions]
-attack = "N1"
-basic = "N1"
 defence = "N1"
+basic = "N1"
+attack = "N1"
 
 [set_piece_positions]
+"corner own left" = "N1"
+"goal kick opp" = "N5"
+"goal kick own" = "on_ball"
 "corner opp left" = "N3"
+"kick off opp" = "N3"
 "corner opp right" = "N1"
 "corner own right" = "M1"
-"goal kick opp" = "N5"
-"corner own left" = "N1"
-"goal kick own" = "on_ball"
 "kick off own" = "N3"
-"kick off opp" = "N3"

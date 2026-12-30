@@ -1,0 +1,34 @@
+[i_have_ball]
+kind = "template"
+template = "pass_nearest_ahead_or_nearest"
+
+[i_have_ball.params]
+targets = "teammates[9, 10, 11]"
+
+[ball_is_free]
+kind = "template"
+template = "press_or_attack"
+
+[team_has_ball]
+kind = "template"
+template = "press_or_attack"
+
+[opponent_has_ball]
+kind = "code"
+code = '''if distance(from = my_position, to = ball_position) < 10 then
+    decision: chase_ball because "midfielder_without_ball"
+else
+    decision: run_to defence_position because "midfielder_without_ball"
+end if'''
+
+[team_has_set_piece]
+kind = "template"
+template = "take_set_piece_if_closest"
+
+[opponent_has_set_piece]
+kind = "template"
+template = "hold_basic_position"
+
+[i_have_set_piece]
+kind = "template"
+template = "set_piece_default_kick"

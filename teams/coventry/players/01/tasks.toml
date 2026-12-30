@@ -1,0 +1,27 @@
+[i_have_ball]
+kind = "template"
+template = "goalkeeper_with_ball_default"
+
+[ball_is_free]
+kind = "template"
+template = "goalkeeper_without_ball_default"
+
+[team_has_ball]
+kind = "template"
+template = "goalkeeper_without_ball_default"
+
+[opponent_has_ball]
+kind = "template"
+template = "goalkeeper_without_ball_default"
+
+[team_has_set_piece]
+kind = "template"
+template = "run_to_defence"
+
+[opponent_has_set_piece]
+kind = "template"
+template = "goalkeeper_without_ball_default"
+
+[i_have_set_piece]
+kind = "template"
+template = "goalkeeper_with_ball_default"

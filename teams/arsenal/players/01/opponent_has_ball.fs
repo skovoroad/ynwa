@@ -1,1 +1,0 @@
-decision: default_goalkeeper_cover_position
