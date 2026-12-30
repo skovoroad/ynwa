@@ -8,7 +8,6 @@ pub mod lexer;
 pub mod parser;
 pub mod registry;
 pub mod sema;
-pub mod team;
 pub mod types;
 
 #[cfg(test)]
@@ -30,7 +29,3 @@ mod sema_tests;
 #[cfg(test)]
 #[path = "types_tests.rs"]
 mod types_tests;
-
-#[cfg(test)]
-#[path = "team/team_tests.rs"]
-mod team_tests;
