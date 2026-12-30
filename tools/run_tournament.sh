@@ -36,6 +36,7 @@ cargo build --release --bin ynwa-simulator
 
 ARGS=(
     --teams teams
+    --templates templates
     --preambles ynwa-scripts/preambles
     --simulator target/release/ynwa-simulator
     --rounds "$ROUNDS"

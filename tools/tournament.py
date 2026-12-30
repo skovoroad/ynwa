@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 DEFAULT_TEAMS_DIR = "teams"
+DEFAULT_TEMPLATES_DIR = "templates"
 DEFAULT_PREAMBLES_DIR = "ynwa-scripts/preambles"
 DEFAULT_SIMULATOR = "target/release/ynwa-simulator"
 DEFAULT_DURATION = 120.0
@@ -146,6 +147,12 @@ def parse_args(argv):
         help=f"directory with team folders (default: {DEFAULT_TEAMS_DIR})",
     )
     parser.add_argument(
+        "--templates",
+        dest="templates_dir",
+        default=DEFAULT_TEMPLATES_DIR,
+        help=f"directory with task templates (default: {DEFAULT_TEMPLATES_DIR})",
+    )
+    parser.add_argument(
         "--preambles",
         dest="preambles_dir",
         default=DEFAULT_PREAMBLES_DIR,
@@ -216,6 +223,10 @@ def validate(parser, args) -> None:
     if not teams_dir.is_dir():
         parser.error(f"teams directory not found: {teams_dir}")
 
+    templates_dir = Path(args.templates_dir)
+    if not templates_dir.is_dir():
+        parser.error(f"templates directory not found: {templates_dir}")
+
     missing = [team for team in args.team_ids if not (teams_dir / team).is_dir()]
     if missing:
         parser.error(f"team folder(s) not found under {teams_dir}: {', '.join(missing)}")
@@ -247,6 +258,8 @@ def run_simulator(args, match, match_seed, recording_path):
         args.simulator,
         "--teams",
         args.teams_dir,
+        "--templates",
+        args.templates_dir,
         "--preambles",
         args.preambles_dir,
         "--team-a",
