@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use ynwa_core::game::GameStage;
 use ynwa_core::repository::{TeamRecord, TeamRepository};
 use ynwa_core::team::Team;
-use ynwa_repository::{FsCompiledTeamRepository, FsTeamStorage};
+use ynwa_repository::{FsCompiledTeamRepository, FsTeamStorage, TaskTemplateStorage};
 
 /// Serves the real `arsenal` data for any requested id, deriving a display name from that id and
 /// recording every request so tests can assert which identifiers were loaded.
@@ -51,7 +51,11 @@ fn real_repository() -> FsCompiledTeamRepository {
         teams_path.display()
     );
     let config = ynwa_repository::analysis_config(crate::DEFAULT_GRID_DIMENSIONS);
-    FsCompiledTeamRepository::new(FsTeamStorage::new(teams_path), config)
+    FsCompiledTeamRepository::new(
+        FsTeamStorage::new(teams_path),
+        TaskTemplateStorage::new("../templates"),
+        config,
+    )
 }
 
 fn preambles_path() -> &'static std::path::Path {

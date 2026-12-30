@@ -486,6 +486,7 @@ mod tests {
         let config = ynwa_repository::analysis_config(crate::DEFAULT_GRID_DIMENSIONS);
         let repo = ynwa_repository::FsCompiledTeamRepository::new(
             ynwa_repository::FsTeamStorage::new(teams_path),
+            ynwa_repository::TaskTemplateStorage::new("../templates"),
             config,
         );
         let world = FootballWorldBuilder::new(&repo, preambles_path)
