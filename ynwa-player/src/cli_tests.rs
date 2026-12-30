@@ -1,4 +1,8 @@
-use super::{parse, DEFAULT_MATCH_DURATION, DEFAULT_TEAM_A_ID, DEFAULT_TEAM_B_ID};
+use std::path::PathBuf;
+
+use super::{
+    parse, DEFAULT_MATCH_DURATION, DEFAULT_TEAM_A_ID, DEFAULT_TEAM_B_ID, DEFAULT_TEMPLATES_PATH,
+};
 
 fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
@@ -149,6 +153,50 @@ fn duplicate_ball_control_sector_flag_is_rejected() {
     let error = parse_error(&["--show-ball-control-sector", "--show-ball-control-sector"]);
     assert!(
         error.contains("more than once"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn templates_path_defaults_to_templates() {
+    let cli = parse(&args(&[])).unwrap();
+    assert_eq!(cli.templates_path, PathBuf::from(DEFAULT_TEMPLATES_PATH));
+}
+
+#[test]
+fn templates_flag_overrides_default_in_play_and_record_modes() {
+    let play = parse(&args(&["--templates", "custom_templates"])).unwrap();
+    assert_eq!(play.templates_path, PathBuf::from("custom_templates"));
+
+    let record = parse(&args(&["--record", "--templates", "custom_templates"])).unwrap();
+    assert_eq!(record.templates_path, PathBuf::from("custom_templates"));
+}
+
+#[test]
+fn duplicate_templates_flag_is_rejected() {
+    let error = parse_error(&["--templates", "one", "--templates", "two"]);
+    assert!(
+        error.contains("--templates") && error.contains("more than once"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn missing_templates_flag_value_is_rejected() {
+    for values in [&["--templates"][..], &["--templates", "--record"][..]] {
+        let error = parse_error(values);
+        assert!(
+            error.contains("--templates") && error.contains("requires a value"),
+            "unexpected error: {error}"
+        );
+    }
+}
+
+#[test]
+fn templates_flag_is_rejected_with_replay() {
+    let error = parse_error(&["--replay", "game.jsonl", "--templates", "custom_templates"]);
+    assert!(
+        error.contains("--templates") && error.contains("--replay"),
         "unexpected error: {error}"
     );
 }

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_TEAMS_PATH: &str = "teams";
+pub const DEFAULT_TEMPLATES_PATH: &str = "templates";
 pub const DEFAULT_PREAMBLES_PATH: &str = "ynwa-scripts/preambles";
 pub const DEFAULT_TEAM_A_ID: &str = "team_a";
 pub const DEFAULT_TEAM_B_ID: &str = "team_b";
@@ -12,6 +13,7 @@ const RECORDING_EXTENSION: &str = "jsonl";
 
 pub struct Cli {
     pub teams_path: PathBuf,
+    pub templates_path: PathBuf,
     pub preambles_path: PathBuf,
     pub team_a_id: String,
     pub team_b_id: String,
@@ -24,6 +26,7 @@ pub struct Cli {
 
 pub fn parse(args: &[String]) -> Result<Cli, String> {
     let mut teams_path = None;
+    let mut templates_path = None;
     let mut preambles_path = None;
     let mut team_a_id = None;
     let mut team_b_id = None;
@@ -41,6 +44,11 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 index += 1;
                 let value = option_value(args, index, flag)?;
                 set_once(&mut teams_path, PathBuf::from(value), flag)?;
+            }
+            "--templates" => {
+                index += 1;
+                let value = option_value(args, index, flag)?;
+                set_once(&mut templates_path, PathBuf::from(value), flag)?;
             }
             "--preambles" => {
                 index += 1;
@@ -94,6 +102,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
 
     Ok(Cli {
         teams_path: teams_path.unwrap_or_else(|| PathBuf::from(DEFAULT_TEAMS_PATH)),
+        templates_path: templates_path.unwrap_or_else(|| PathBuf::from(DEFAULT_TEMPLATES_PATH)),
         preambles_path: preambles_path.unwrap_or_else(|| PathBuf::from(DEFAULT_PREAMBLES_PATH)),
         team_a_id: team_a_id.unwrap_or_else(|| DEFAULT_TEAM_A_ID.to_string()),
         team_b_id: team_b_id.unwrap_or_else(|| DEFAULT_TEAM_B_ID.to_string()),

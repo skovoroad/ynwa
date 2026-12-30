@@ -25,7 +25,9 @@ use ynwa_football::{
 use ynwa_recording::{
     json_journal_file_reader, json_journal_file_writer, FileJournalRecorder, RecordReader,
 };
-use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
+use ynwa_repository::{
+    analysis_config, FsCompiledTeamRepository, FsTeamStorage, TaskTemplateStorage,
+};
 
 use cli::{games_dir, next_record_path, parse, Cli, Mode};
 use contest_feedback::contest_pings;
@@ -388,6 +390,7 @@ async fn run_replay(cli: &Cli, is_fullscreen: &mut bool) {
 fn team_repository(cli: &Cli) -> FsCompiledTeamRepository {
     FsCompiledTeamRepository::new(
         FsTeamStorage::new(&cli.teams_path),
+        TaskTemplateStorage::new(&cli.templates_path),
         analysis_config(ynwa_football::DEFAULT_GRID_DIMENSIONS),
     )
 }

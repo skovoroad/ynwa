@@ -26,6 +26,7 @@ fn workspace_path(relative: &str) -> PathBuf {
 fn cli_with(out: PathBuf, timestep: f32, duration: f32) -> Cli {
     Cli {
         teams_path: workspace_path("../teams"),
+        templates_path: workspace_path("../templates"),
         preambles_path: workspace_path("../ynwa-scripts/preambles"),
         team_a_id: "arsenal".to_string(),
         team_b_id: "bournemouth".to_string(),
@@ -150,5 +151,20 @@ fn missing_preambles_fail_the_run() {
     let error = run(&cli).unwrap_err();
 
     assert!(error.contains("core.lua"), "unexpected error: {error}");
+    assert!(!dir.path().join("match.jsonl").exists());
+}
+
+#[test]
+fn a_missing_templates_directory_fails_for_templated_teams() {
+    let dir = TempDir::new().unwrap();
+    let mut cli = cli_with(dir.path().join("match.jsonl"), 0.25, 0.25);
+    cli.templates_path = dir.path().join("absent-templates");
+
+    let error = run(&cli).unwrap_err();
+
+    assert!(
+        error.contains("player") && error.contains("unknown template"),
+        "unexpected error: {error}"
+    );
     assert!(!dir.path().join("match.jsonl").exists());
 }

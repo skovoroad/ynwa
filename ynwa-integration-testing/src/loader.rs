@@ -16,7 +16,9 @@ use ynwa_core::team::Team;
 use ynwa_core::world::World;
 use ynwa_core::Point3D;
 use ynwa_football::FootballWorldBuilder;
-use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
+use ynwa_repository::{
+    analysis_config, FsCompiledTeamRepository, FsTeamStorage, TaskTemplateStorage,
+};
 
 use crate::dto::{
     BallOwnerDto, BallStateDto, ExpectDto, ExpectedFinalStateDto, InitialStateDto, PointOrNoneDto,
@@ -30,6 +32,8 @@ const SCENARIO_RNG_SEED: u64 = 0;
 
 /// Preamble directory relative to this crate, used when no explicit path is supplied.
 const DEFAULT_PREAMBLES_PATH: &str = "../ynwa-scripts/preambles";
+/// Templates directory relative to this crate, used when no explicit path is supplied.
+const DEFAULT_TEMPLATES_PATH: &str = "../templates";
 
 /// Failure while reading, parsing or building a scenario.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,15 +77,17 @@ pub struct LoadedScenario {
     pub final_state: Option<ExpectedFinalStateDto>,
 }
 
-/// Loads scenario directories with an overridable preamble path.
+/// Loads scenario directories with overridable preamble and templates paths.
 pub struct ScenarioLoader {
     preambles_path: PathBuf,
+    templates_path: PathBuf,
 }
 
 impl Default for ScenarioLoader {
     fn default() -> Self {
         Self {
             preambles_path: default_preambles_path(),
+            templates_path: default_templates_path(),
         }
     }
 }
@@ -96,6 +102,11 @@ impl ScenarioLoader {
         self
     }
 
+    pub fn with_templates_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.templates_path = path.into();
+        self
+    }
+
     /// Loads and fully assembles the scenario rooted at `dir`.
     pub fn load(&self, dir: &Path) -> Result<LoadedScenario, ScenarioError> {
         let initial = InitialStateDto::parse(&read_file(&dir.join("initial_state.toml"))?)?;
@@ -104,7 +115,7 @@ impl ScenarioLoader {
             .map(|source| ExpectedFinalStateDto::parse(&source))
             .transpose()?;
 
-        let mut world = build_world(dir, &initial, &self.preambles_path)?;
+        let mut world = build_world(dir, &initial, &self.preambles_path, &self.templates_path)?;
         let spec = build_state_spec(&initial, world.game())?;
         world.game_mut().apply_state_spec(&spec)?;
 
@@ -127,6 +138,10 @@ fn default_preambles_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(DEFAULT_PREAMBLES_PATH)
 }
 
+fn default_templates_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(DEFAULT_TEMPLATES_PATH)
+}
+
 fn scenario_rng() -> Box<dyn RngManager> {
     Box::new(DefaultRngManager::new(RngConfig::new(
         SCENARIO_RNG_TEMPERATURE,
@@ -138,9 +153,11 @@ fn build_world(
     dir: &Path,
     initial: &InitialStateDto,
     preambles_path: &Path,
+    templates_path: &Path,
 ) -> Result<World, ScenarioError> {
     let repo = FsCompiledTeamRepository::new(
         FsTeamStorage::new_partial(dir.join("teams")),
+        TaskTemplateStorage::new(templates_path),
         analysis_config(ynwa_football::DEFAULT_GRID_DIMENSIONS),
     );
     FootballWorldBuilder::new(&repo, preambles_path)

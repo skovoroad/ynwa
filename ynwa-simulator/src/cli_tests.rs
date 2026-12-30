@@ -5,12 +5,13 @@ use tempfile::TempDir;
 use super::{
     collision_free_path, default_recordings_dir, parse, recording_path, DEFAULT_DURATION,
     DEFAULT_PREAMBLES_PATH, DEFAULT_TEAMS_PATH, DEFAULT_TEAM_A_ID, DEFAULT_TEAM_B_ID,
-    DEFAULT_TEMPERATURE, DEFAULT_TIMESTEP,
+    DEFAULT_TEMPERATURE, DEFAULT_TEMPLATES_PATH, DEFAULT_TIMESTEP,
 };
 
 /// Every value-taking flag with a valid value.
 const FLAGS_WITH_VALUES: &[(&str, &str)] = &[
     ("--teams", "custom-teams"),
+    ("--templates", "custom-templates"),
     ("--preambles", "custom-preambles"),
     ("--team-a", "pressing"),
     ("--team-b", "counter"),
@@ -37,6 +38,7 @@ fn defaults_match_the_documented_values() {
     let cli = parse(&args(&[])).unwrap();
 
     assert_eq!(cli.teams_path, PathBuf::from(DEFAULT_TEAMS_PATH));
+    assert_eq!(cli.templates_path, PathBuf::from(DEFAULT_TEMPLATES_PATH));
     assert_eq!(cli.preambles_path, PathBuf::from(DEFAULT_PREAMBLES_PATH));
     assert_eq!(cli.team_a_id, DEFAULT_TEAM_A_ID);
     assert_eq!(cli.team_b_id, DEFAULT_TEAM_B_ID);
@@ -52,6 +54,8 @@ fn flags_override_the_defaults() {
     let cli = parse(&args(&[
         "--teams",
         "custom-teams",
+        "--templates",
+        "custom-templates",
         "--preambles",
         "custom-preambles",
         "--team-a",
@@ -72,6 +76,7 @@ fn flags_override_the_defaults() {
     .unwrap();
 
     assert_eq!(cli.teams_path, PathBuf::from("custom-teams"));
+    assert_eq!(cli.templates_path, PathBuf::from("custom-templates"));
     assert_eq!(cli.preambles_path, PathBuf::from("custom-preambles"));
     assert_eq!(cli.team_a_id, "pressing");
     assert_eq!(cli.team_b_id, "counter");

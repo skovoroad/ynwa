@@ -8,7 +8,9 @@ use ynwa_core::{CollectJournalRecorder, JournalEntry, RecordHeader, TeeJournalSi
 use ynwa_football::statistics::{apply_match_stats_to_state, compute_match_stats};
 use ynwa_football::FootballWorldBuilder;
 use ynwa_recording::{json_journal_file_writer, FileJournalRecorder};
-use ynwa_repository::{analysis_config, FsCompiledTeamRepository, FsTeamStorage};
+use ynwa_repository::{
+    analysis_config, FsCompiledTeamRepository, FsTeamStorage, TaskTemplateStorage,
+};
 
 use crate::cli::{recording_path, Cli};
 
@@ -54,6 +56,7 @@ fn finalize_recording(world: &mut World, events: &[JournalEntry]) -> Result<(), 
 fn build_world(cli: &Cli) -> Result<World, String> {
     let repo = FsCompiledTeamRepository::new(
         FsTeamStorage::new(&cli.teams_path),
+        TaskTemplateStorage::new(&cli.templates_path),
         analysis_config(ynwa_football::DEFAULT_GRID_DIMENSIONS),
     );
     FootballWorldBuilder::new(&repo, &cli.preambles_path)

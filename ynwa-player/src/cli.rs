@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_TEAMS_PATH: &str = "teams";
+pub const DEFAULT_TEMPLATES_PATH: &str = "templates";
 pub const DEFAULT_PREAMBLES_PATH: &str = "ynwa-scripts/preambles";
 pub const DEFAULT_MATCH_DURATION: f32 = 120.0;
 pub const DEFAULT_TEAM_A_ID: &str = "team_a";
@@ -15,6 +16,7 @@ pub enum Mode {
 pub struct Cli {
     pub mode: Mode,
     pub teams_path: PathBuf,
+    pub templates_path: PathBuf,
     pub preambles_path: PathBuf,
     pub team_a_id: String,
     pub team_b_id: String,
@@ -30,6 +32,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
     let mut duration: Option<f32> = None;
     let mut team_a_id: Option<String> = None;
     let mut team_b_id: Option<String> = None;
+    let mut templates_path: Option<PathBuf> = None;
     let mut show_ball_control_sector = false;
     let mut positionals: Vec<String> = Vec::new();
 
@@ -78,6 +81,13 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 index += 1;
                 team_b_id = Some(option_value(args, index, "--team-b")?.to_string());
             }
+            "--templates" => {
+                if templates_path.is_some() {
+                    return Err("--templates specified more than once".to_string());
+                }
+                index += 1;
+                templates_path = Some(PathBuf::from(option_value(args, index, "--templates")?));
+            }
             "--show-ball-control-sector" => {
                 if show_ball_control_sector {
                     return Err("--show-ball-control-sector specified more than once".to_string());
@@ -104,6 +114,9 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
     if replay.is_some() && (team_a_id.is_some() || team_b_id.is_some()) {
         return Err("--team-a and --team-b cannot be used with --replay".to_string());
     }
+    if replay.is_some() && templates_path.is_some() {
+        return Err("--templates cannot be used with --replay".to_string());
+    }
     if positionals.len() > 2 {
         return Err("at most two positional arguments are allowed".to_string());
     }
@@ -124,6 +137,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 .map(String::as_str)
                 .unwrap_or(DEFAULT_TEAMS_PATH),
         ),
+        templates_path: templates_path.unwrap_or_else(|| PathBuf::from(DEFAULT_TEMPLATES_PATH)),
         preambles_path: PathBuf::from(
             positionals
                 .get(1)
