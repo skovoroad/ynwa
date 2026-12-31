@@ -48,14 +48,35 @@ export type HandlerId =
   | 'team_has_set_piece'
   | 'opponent_has_set_piece';
 
-export interface PlayerHandlers {
-  i_have_ball: string;
-  ball_is_free: string;
-  team_has_ball: string;
-  opponent_has_ball: string;
-  i_have_set_piece: string;
-  team_has_set_piece: string;
-  opponent_has_set_piece: string;
+export type TaskGroup = 'play' | 'setpiece';
+
+export interface TaskTemplate {
+  id: string;
+  name: string;
+  group: TaskGroup;
+  description: string;
+  code: string;
+}
+
+export type Task =
+  | {
+      kind: 'template';
+      template_id: string;
+      params: Record<string, string>;
+    }
+  | {
+      kind: 'code';
+      code: string;
+    };
+
+export interface PlayerTasks {
+  i_have_ball: Task;
+  ball_is_free: Task;
+  team_has_ball: Task;
+  opponent_has_ball: Task;
+  i_have_set_piece: Task;
+  team_has_set_piece: Task;
+  opponent_has_set_piece: Task;
 }
 
 export interface TeamPlayer {
@@ -64,7 +85,7 @@ export interface TeamPlayer {
   static_attributes: PlayerStaticAttributes;
   play_positions: Record<string, string>;
   set_piece_positions: Record<string, string>;
-  handlers: PlayerHandlers;
+  tasks: PlayerTasks;
 }
 
 export interface SkillCostEntry {
@@ -85,33 +106,23 @@ export interface TeamDetails {
   players: TeamPlayer[];
 }
 
-export interface CheckPlayerSource {
-  number: number;
-  handlers: PlayerHandlers;
-}
-
-export interface CheckTeamRequest {
-  players: CheckPlayerSource[];
+export interface CheckTaskCodeRequest {
+  code: string;
+  player_number: number | null;
 }
 
 export type DiagnosticSeverity = 'error' | 'warning';
 
-export interface CheckDiagnosticLocation {
-  player: number;
-  handler: HandlerId;
-}
-
-export interface CheckDiagnostic {
-  location: CheckDiagnosticLocation;
+export interface CodeDiagnostic {
   severity: DiagnosticSeverity;
   line: number;
   col: number;
   message: string;
 }
 
-export interface CheckTeamResult {
-  errors: CheckDiagnostic[];
-  warnings: CheckDiagnostic[];
+export interface CheckTaskCodeResult {
+  errors: CodeDiagnostic[];
+  warnings: CodeDiagnostic[];
 }
 
 // MatchReplay and its nested replay types mirror `ynwa-replay-format/src/lib.rs`

@@ -114,6 +114,33 @@ export function getMaxTeamCost(
   return playerCount * SKILL_IDS.length * maxSkillCost;
 }
 
+export function canSelectSkillTier(
+  team: TeamDetails,
+  playerNumber: number,
+  skillId: SkillId,
+  tier: number,
+  rules: SkillBudgetRules,
+): boolean {
+  if (team.skill_budget === null) {
+    return true;
+  }
+  const player = team.players.find(
+    (candidate) => candidate.number === playerNumber,
+  );
+  if (!player) {
+    return false;
+  }
+  const currentTeamCost = getTeamSkillCost(team.players, rules);
+  const currentSkillCost = getSkillCumulativeCost(
+    rules,
+    player.static_attributes[skillId],
+  );
+  const targetSkillCost = getSkillCumulativeCost(rules, tier);
+  return (
+    currentTeamCost - currentSkillCost + targetSkillCost <= team.skill_budget
+  );
+}
+
 export function updatePlayerSkill(
   team: TeamDetails,
   playerNumber: number,

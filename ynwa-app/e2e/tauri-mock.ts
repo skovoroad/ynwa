@@ -1,10 +1,12 @@
 import type { Page } from '@playwright/test';
 import type {
-  CheckTeamResult,
+  CheckTaskCodeResult,
   MatchReplay,
+  PlayerTasks,
   SkillBudgetRules,
+  Task,
+  TaskTemplate,
   TeamDetails,
-  PlayerHandlers,
 } from '../src/api/types';
 
 export interface MockTeam {
@@ -29,8 +31,8 @@ export interface MockGetTeamResponse {
   deferred?: boolean;
 }
 
-export interface MockCheckTeamResponse {
-  result?: CheckTeamResult;
+export interface MockCheckTaskCodeResponse {
+  result?: CheckTaskCodeResult;
   error?: MockApiError;
   deferred?: boolean;
 }
@@ -47,11 +49,12 @@ export interface MockSkillBudgetRulesResponse {
 
 export interface TauriTeamsMockConfig {
   teams?: MockTeam[];
+  templates?: TaskTemplate[];
   error?: MockApiError;
   deferredListTeams?: boolean;
   runMatch?: MockReplayResponse | MockReplayResponse[];
   getTeam?: MockGetTeamResponse | MockGetTeamResponse[];
-  checkTeam?: MockCheckTeamResponse | MockCheckTeamResponse[];
+  checkTaskCode?: MockCheckTaskCodeResponse | MockCheckTaskCodeResponse[];
   saveTeam?: MockSaveTeamResponse | MockSaveTeamResponse[];
   getSkillBudgetRules?:
     | MockSkillBudgetRulesResponse
@@ -190,15 +193,48 @@ export function createMockReplay(durationMs = 2000): MatchReplay {
   };
 }
 
-function mockHandlers(): PlayerHandlers {
+export const DEFAULT_TEMPLATES: TaskTemplate[] = [
+  {
+    id: 'press',
+    name: 'Press or attack',
+    group: 'play',
+    description:
+      'Если ты среди {let press_count = 3} ближайших к мячу - отбирай мяч. Всего {press_count}.',
+    code: 'if is_among_closest_to_ball(count = press_count) then\n    decision: chase_ball\nend if\ndecision: run_to attack_position',
+  },
+  {
+    id: 'run',
+    name: 'Run to attack',
+    group: 'play',
+    description: 'Беги в атакующую позицию.',
+    code: 'decision: run_to attack_position',
+  },
+  {
+    id: 'kick',
+    name: 'Set piece kick',
+    group: 'setpiece',
+    description: 'Выполни стандартный розыгрыш мяча.',
+    code: 'decision: default_set_piece_kick',
+  },
+];
+
+function inline(code: string): Task {
+  return { kind: 'code', code };
+}
+
+function defaultTasks(): PlayerTasks {
   return {
-    i_have_ball: 'decision: stop',
-    ball_is_free: 'decision: stop',
-    team_has_ball: 'decision: stop',
-    opponent_has_ball: 'decision: stop',
-    i_have_set_piece: 'decision: stop',
-    team_has_set_piece: 'decision: stop',
-    opponent_has_set_piece: 'decision: stop',
+    i_have_ball: {
+      kind: 'template',
+      template_id: 'press',
+      params: {},
+    },
+    ball_is_free: inline('decision: stop'),
+    team_has_ball: { kind: 'template', template_id: 'run', params: {} },
+    opponent_has_ball: inline('decision: chase_ball'),
+    i_have_set_piece: { kind: 'template', template_id: 'kick', params: {} },
+    team_has_set_piece: inline('decision: stop'),
+    opponent_has_set_piece: inline('decision: stop'),
   };
 }
 
@@ -237,7 +273,7 @@ export function createMockTeamDetails(
           'corner opp left': `C${number + 10}`,
           'corner opp right': `C${number + 10}`,
         },
-        handlers: mockHandlers(),
+        tasks: defaultTasks(),
       };
     }),
   };
@@ -263,10 +299,10 @@ interface PendingGetTeam {
   defaultTeam: TeamDetails;
 }
 
-interface PendingCheckTeam {
+interface PendingCheckTaskCode {
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
-  response: MockCheckTeamResponse;
+  response: MockCheckTaskCodeResponse;
 }
 
 interface PendingSaveTeam {
@@ -284,9 +320,9 @@ interface BrowserMockControls {
   isGetTeamPending(index: number): boolean;
   releaseGetTeam(index: number): void;
   getGetTeamCalls(): unknown[];
-  isCheckTeamPending(index: number): boolean;
-  releaseCheckTeam(index: number): void;
-  getCheckTeamCalls(): unknown[];
+  isCheckTaskCodePending(index: number): boolean;
+  releaseCheckTaskCode(index: number): void;
+  getCheckTaskCodeCalls(): unknown[];
   isSaveTeamPending(index: number): boolean;
   releaseSaveTeam(index: number): void;
   getSaveTeamCalls(): unknown[];
@@ -300,15 +336,15 @@ export async function mockTauriTeams(
     const pendingListTeams: Array<PendingListTeams | undefined> = [];
     const pendingRunMatches: Array<PendingRunMatch | undefined> = [];
     const pendingGetTeams: Array<PendingGetTeam | undefined> = [];
-    const pendingCheckTeams: Array<PendingCheckTeam | undefined> = [];
+    const pendingCheckTaskCodes: Array<PendingCheckTaskCode | undefined> = [];
     const pendingSaveTeams: Array<PendingSaveTeam | undefined> = [];
     const runMatchCalls: unknown[] = [];
     const getTeamCalls: unknown[] = [];
-    const checkTeamCalls: unknown[] = [];
+    const checkTaskCodeCalls: unknown[] = [];
     const saveTeamCalls: unknown[] = [];
     let runMatchIndex = 0;
     let getTeamIndex = 0;
-    let checkTeamIndex = 0;
+    let checkTaskCodeIndex = 0;
     let saveTeamIndex = 0;
     let skillBudgetRulesIndex = 0;
     const defaultSkillBudgetRules = {
@@ -331,15 +367,28 @@ export async function mockTauriTeams(
       teamId: string,
       displayName: string,
     ): TeamDetails => {
-      const handlers: PlayerHandlers = {
-        i_have_ball: 'decision: stop',
-        ball_is_free: 'decision: stop',
-        team_has_ball: 'decision: stop',
-        opponent_has_ball: 'decision: stop',
-        i_have_set_piece: 'decision: stop',
-        team_has_set_piece: 'decision: stop',
-        opponent_has_set_piece: 'decision: stop',
-      };
+      const inline = (code: string) => ({ kind: 'code' as const, code });
+      const tasks = () => ({
+        i_have_ball: {
+          kind: 'template' as const,
+          template_id: 'press',
+          params: {},
+        },
+        ball_is_free: inline('decision: stop'),
+        team_has_ball: {
+          kind: 'template' as const,
+          template_id: 'run',
+          params: {},
+        },
+        opponent_has_ball: inline('decision: chase_ball'),
+        i_have_set_piece: {
+          kind: 'template' as const,
+          template_id: 'kick',
+          params: {},
+        },
+        team_has_set_piece: inline('decision: stop'),
+        opponent_has_set_piece: inline('decision: stop'),
+      });
       return {
         team_id: teamId,
         display_name: displayName,
@@ -371,11 +420,36 @@ export async function mockTauriTeams(
               'corner opp left': `C${number + 10}`,
               'corner opp right': `C${number + 10}`,
             },
-            handlers: { ...handlers },
+            tasks: tasks(),
           };
         }),
       };
     };
+
+    const defaultTemplates = [
+      {
+        id: 'press',
+        name: 'Press or attack',
+        group: 'play' as const,
+        description:
+          'Если ты среди {let press_count = 3} ближайших к мячу - отбирай мяч. Всего {press_count}.',
+        code: 'if is_among_closest_to_ball(count = press_count) then\n    decision: chase_ball\nend if\ndecision: run_to attack_position',
+      },
+      {
+        id: 'run',
+        name: 'Run to attack',
+        group: 'play' as const,
+        description: 'Беги в атакующую позицию.',
+        code: 'decision: run_to attack_position',
+      },
+      {
+        id: 'kick',
+        name: 'Set piece kick',
+        group: 'setpiece' as const,
+        description: 'Выполни стандартный розыгрыш мяча.',
+        code: 'decision: default_set_piece_kick',
+      },
+    ];
 
     const defaultDisplayName = (teamId: string): string =>
       mockConfig.teams?.find((team) => team.team_id === teamId)?.display_name ??
@@ -423,13 +497,16 @@ export async function mockTauriTeams(
         }
       },
       getGetTeamCalls: () => getTeamCalls,
-      isCheckTeamPending: (index) => pendingCheckTeams[index] !== undefined,
-      releaseCheckTeam: (index) => {
-        const pending = pendingCheckTeams[index];
+      isCheckTaskCodePending: (index) =>
+        pendingCheckTaskCodes[index] !== undefined,
+      releaseCheckTaskCode: (index) => {
+        const pending = pendingCheckTaskCodes[index];
         if (!pending) {
-          throw new Error(`No pending check_team call at index ${index}`);
+          throw new Error(
+            `No pending check_task_code call at index ${index}`,
+          );
         }
-        pendingCheckTeams[index] = undefined;
+        pendingCheckTaskCodes[index] = undefined;
         if (pending.response.error) {
           pending.reject(pending.response.error);
         } else {
@@ -438,7 +515,7 @@ export async function mockTauriTeams(
           );
         }
       },
-      getCheckTeamCalls: () => checkTeamCalls,
+      getCheckTaskCodeCalls: () => checkTaskCodeCalls,
       isSaveTeamPending: (index) => pendingSaveTeams[index] !== undefined,
       releaseSaveTeam: (index) => {
         const pending = pendingSaveTeams[index];
@@ -473,6 +550,9 @@ export async function mockTauriTeams(
             throw mockConfig.error;
           }
           return mockConfig.teams ?? [];
+        }
+        if (cmd === 'list_templates') {
+          return mockConfig.templates ?? defaultTemplates;
         }
         if (cmd === 'run_match') {
           runMatchCalls.push(args);
@@ -538,23 +618,29 @@ export async function mockTauriTeams(
           }
           return response.team ?? defaultTeam;
         }
-        if (cmd === 'check_team') {
-          checkTeamCalls.push(args);
+        if (cmd === 'check_task_code') {
+          checkTaskCodeCalls.push(args);
           const responses =
-            mockConfig.checkTeam === undefined
+            mockConfig.checkTaskCode === undefined
               ? []
-              : Array.isArray(mockConfig.checkTeam)
-                ? mockConfig.checkTeam
-                : [mockConfig.checkTeam];
+              : Array.isArray(mockConfig.checkTaskCode)
+                ? mockConfig.checkTaskCode
+                : [mockConfig.checkTaskCode];
           const response =
             responses.length === 0
               ? { result: { errors: [], warnings: [] } }
-              : responses[Math.min(checkTeamIndex, responses.length - 1)];
-          const callIndex = checkTeamIndex;
-          checkTeamIndex += 1;
+              : responses[
+                  Math.min(checkTaskCodeIndex, responses.length - 1)
+                ];
+          const callIndex = checkTaskCodeIndex;
+          checkTaskCodeIndex += 1;
           if (response.deferred) {
             return new Promise((resolve, reject) => {
-              pendingCheckTeams[callIndex] = { resolve, reject, response };
+              pendingCheckTaskCodes[callIndex] = {
+                resolve,
+                reject,
+                response,
+              };
             });
           }
           if (response.error) {
@@ -572,7 +658,9 @@ export async function mockTauriTeams(
           const response =
             responses.length === 0
               ? {}
-              : responses[Math.min(skillBudgetRulesIndex, responses.length - 1)];
+              : responses[
+                  Math.min(skillBudgetRulesIndex, responses.length - 1)
+                ];
           skillBudgetRulesIndex += 1;
           if (response.error) {
             throw response.error;
@@ -731,7 +819,7 @@ export async function getGetTeamCalls(page: Page): Promise<unknown[]> {
   );
 }
 
-export async function isCheckTeamPending(
+export async function isCheckTaskCodePending(
   page: Page,
   index = 0,
 ): Promise<boolean> {
@@ -739,21 +827,24 @@ export async function isCheckTeamPending(
     ({ index }) =>
       (
         window as unknown as {
-          __tauriMock: { isCheckTeamPending(index: number): boolean };
+          __tauriMock: { isCheckTaskCodePending(index: number): boolean };
         }
-      ).__tauriMock.isCheckTeamPending(index),
+      ).__tauriMock.isCheckTaskCodePending(index),
     { index },
   );
 }
 
-export async function releaseCheckTeam(page: Page, index = 0): Promise<void> {
+export async function releaseCheckTaskCode(
+  page: Page,
+  index = 0,
+): Promise<void> {
   await page.evaluate(
     async ({ index }) => {
       (
         window as unknown as {
-          __tauriMock: { releaseCheckTeam(index: number): void };
+          __tauriMock: { releaseCheckTaskCode(index: number): void };
         }
-      ).__tauriMock.releaseCheckTeam(index);
+      ).__tauriMock.releaseCheckTaskCode(index);
       await Promise.resolve();
       await Promise.resolve();
     },
@@ -761,13 +852,13 @@ export async function releaseCheckTeam(page: Page, index = 0): Promise<void> {
   );
 }
 
-export async function getCheckTeamCalls(page: Page): Promise<unknown[]> {
+export async function getCheckTaskCodeCalls(page: Page): Promise<unknown[]> {
   return page.evaluate(() =>
     (
       window as unknown as {
-        __tauriMock: { getCheckTeamCalls(): unknown[] };
+        __tauriMock: { getCheckTaskCodeCalls(): unknown[] };
       }
-    ).__tauriMock.getCheckTeamCalls(),
+    ).__tauriMock.getCheckTaskCodeCalls(),
   );
 }
 

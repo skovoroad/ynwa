@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlayerHandlers, TeamDetails } from '../api/types';
+import type { PlayerTasks, TeamDetails } from '../api/types';
 import {
   GRID_COLUMNS,
   GRID_ROWS,
@@ -13,15 +13,16 @@ import {
   parseGridCell,
 } from './pitchModel';
 
-function makeHandlers(): PlayerHandlers {
+function makeTasks(): PlayerTasks {
+  const code = { kind: 'code' as const, code: 'decision: stop' };
   return {
-    i_have_ball: 'decision: stop',
-    ball_is_free: 'decision: stop',
-    team_has_ball: 'decision: stop',
-    opponent_has_ball: 'decision: stop',
-    i_have_set_piece: 'decision: stop',
-    team_has_set_piece: 'decision: stop',
-    opponent_has_set_piece: 'decision: stop',
+    i_have_ball: code,
+    ball_is_free: code,
+    team_has_ball: code,
+    opponent_has_ball: code,
+    i_have_set_piece: code,
+    team_has_set_piece: code,
+    opponent_has_set_piece: code,
   };
 }
 
@@ -52,7 +53,7 @@ function makePlayer(
     },
     play_positions: { basic: 'B5', attack: 'C6', defence: 'A4', ...options.play },
     set_piece_positions: setPiecePositions(options.setPieces),
-    handlers: makeHandlers(),
+    tasks: makeTasks(),
   };
 }
 

@@ -22,7 +22,6 @@ const LABEL_COLOR = 'rgba(138, 160, 181, 0.55)';
 const LABEL_HOVER_COLOR = '#34d399';
 const HOVER_COLUMN_COLOR = 'rgba(16, 185, 129, 0.08)';
 const HOVER_CELL_COLOR = 'rgba(16, 185, 129, 0.22)';
-const ERROR_COLOR = '#f87171';
 const BALL_COLOR = '#ffffff';
 
 export interface PitchMetrics {
@@ -45,7 +44,6 @@ export interface DrawTacticalPitchParams {
   team: TeamDetails;
   mode: PitchMode;
   selectedPlayerNumber: number;
-  errorPlayerNumbers: ReadonlySet<number>;
   hoverCell: GridCell | null;
 }
 
@@ -344,21 +342,6 @@ function drawMarker(
   ctx.restore();
 }
 
-function drawErrorDot(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number,
-): void {
-  ctx.save();
-  ctx.fillStyle = ERROR_COLOR;
-  ctx.fillRect(x + radius - 4, y - radius - 3, 7, 7);
-  ctx.strokeStyle = BACKGROUND_COLOR;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + radius - 4, y - radius - 3, 7, 7);
-  ctx.restore();
-}
-
 function drawArrow(
   ctx: CanvasRenderingContext2D,
   x1: number,
@@ -405,7 +388,6 @@ function drawPairMarkers(
   players: TeamPlayer[],
   mode: Extract<PitchMode, { kind: 'pair' }>,
   selectedPlayerNumber: number,
-  errorPlayerNumbers: ReadonlySet<number>,
 ): void {
   const isAttack = mode.tone === 'attack';
   const palette = isAttack
@@ -469,7 +451,6 @@ function drawPairMarkers(
       continue;
     }
     const selected = player.number === selectedPlayerNumber;
-    const hasError = errorPlayerNumbers.has(player.number);
     const point = cellToPx(metrics, baseCell.c, baseCell.r);
     const radius = selected ? baseRadius * 1.32 : baseRadius;
     if (selected) {
@@ -492,17 +473,10 @@ function drawPairMarkers(
           : isAttack
             ? '#133128'
             : '#0f2744',
-      hasError
-        ? ERROR_COLOR
-        : isAttack
-          ? '#34d399'
-          : '#38bdf8',
+      isAttack ? '#34d399' : '#38bdf8',
       selected ? (isAttack ? '#07140f' : '#e0f2fe') : '#e2eaf2',
       selected ? 12 : 10,
     );
-    if (hasError) {
-      drawErrorDot(ctx, point.x, point.y, radius);
-    }
   }
 }
 
@@ -512,7 +486,6 @@ function drawSetPieceMarkers(
   players: TeamPlayer[],
   mode: Extract<PitchMode, { kind: 'set_piece' }>,
   selectedPlayerNumber: number,
-  errorPlayerNumbers: ReadonlySet<number>,
 ): void {
   const isAttack = mode.tone === 'attack';
   const baseRadius = markerRadius(metrics);
@@ -527,7 +500,6 @@ function drawSetPieceMarkers(
       continue;
     }
     const selected = player.number === selectedPlayerNumber;
-    const hasError = errorPlayerNumbers.has(player.number);
     const point = cellToPx(metrics, cell.c, cell.r);
     const radius = selected ? baseRadius * 1.3 : baseRadius;
     if (selected) {
@@ -548,13 +520,10 @@ function drawSetPieceMarkers(
         : isAttack
           ? '#133128'
           : '#0f2744',
-      hasError ? ERROR_COLOR : isAttack ? '#34d399' : '#38bdf8',
+      isAttack ? '#34d399' : '#38bdf8',
       selected ? (isAttack ? '#07140f' : '#e0f2fe') : '#e2eaf2',
       selected ? 12 : 10,
     );
-    if (hasError) {
-      drawErrorDot(ctx, point.x, point.y, radius);
-    }
   }
 }
 
@@ -563,13 +532,7 @@ export function drawTacticalPitch(
   metrics: PitchMetrics,
   params: DrawTacticalPitchParams,
 ): void {
-  const {
-    team,
-    mode,
-    selectedPlayerNumber,
-    errorPlayerNumbers,
-    hoverCell,
-  } = params;
+  const { team, mode, selectedPlayerNumber, hoverCell } = params;
   if (metrics.cell < 1) {
     return;
   }
@@ -598,16 +561,8 @@ export function drawTacticalPitch(
       players,
       mode,
       selectedPlayerNumber,
-      errorPlayerNumbers,
     );
   } else {
-    drawSetPieceMarkers(
-      ctx,
-      metrics,
-      players,
-      mode,
-      selectedPlayerNumber,
-      errorPlayerNumbers,
-    );
+    drawSetPieceMarkers(ctx, metrics, players, mode, selectedPlayerNumber);
   }
 }

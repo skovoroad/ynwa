@@ -23,17 +23,17 @@
   interface Props {
     team: TeamDetails;
     selectedPlayerNumber: number;
-    errorPlayerNumbers: ReadonlySet<number>;
     onSelectPlayer: (playerNumber: number) => void;
-    onPositionsChange: (team: TeamDetails) => void;
+    onPositionsPreview: (team: TeamDetails) => void;
+    onPositionsCommit: (team: TeamDetails) => void;
   }
 
   let {
     team,
     selectedPlayerNumber,
-    errorPlayerNumbers,
     onSelectPlayer,
-    onPositionsChange,
+    onPositionsPreview,
+    onPositionsCommit,
   }: Props = $props();
 
   let activeModeId = $state<PitchModeId>('play_attack');
@@ -46,6 +46,8 @@
     playerNumber: number;
     field: string;
     source: PositionSource;
+    initialValue: string;
+    latestTeam: TeamDetails;
   } | null = null;
 
   let activeMode = $derived<PitchMode>(
@@ -109,7 +111,6 @@
       team,
       mode: activeMode,
       selectedPlayerNumber,
-      errorPlayerNumbers,
       hoverCell,
     });
   }
@@ -118,7 +119,6 @@
     void team;
     void activeMode;
     void selectedPlayerNumber;
-    void errorPlayerNumbers;
     void hoverCell;
     void metrics;
     void canvasEl;
@@ -177,9 +177,33 @@
       playerNumber: hit.playerNumber,
       field: hit.field,
       source: activeMode.kind === 'pair' ? 'play' : 'set_piece',
+      initialValue: positionValue(
+        team,
+        hit.playerNumber,
+        activeMode.kind === 'pair' ? 'play' : 'set_piece',
+        hit.field,
+      ),
+      latestTeam: team,
     };
     onSelectPlayer(hit.playerNumber);
     capturePointer(event.pointerId);
+  }
+
+  function positionValue(
+    targetTeam: TeamDetails,
+    playerNumber: number,
+    source: PositionSource,
+    field: string,
+  ): string {
+    const player = targetTeam.players.find(
+      (candidate) => candidate.number === playerNumber,
+    );
+    if (!player) {
+      return '';
+    }
+    return source === 'play'
+      ? (player.play_positions[field] ?? '')
+      : (player.set_piece_positions[field] ?? '');
   }
 
   function handlePointerMove(event: PointerEvent) {
@@ -196,20 +220,31 @@
       return;
     }
     const updated = movePlayerPosition(
-      team,
+      dragTarget.latestTeam,
       dragTarget.playerNumber,
       dragTarget.source,
       dragTarget.field,
       cell,
     );
-    if (updated !== team) {
-      onPositionsChange(updated);
+    if (updated !== dragTarget.latestTeam) {
+      dragTarget.latestTeam = updated;
+      onPositionsPreview(updated);
     }
   }
 
   function handlePointerEnd(event: PointerEvent) {
-    if (dragTarget) {
+    const target = dragTarget;
+    if (target) {
       releasePointer(event.pointerId);
+      const finalValue = positionValue(
+        target.latestTeam,
+        target.playerNumber,
+        target.source,
+        target.field,
+      );
+      if (finalValue !== target.initialValue) {
+        onPositionsCommit(target.latestTeam);
+      }
     }
     dragTarget = null;
   }
@@ -241,7 +276,7 @@
       selectedPlayerNumber,
     );
     if (updated !== team) {
-      onPositionsChange(updated);
+      onPositionsCommit(updated);
     }
   }
 
@@ -361,13 +396,6 @@
           onclick={handleTakerBadgeClick}
         >
           {messages.editor.pitch.takerBadge(takerNumber ?? 0)}
-          {#if takerNumber !== null && errorPlayerNumbers.has(takerNumber)}
-            <span
-              class="pitch-taker-error-dot"
-              data-testid="pitch-taker-error-dot"
-              aria-hidden="true"
-            ></span>
-          {/if}
         </button>
         <button
           type="button"

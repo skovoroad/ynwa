@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerHandlers, TeamDetails, TeamPlayer } from '../api/types';
+import type { PlayerTasks, TeamDetails, TeamPlayer } from '../api/types';
 import { messages } from '../i18n';
 import {
   ON_BALL_REQUIRED_KEYS,
@@ -14,15 +14,16 @@ import {
 import { cellToPx, computePitchMetrics } from '../editor/pitchRenderer';
 import TacticalPitchPane from './TacticalPitchPane.svelte';
 
-function makeHandlers(): PlayerHandlers {
+function makeTasks(): PlayerTasks {
+  const code = { kind: 'code' as const, code: 'decision: stop' };
   return {
-    i_have_ball: 'decision: stop',
-    ball_is_free: 'decision: stop',
-    team_has_ball: 'decision: stop',
-    opponent_has_ball: 'decision: stop',
-    i_have_set_piece: 'decision: stop',
-    team_has_set_piece: 'decision: stop',
-    opponent_has_set_piece: 'decision: stop',
+    i_have_ball: code,
+    ball_is_free: code,
+    team_has_ball: code,
+    opponent_has_ball: code,
+    i_have_set_piece: code,
+    team_has_set_piece: code,
+    opponent_has_set_piece: code,
   };
 }
 
@@ -53,7 +54,7 @@ function makePlayers(): TeamPlayer[] {
             : formatGridCell({ c: number + 1, r: number + 10 }),
         ]),
       ),
-      handlers: makeHandlers(),
+      tasks: makeTasks(),
     };
   });
 }
@@ -118,9 +119,9 @@ function baseProps(overrides: Record<string, unknown> = {}) {
   return {
     team: makeTeam(),
     selectedPlayerNumber: 1,
-    errorPlayerNumbers: new Set<number>(),
     onSelectPlayer: vi.fn(),
-    onPositionsChange: vi.fn(),
+    onPositionsPreview: vi.fn(),
+    onPositionsCommit: vi.fn(),
     ...overrides,
   };
 }
@@ -238,7 +239,7 @@ describe('TacticalPitchPane', () => {
   });
 
   it.each(['pointerUp', 'pointerCancel'] as const)(
-    'drags a marker snapped to a new grid cell and emits updated TeamDetails on %s',
+    'previews a marker drag live and commits once on %s',
     async (endEvent) => {
       const props = baseProps({ selectedPlayerNumber: 1 });
       const view = render(TacticalPitchPane, props);
@@ -246,16 +247,27 @@ describe('TacticalPitchPane', () => {
 
       await pointerAt(canvas, 'pointerDown', { c: 3, r: 5 });
       expect(props.onSelectPlayer).toHaveBeenCalledWith(3);
+      expect(props.onPositionsPreview).not.toHaveBeenCalled();
+      expect(props.onPositionsCommit).not.toHaveBeenCalled();
 
       await pointerAt(canvas, 'pointerMove', { c: 7, r: 20 });
-      expect(props.onPositionsChange).toHaveBeenCalledTimes(1);
-      const updated = props.onPositionsChange.mock.calls[0][0] as TeamDetails;
-      const player = updated.players.find((candidate) => candidate.number === 3)!;
-      expect(player.play_positions.basic).toBe('G20');
+      expect(props.onPositionsPreview).toHaveBeenCalledTimes(1);
+      expect(props.onPositionsCommit).not.toHaveBeenCalled();
+      const previewed = props.onPositionsPreview.mock.calls[0][0] as TeamDetails;
+      const delayedPlayer = previewed.players.find((candidate) => candidate.number === 3)!;
+      expect(delayedPlayer.play_positions.basic).toBe('G20');
 
       await pointerAt(canvas, endEvent, { c: 7, r: 20 });
+      expect(props.onPositionsCommit).toHaveBeenCalledTimes(1);
+      const committed = props.onPositionsCommit.mock.calls[0][0] as TeamDetails;
+      expect(
+        committed.players.find((candidate) => candidate.number === 3)!.play_positions
+          .basic,
+      ).toBe('G20');
+
       await pointerAt(canvas, 'pointerMove', { c: 8, r: 21 });
-      expect(props.onPositionsChange).toHaveBeenCalledTimes(1);
+      expect(props.onPositionsPreview).toHaveBeenCalledTimes(1);
+      expect(props.onPositionsCommit).toHaveBeenCalledTimes(1);
       view.unmount();
     },
   );
@@ -269,11 +281,15 @@ describe('TacticalPitchPane', () => {
     await pointerAt(canvas, 'pointerDown', { c: 14, r: 23 });
     await pointerAt(canvas, 'pointerMove', { c: 10, r: 30 });
 
-    expect(props.onPositionsChange).toHaveBeenCalledTimes(1);
-    const updated = props.onPositionsChange.mock.calls[0][0] as TeamDetails;
+    expect(props.onPositionsPreview).toHaveBeenCalledTimes(1);
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
+    const updated = props.onPositionsPreview.mock.calls[0][0] as TeamDetails;
     const player = updated.players.find((candidate) => candidate.number === 3)!;
     expect(player.play_positions.attack).toBe('J30');
     expect(player.play_positions.basic).toBe('C5');
+
+    await pointerAt(canvas, 'pointerUp', { c: 10, r: 30 });
+    expect(props.onPositionsCommit).toHaveBeenCalledTimes(1);
     view.unmount();
   });
 
@@ -311,8 +327,8 @@ describe('TacticalPitchPane', () => {
 
     await fireEvent.click(screen.getByTestId('pitch-assign-taker-btn'));
 
-    expect(props.onPositionsChange).toHaveBeenCalledTimes(1);
-    const updated = props.onPositionsChange.mock.calls[0][0] as TeamDetails;
+    expect(props.onPositionsCommit).toHaveBeenCalledTimes(1);
+    const updated = props.onPositionsCommit.mock.calls[0][0] as TeamDetails;
     expect(
       updated.players.find((player) => player.number === 9)!
         .set_piece_positions['kick off own'],
@@ -328,24 +344,6 @@ describe('TacticalPitchPane', () => {
     view.unmount();
   });
 
-  it('shows an error badge on the taker slot when the taker has handler errors', async () => {
-    const view = render(
-      TacticalPitchPane,
-      baseProps({ errorPlayerNumbers: new Set([1]) }),
-    );
-    await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
-
-    expect(screen.getByTestId('pitch-taker-error-dot')).toBeTruthy();
-    view.unmount();
-
-    const clean = render(
-      TacticalPitchPane,
-      baseProps({ errorPlayerNumbers: new Set([9]) }),
-    );
-    await fireEvent.click(screen.getByTestId('pitch-mode-kick_off_own'));
-    expect(screen.queryByTestId('pitch-taker-error-dot')).toBeNull();
-    clean.unmount();
-  });
 });
 
 describe('TacticalPitchPane extended coverage', () => {
@@ -415,8 +413,9 @@ describe('TacticalPitchPane extended coverage', () => {
     expect(props.onSelectPlayer).toHaveBeenCalledWith(2);
     await pointerAt(canvas, 'pointerMove', { c: 6, r: 15 });
 
-    expect(props.onPositionsChange).toHaveBeenCalledTimes(1);
-    const updated = props.onPositionsChange.mock.calls[0][0] as TeamDetails;
+    expect(props.onPositionsPreview).toHaveBeenCalledTimes(1);
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
+    const updated = props.onPositionsPreview.mock.calls[0][0] as TeamDetails;
     expect(
       updated.players.find((player) => player.number === 2)!
         .set_piece_positions['kick off own'],
@@ -428,7 +427,8 @@ describe('TacticalPitchPane extended coverage', () => {
     await pointerAt(canvas, 'pointerUp', { c: 6, r: 15 });
 
     props.onSelectPlayer.mockClear();
-    props.onPositionsChange.mockClear();
+    props.onPositionsPreview.mockClear();
+    props.onPositionsCommit.mockClear();
     await fireEvent.click(screen.getByTestId('pitch-taker-badge'));
     expect(props.onSelectPlayer).toHaveBeenCalledWith(1);
 
@@ -436,7 +436,8 @@ describe('TacticalPitchPane extended coverage', () => {
     await pointerAt(canvas, 'pointerDown', empty);
     expect(props.onSelectPlayer).toHaveBeenCalledTimes(1);
     await pointerAt(canvas, 'pointerMove', empty);
-    expect(props.onPositionsChange).not.toHaveBeenCalled();
+    expect(props.onPositionsPreview).not.toHaveBeenCalled();
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
     await pointerAt(canvas, 'pointerUp', empty);
     view.unmount();
   });
@@ -449,12 +450,13 @@ describe('TacticalPitchPane extended coverage', () => {
     await pointerAt(canvas, 'pointerDown', { c: 23, r: 37 });
     expect(props.onSelectPlayer).not.toHaveBeenCalled();
     await pointerAt(canvas, 'pointerMove', { c: 12, r: 20 });
-    expect(props.onPositionsChange).not.toHaveBeenCalled();
+    expect(props.onPositionsPreview).not.toHaveBeenCalled();
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
     await fireEvent.pointerLeave(canvas);
     await tick();
 
     expect(props.onSelectPlayer).not.toHaveBeenCalled();
-    expect(props.onPositionsChange).not.toHaveBeenCalled();
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
     view.unmount();
   });
 
@@ -475,8 +477,10 @@ describe('TacticalPitchPane extended coverage', () => {
 
     await pointerAt(canvas, 'pointerDown', { c: 2, r: 4 });
     await pointerAt(canvas, 'pointerMove', { c: 2, r: 4 });
-    expect(props.onPositionsChange).not.toHaveBeenCalled();
+    expect(props.onPositionsPreview).not.toHaveBeenCalled();
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
     await pointerAt(canvas, 'pointerUp', { c: 2, r: 4 });
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
 
     expect(setCapture).toHaveBeenCalledTimes(1);
     expect(releaseCapture).toHaveBeenCalledTimes(1);
@@ -502,8 +506,10 @@ describe('TacticalPitchPane extended coverage', () => {
 
     await pointerAt(canvas, 'pointerDown', { c: 2, r: 4 });
     await pointerAt(canvas, 'pointerMove', { c: 5, r: 4 });
-    expect(props.onPositionsChange).toHaveBeenCalledTimes(1);
+    expect(props.onPositionsPreview).toHaveBeenCalledTimes(1);
+    expect(props.onPositionsCommit).not.toHaveBeenCalled();
     await pointerAt(canvas, 'pointerUp', { c: 5, r: 4 });
+    expect(props.onPositionsCommit).toHaveBeenCalledTimes(1);
     view.unmount();
   });
 

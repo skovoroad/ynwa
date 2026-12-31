@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkTeam, runMatch } from './simulation';
+import { checkTaskCode, runMatch } from './simulation';
 import type {
-  CheckTeamRequest,
-  CheckTeamResult,
+  CheckTaskCodeRequest,
+  CheckTaskCodeResult,
   MatchReplay,
 } from './types';
 
@@ -73,30 +73,17 @@ describe('runMatch', () => {
   });
 });
 
-function sampleCheckRequest(): CheckTeamRequest {
+function sampleCheckRequest(): CheckTaskCodeRequest {
   return {
-    players: [
-      {
-        number: 1,
-        handlers: {
-          i_have_ball: 'decision: stop',
-          ball_is_free: 'decision: stop',
-          team_has_ball: 'decision: stop',
-          opponent_has_ball: 'decision: stop',
-          i_have_set_piece: 'decision: stop',
-          team_has_set_piece: 'decision: stop',
-          opponent_has_set_piece: 'decision: stop',
-        },
-      },
-    ],
+    code: 'decision: stop',
+    player_number: 1,
   };
 }
 
-function sampleCheckResult(): CheckTeamResult {
+function sampleCheckResult(): CheckTaskCodeResult {
   return {
     errors: [
       {
-        location: { player: 1, handler: 'i_have_ball' },
         severity: 'error',
         line: 2,
         col: 5,
@@ -105,7 +92,6 @@ function sampleCheckResult(): CheckTeamResult {
     ],
     warnings: [
       {
-        location: { player: 9, handler: 'ball_is_free' },
         severity: 'warning',
         line: 1,
         col: 1,
@@ -115,67 +101,69 @@ function sampleCheckResult(): CheckTeamResult {
   };
 }
 
-describe('checkTeam', () => {
+describe('checkTaskCode', () => {
   beforeEach(() => {
     invokeMock.mockReset();
   });
 
-  it('invokes check_team once with the request payload and returns typed diagnostics', async () => {
+  it('invokes check_task_code once with the request payload and returns typed diagnostics', async () => {
     const request = sampleCheckRequest();
     const result = sampleCheckResult();
     invokeMock.mockResolvedValue(result);
 
-    await expect(checkTeam(request)).resolves.toEqual(result);
+    await expect(checkTaskCode(request)).resolves.toEqual(result);
     expect(invokeMock).toHaveBeenCalledTimes(1);
-    expect(invokeMock).toHaveBeenCalledWith('check_team', { request });
+    expect(invokeMock).toHaveBeenCalledWith('check_task_code', { request });
   });
 
-  it.each<[string, CheckTeamResult]>([
+  it.each<[string, CheckTaskCodeRequest, CheckTaskCodeResult]>([
     [
-      'handler error',
+      'player-less request',
+      { code: 'decision: stop', player_number: null },
+      { errors: [], warnings: [] },
+    ],
+    [
+      'compiler error',
+      { code: 'decision: bogus_action', player_number: 3 },
       {
         errors: [
           {
-            location: { player: 3, handler: 'i_have_ball' },
             severity: 'error',
             line: 1,
-            col: 1,
-            message: 'syntax error',
+            col: 11,
+            message: 'error at 1:11: unknown action',
           },
         ],
         warnings: [],
       },
     ],
     [
-      'handler warning',
+      'compiler warning',
+      { code: 'let unused = 5\ndecision: stop', player_number: 7 },
       {
         errors: [],
         warnings: [
           {
-            location: {
-              player: 7,
-              handler: 'team_has_set_piece',
-            },
             severity: 'warning',
-            line: 3,
-            col: 9,
-            message: 'unused variable',
+            line: 1,
+            col: 5,
+            message: 'warning at 1:5: unused variable',
           },
         ],
       },
     ],
-  ])('preserves %s diagnostics unchanged', async (_label, result) => {
-    const request = sampleCheckRequest();
+  ])('preserves %s diagnostics unchanged', async (_label, request, result) => {
     invokeMock.mockResolvedValue(result);
 
-    await expect(checkTeam(request)).resolves.toEqual(result);
-    expect(invokeMock).toHaveBeenCalledWith('check_team', { request });
+    await expect(checkTaskCode(request)).resolves.toEqual(result);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledWith('check_task_code', { request });
   });
 
   it('propagates structured and unstructured errors unchanged', async () => {
     const request = sampleCheckRequest();
     const failures: unknown[] = [
-      { code: 'INVALID_INPUT', message: 'invalid roster' },
+      { code: 'INVALID_INPUT', message: 'invalid player number' },
       { code: 'SIMULATION_ERROR', message: 'compiler crashed' },
       { code: 'STORAGE_ERROR', message: 'disk full' },
       { code: 'UNKNOWN_CODE', message: 'unexpected' },
@@ -186,8 +174,9 @@ describe('checkTeam', () => {
       invokeMock.mockReset();
       invokeMock.mockRejectedValue(failure);
 
-      await expect(checkTeam(request)).rejects.toBe(failure);
-      expect(invokeMock).toHaveBeenCalledWith('check_team', { request });
+      await expect(checkTaskCode(request)).rejects.toBe(failure);
+      expect(invokeMock).toHaveBeenCalledTimes(1);
+      expect(invokeMock).toHaveBeenCalledWith('check_task_code', { request });
     }
   });
 });

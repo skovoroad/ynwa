@@ -23,7 +23,7 @@ export const footballScriptEditorTheme = EditorView.theme(
     '&': {
       height: '100%',
       color: '#b3c7ba',
-      backgroundColor: '#080d0b',
+      backgroundColor: '#0b1118',
       fontSize: '13px',
     },
     '&.cm-focused': {
@@ -43,7 +43,7 @@ export const footballScriptEditorTheme = EditorView.theme(
       padding: '0 14px 0 8px',
     },
     '.cm-gutters': {
-      backgroundColor: '#080d0b',
+      backgroundColor: '#0b1118',
       color: '#526b5c',
       border: 'none',
       borderRight: '1px solid var(--hairline)',

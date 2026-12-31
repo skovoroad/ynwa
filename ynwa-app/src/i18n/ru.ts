@@ -45,9 +45,6 @@ export const ru = {
     },
   },
   editor: {
-    check: 'Проверить',
-    save: 'Сохранить',
-    revert: 'Отменить',
     back: 'Назад',
     pitch: {
       modeBarLabel: 'Режим расстановки',
@@ -75,9 +72,9 @@ export const ru = {
         `Назначить #${String(number).padStart(2, '0')}`,
       oppSetPieceCaption: 'Чужой стандарт · все 11 на позициях',
     },
-    code: {
-      playTab: 'Игра',
-      setPiecesTab: 'Стандарты',
+    tasks: {
+      playTabTitle: (number: number) => `Задания игрока №${number}`,
+      setpieceTabTitle: (number: number) => `Стандарты игрока №${number}`,
       handlers: {
         i_have_ball: 'Владею мячом',
         ball_is_free: 'Свободный мяч',
@@ -87,14 +84,32 @@ export const ru = {
         team_has_set_piece: 'Стандарт своей команды',
         opponent_has_set_piece: 'Стандарт соперника',
       },
+      changeTask: 'Изменить задание',
+      templateBadge: 'Шаблон',
+      codeBadge: 'Код',
+      missingTemplate: (templateId: string) =>
+        `Шаблон не найден: ${templateId}`,
+      codePrefix: '[Код]',
       emptyPreview: '(пусто)',
+    },
+    taskPicker: {
+      title: 'Изменить задание',
+      templateTab: 'Выбор шаблона',
+      codeTab: 'Прямой код',
+      filterPlay: 'Игра',
+      filterSetPiece: 'Стандарт',
+      filterAll: 'Все',
+      currentBadge: 'текущий',
+      description: 'Описание',
+      codePreview: 'Код',
+      confirmTemplate: 'Выбрать',
+      copyTemplate: 'Взять код текущего шаблона',
+      check: 'Проверить',
+      apply: 'Применить',
       errorsHeader: 'Ошибки компиляции',
       cleanStatus: 'Ошибок нет',
-      diagnostic: {
-        line: (line: number) => `стр. ${line}`,
-        player: (number: number) =>
-          `Игрок #${String(number).padStart(2, '0')}`,
-      },
+      diagnosticLine: (line: number) => `стр. ${line}`,
+      close: 'Закрыть',
     },
     skills: {
       sectionTitle: (playerNumber: number) =>
@@ -102,7 +117,6 @@ export const ru = {
       teamBudget: 'Бюджет команды',
       unlimited: 'Без ограничений',
       remaining: (points: number) => `Свободно: ${points}`,
-      overBudget: (points: number) => `Перерасход: +${points}`,
       items: {
         speed_rate: { name: 'Скорость' },
         reaction_rate: { name: 'Реакция' },
@@ -116,10 +130,6 @@ export const ru = {
     expandInspector: 'Развернуть правую панель',
     errorTitle: 'Ошибка редактора',
     errorClose: 'Закрыть',
-    revertConfirmTitle: 'Отменить изменения?',
-    revertConfirmMessage: 'Несохранённые изменения будут потеряны.',
-    revertConfirm: 'Отменить',
-    revertCancel: 'Отмена',
     exitConfirmTitle: 'Выйти из редактора?',
     exitConfirmMessage: 'Несохранённые изменения будут потеряны.',
     exitConfirm: 'Выйти',

@@ -1,4 +1,5 @@
 import type { TeamDetails } from '../api/types';
+import { cloneTeam } from './session';
 
 export const GRID_COLUMNS = 26;
 export const GRID_ROWS = 40;
@@ -190,19 +191,7 @@ export function formatGridCell(cell: GridCell): string {
 }
 
 function cloneTeamDetails(team: TeamDetails): TeamDetails {
-  return {
-    team_id: team.team_id,
-    display_name: team.display_name,
-    skill_budget: team.skill_budget,
-    players: team.players.map((player) => ({
-      number: player.number,
-      name: player.name,
-      static_attributes: { ...player.static_attributes },
-      play_positions: { ...player.play_positions },
-      set_piece_positions: { ...player.set_piece_positions },
-      handlers: { ...player.handlers },
-    })),
-  };
+  return cloneTeam(team);
 }
 
 export function findSetPieceTaker(

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  CheckTeamRequest,
-  CheckTeamResult,
+  CheckTaskCodeRequest,
+  CheckTaskCodeResult,
   MatchReplay,
 } from './types';
 
@@ -14,8 +14,8 @@ export async function runMatch(
   });
 }
 
-export async function checkTeam(
-  request: CheckTeamRequest,
-): Promise<CheckTeamResult> {
-  return invoke<CheckTeamResult>('check_team', { request });
+export async function checkTaskCode(
+  request: CheckTaskCodeRequest,
+): Promise<CheckTaskCodeResult> {
+  return invoke<CheckTaskCodeResult>('check_task_code', { request });
 }

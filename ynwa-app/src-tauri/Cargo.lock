@@ -4194,6 +4194,7 @@ dependencies = [
  "ynwa-recording",
  "ynwa-replay-format",
  "ynwa-repository",
+ "ynwa-tasks",
 ]
 
 [[package]]

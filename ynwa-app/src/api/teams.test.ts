@@ -100,14 +100,36 @@ function sampleTeam(): TeamDetails {
         },
         play_positions: { basic: 'K1' },
         set_piece_positions: { 'kick off own': 'on_ball' },
-        handlers: {
-          i_have_ball: 'decision: shoot_to_goal',
-          ball_is_free: 'decision: chase_ball',
-          team_has_ball: 'decision: run_to attack_position',
-          opponent_has_ball: 'decision: defend',
-          i_have_set_piece: 'decision: pass_to teammate 9',
-          team_has_set_piece: 'decision: run_to attack_position',
-          opponent_has_set_piece: 'decision: defend',
+        tasks: {
+          i_have_ball: {
+            kind: 'template',
+            template_id: 'press_or_attack',
+            params: { press_count: '5' },
+          },
+          ball_is_free: { kind: 'code', code: 'decision: chase_ball' },
+          team_has_ball: {
+            kind: 'template',
+            template_id: 'run_to_attack',
+            params: {},
+          },
+          opponent_has_ball: {
+            kind: 'template',
+            template_id: 'press_or_defend',
+            params: {},
+          },
+          i_have_set_piece: {
+            kind: 'template',
+            template_id: 'set_piece_default_kick',
+            params: {},
+          },
+          team_has_set_piece: {
+            kind: 'code',
+            code: 'decision: run_to attack_position',
+          },
+          opponent_has_set_piece: {
+            kind: 'code',
+            code: 'decision: run_to defence_position',
+          },
         },
       },
     ],

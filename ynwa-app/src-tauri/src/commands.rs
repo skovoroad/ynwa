@@ -3,8 +3,8 @@ use ynwa_replay_format::MatchReplay;
 
 use crate::config::AppState;
 use crate::dto::{
-    ApiErrorDto, CheckTeamRequestDto, CheckTeamResultDto, RunMatchRequestDto, SaveTeamRequestDto,
-    SkillBudgetRulesDto, TeamDetailsDto, TeamSummaryDto,
+    ApiErrorDto, CheckTaskCodeRequestDto, CheckTaskCodeResultDto, RunMatchRequestDto,
+    SaveTeamRequestDto, SkillBudgetRulesDto, TaskTemplateDto, TeamDetailsDto, TeamSummaryDto,
 };
 
 #[tauri::command]
@@ -99,22 +99,40 @@ pub(crate) async fn get_skill_budget_rules_for_state(
 }
 
 #[tauri::command]
-pub async fn check_team(
-    request: CheckTeamRequestDto,
+pub async fn list_templates(
     state: tauri::State<'_, AppState>,
-) -> Result<CheckTeamResultDto, ApiErrorDto> {
-    check_team_for_state(&state, request).await
+) -> Result<Vec<TaskTemplateDto>, ApiErrorDto> {
+    list_templates_for_state(&state).await
 }
 
-pub(crate) async fn check_team_for_state(
+pub(crate) async fn list_templates_for_state(
     state: &AppState,
-    request: CheckTeamRequestDto,
-) -> Result<CheckTeamResultDto, ApiErrorDto> {
+) -> Result<Vec<TaskTemplateDto>, ApiErrorDto> {
+    state
+        .template_service
+        .list_templates()
+        .await
+        .map(|templates| templates.into_iter().map(TaskTemplateDto::from).collect())
+        .map_err(ApiErrorDto::from)
+}
+
+#[tauri::command]
+pub async fn check_task_code(
+    request: CheckTaskCodeRequestDto,
+    state: tauri::State<'_, AppState>,
+) -> Result<CheckTaskCodeResultDto, ApiErrorDto> {
+    check_task_code_for_state(&state, request).await
+}
+
+pub(crate) async fn check_task_code_for_state(
+    state: &AppState,
+    request: CheckTaskCodeRequestDto,
+) -> Result<CheckTaskCodeResultDto, ApiErrorDto> {
     state
         .simulation_service
-        .check_team(request.into())
+        .check_task_code(request.into())
         .await
-        .map(CheckTeamResultDto::from)
+        .map(CheckTaskCodeResultDto::from)
         .map_err(ApiErrorDto::from)
 }
 

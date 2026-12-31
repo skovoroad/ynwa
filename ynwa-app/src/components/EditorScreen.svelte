@@ -5,10 +5,13 @@
     getTeam,
     saveTeam,
   } from '../api/teams';
-  import { checkTeam } from '../api/simulation';
+  import { listTemplates } from '../api/templates';
   import type {
-    CheckTeamResult,
+    HandlerId,
     SkillBudgetRules,
+    Task,
+    TaskGroup,
+    TaskTemplate,
     TeamDetails,
     TeamSummary,
   } from '../api/types';
@@ -18,38 +21,23 @@
     COLLAPSED_RAIL_WIDTH,
     LEFT_PANE_DEFAULT_WIDTH,
     RIGHT_PANE_DEFAULT_WIDTH,
-    SPLITTER_WIDTH,
     clampLeftPaneWidth,
     clampPaneWidthsForViewport,
     clampRightPaneWidth,
   } from '../editor/layout';
+  import { cloneTeam, type EditorPaneContext } from '../editor/session';
   import {
-    applyCheckFailure,
-    applyCheckResult,
-    applyRevert,
-    applySaveSuccess,
-    cloneTeam,
-    getErrorPlayerNumbers,
-    markCodeEdited,
-    markPositionsEdited,
-    markSkillsEdited,
-    toCheckTeamRequest,
-    type CheckButtonState,
-    type EditorPaneContext,
-    type EditorSessionState,
-  } from '../editor/session';
-  import {
-    getTeamSkillCost,
-    updatePlayerSkill,
-    type SkillId,
-  } from '../editor/skillsModel';
-  import type { HelpSectionId } from '../i18n/docs/types';
-  import CodeEditorPane from './CodeEditorPane.svelte';
+    createAutoSaveController,
+    type AutoSaveController,
+  } from '../editor/autoSave';
+  import { updatePlayerSkill, type SkillId } from '../editor/skillsModel';
+  import { updatePlayerTask } from '../editor/tasksModel';
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
-  import HelpInspectorSections from './HelpInspectorSections.svelte';
   import SkillsInspectorPane from './SkillsInspectorPane.svelte';
   import TacticalPitchPane from './TacticalPitchPane.svelte';
+  import TaskPickerModal from './TaskPickerModal.svelte';
+  import TasksEditorPane from './TasksEditorPane.svelte';
 
   interface Props {
     team: TeamSummary;
@@ -59,32 +47,37 @@
     rightPane?: Snippet<[EditorPaneContext]>;
   }
 
+  interface TaskPickerState {
+    playerNumber: number;
+    handlerId: HandlerId;
+    slotGroup: TaskGroup;
+    currentTask: Task;
+  }
+
   let { team, onexit, leftPane, centerPane, rightPane }: Props = $props();
 
-  let loading = $state(true);
-  let saving = $state(false);
-  let session = $state.raw<EditorSessionState | null>(null);
+  let draftTeam = $state.raw<TeamDetails | null>(null);
   let budgetRules = $state<SkillBudgetRules | null>(null);
+  let templates = $state<TaskTemplate[]>([]);
   let selectedPlayerNumber = $state(1);
   let leftWidth = $state(LEFT_PANE_DEFAULT_WIDTH);
   let rightWidth = $state(RIGHT_PANE_DEFAULT_WIDTH);
   let rightPanelOpen = $state(true);
-  let openHelpIds = $state<HelpSectionId[]>([]);
   let workspaceWidth = $state(0);
   let dragging = $state<'left' | 'right' | null>(null);
   let errorModal = $state<{
     kind: 'load' | 'check' | 'save';
     message: string;
   } | null>(null);
-  let revertConfirmOpen = $state(false);
   let exitConfirmOpen = $state(false);
+  let taskPicker = $state<TaskPickerState | null>(null);
   let workspaceEl = $state<HTMLElement | undefined>(undefined);
 
   let loadSeq = 0;
-  let checkSeq = 0;
-  let saveSeq = 0;
   let active = true;
   let resizeObserver: ResizeObserver | null = null;
+  let autoSave: AutoSaveController | null = null;
+  let flushPendingParamEdits: (() => void) | undefined;
   let dragState: {
     kind: 'left' | 'right';
     startX: number;
@@ -93,80 +86,41 @@
     workspace: number;
   } | null = null;
 
-  let teamName = $derived(session?.draftTeam.display_name ?? team.display_name);
-  let actionsRightInset = $derived(rightWidth + SPLITTER_WIDTH);
-  let checkState = $derived<CheckButtonState>(session?.checkState ?? 'idle');
-  let checkDisabled = $derived(
-    loading ||
-      !session ||
-      session.checkState === 'checking' ||
-      session.checkState === 'ok' ||
-      session.checkState === 'error',
-  );
-  let skillBudget = $derived(session?.draftTeam.skill_budget ?? null);
-  let teamSkillCost = $derived(
-    session && budgetRules
-      ? getTeamSkillCost(session.draftTeam.players, budgetRules)
-      : 0,
-  );
-  let overBudget = $derived(
-    session !== null &&
-      budgetRules !== null &&
-      skillBudget !== null &&
-      teamSkillCost > skillBudget,
-  );
-  let overflow = $derived(
-    overBudget && skillBudget !== null ? teamSkillCost - skillBudget : 0,
-  );
-  let saveDisabled = $derived(
-    loading || !session || saving || !session.isDirty || overBudget,
-  );
-  let revertDisabled = $derived(
-    loading || !session || saving || !session.isDirty,
-  );
-  let errorPlayerNumbers = $derived<ReadonlySet<number>>(
-    getErrorPlayerNumbers(session?.diagnostics ?? null),
-  );
+  let teamName = $derived(draftTeam?.display_name ?? team.display_name);
   let paneContext = $derived<EditorPaneContext | null>(
-    session
+    draftTeam
       ? {
-          team: session.draftTeam,
+          team: draftTeam,
           selectedPlayerNumber,
-          errorPlayerNumbers,
-          diagnostics: session.diagnostics,
-          checkState: session.checkState,
           onSelectPlayer: handleSelectPlayer,
-          onPositionsChange: handlePositionsChange,
-          onCodeChange: handleCodeChange,
+          onPositionsPreview: handlePositionsPreview,
+          onPositionsCommit: handlePositionsCommit,
+          onTaskChange: handleTaskChange,
         }
       : null,
   );
 
+  function registerFlush(flush: () => void) {
+    flushPendingParamEdits = flush;
+  }
+
   function loadTeam() {
     const seq = ++loadSeq;
-    loading = true;
-    Promise.all([getTeam(team.team_id), getSkillBudgetRules()])
-      .then(([loaded, rules]) => {
+    Promise.all([getTeam(team.team_id), getSkillBudgetRules(), listTemplates()])
+      .then(([loaded, rules, loadedTemplates]) => {
         if (!active || seq !== loadSeq) {
           return;
         }
         selectedPlayerNumber = 1;
-        budgetRules = rules ?? null;
-        session = {
-          savedTeam: cloneTeam(loaded),
-          draftTeam: cloneTeam(loaded),
-          isDirty: false,
-          checkState: 'idle',
-          diagnostics: null,
-        };
-        loading = false;
-        void runCheck();
+        draftTeam = cloneTeam(loaded);
+        budgetRules = rules;
+        templates = loadedTemplates;
+        attachAutoSave(loaded.team_id);
       })
       .catch((error) => {
         if (!active || seq !== loadSeq) {
           return;
         }
-        loading = false;
         errorModal = {
           kind: 'load',
           message: formatApiError(error, messages.editor.loadErrors),
@@ -174,61 +128,61 @@
       });
   }
 
-  async function runCheck() {
-    if (!active || !session) {
-      return;
-    }
-    const seq = ++checkSeq;
-    session = { ...session, checkState: 'checking' };
-    const request = toCheckTeamRequest(session.draftTeam);
-    try {
-      const result: CheckTeamResult = await checkTeam(request);
-      if (!active || seq !== checkSeq || !session) {
-        return;
-      }
-      session = applyCheckResult(session, result);
-    } catch (error) {
-      if (!active || seq !== checkSeq || !session) {
-        return;
-      }
-      session = applyCheckFailure(session);
-      errorModal = {
-        kind: 'check',
-        message: formatApiError(error, messages.editor.checkErrors),
-      };
-    }
+  function attachAutoSave(teamId: string) {
+    autoSave = createAutoSaveController(teamId, {
+      save: saveTeam,
+      onSaveFailed: (error) => {
+        if (!active) {
+          return;
+        }
+        errorModal = {
+          kind: 'save',
+          message: formatApiError(error, messages.editor.saveErrors),
+        };
+      },
+      onSaveSucceeded: () => {},
+    });
   }
 
-  function handleCheck() {
-    if (checkDisabled) {
+  function enqueueSave(next: TeamDetails) {
+    if (!active) {
       return;
     }
-    void runCheck();
+    draftTeam = cloneTeam(next);
+    autoSave?.enqueue(draftTeam);
   }
 
   function handleSelectPlayer(playerNumber: number) {
     selectedPlayerNumber = playerNumber;
   }
 
-  function handlePositionsChange(next: TeamDetails) {
-    if (!active || !session) {
+  function handlePositionsPreview(next: TeamDetails) {
+    if (!active || !draftTeam) {
       return;
     }
-    session = markPositionsEdited({
-      ...session,
-      draftTeam: cloneTeam(next),
-    });
+    draftTeam = cloneTeam(next);
   }
 
-  function handleCodeChange(next: TeamDetails) {
-    if (!active || !session) {
+  function handlePositionsCommit(next: TeamDetails) {
+    if (!active || !draftTeam) {
       return;
     }
-    checkSeq += 1;
-    session = markCodeEdited({
-      ...session,
-      draftTeam: cloneTeam(next),
-    });
+    enqueueSave(next);
+  }
+
+  function handleTaskChange(
+    playerNumber: number,
+    handlerId: HandlerId,
+    task: Task,
+  ) {
+    if (!active || !draftTeam) {
+      return;
+    }
+    const next = updatePlayerTask(draftTeam, playerNumber, handlerId, task);
+    if (next === draftTeam) {
+      return;
+    }
+    enqueueSave(next);
   }
 
   function handleSkillChange(
@@ -236,79 +190,64 @@
     skillId: SkillId,
     value: number,
   ) {
-    if (!active || !session) {
+    if (!active || !draftTeam) {
       return;
     }
-    const draftTeam = updatePlayerSkill(
-      session.draftTeam,
-      playerNumber,
-      skillId,
-      value,
-    );
-    if (draftTeam === session.draftTeam) {
+    const next = updatePlayerSkill(draftTeam, playerNumber, skillId, value);
+    if (next === draftTeam) {
       return;
     }
-    session = markSkillsEdited({
-      ...session,
-      draftTeam,
-    });
+    enqueueSave(next);
   }
 
-  async function handleSave() {
-    if (saveDisabled || !session) {
-      return;
-    }
-    const seq = ++saveSeq;
-    saving = true;
-    const draft = cloneTeam(session.draftTeam);
-    try {
-      await saveTeam(draft.team_id, cloneTeam(draft));
-      if (!active || seq !== saveSeq || !session) {
-        return;
-      }
-      session = applySaveSuccess(session);
-      saving = false;
-    } catch (error) {
-      if (!active || seq !== saveSeq) {
-        return;
-      }
-      saving = false;
-      errorModal = {
-        kind: 'save',
-        message: formatApiError(error, messages.editor.saveErrors),
-      };
-    }
+  function handleOpenTaskPicker(
+    playerNumber: number,
+    handlerId: HandlerId,
+    slotGroup: TaskGroup,
+    currentTask: Task,
+  ) {
+    taskPicker = { playerNumber, handlerId, slotGroup, currentTask };
   }
 
-  function openRevertConfirm() {
-    if (revertDisabled) {
+  function handleTaskPickerApply(task: Task) {
+    if (!taskPicker) {
       return;
     }
-    revertConfirmOpen = true;
+    const { playerNumber, handlerId } = taskPicker;
+    taskPicker = null;
+    handleTaskChange(playerNumber, handlerId, task);
   }
 
-  function cancelRevert() {
-    revertConfirmOpen = false;
-  }
-
-  function confirmRevert() {
-    revertConfirmOpen = false;
-    if (!session) {
-      return;
-    }
-    const result = applyRevert(session);
-    session = result.state;
-    if (result.shouldRecheck) {
-      void runCheck();
-    }
+  function handleTaskCheckError(error: unknown) {
+    errorModal = {
+      kind: 'check',
+      message: formatApiError(error, messages.editor.checkErrors),
+    };
   }
 
   function requestExit() {
-    if (!session?.isDirty) {
-      exitEditor();
+    flushPendingParamEdits?.();
+    const controller = autoSave;
+    if (controller && (controller.inFlight || controller.hasPending)) {
+      void waitForExitAfterSave(controller);
       return;
     }
-    exitConfirmOpen = true;
+    if (controller?.lastSaveFailed) {
+      exitConfirmOpen = true;
+      return;
+    }
+    exitEditor();
+  }
+
+  async function waitForExitAfterSave(controller: AutoSaveController) {
+    await controller.waitForIdle();
+    if (!active) {
+      return;
+    }
+    if (controller.lastSaveFailed) {
+      return;
+    }
+    exitEditor();
   }
 
   function cancelExit() {
@@ -323,11 +262,9 @@
   function exitEditor() {
     active = false;
     loadSeq += 1;
-    checkSeq += 1;
-    saveSeq += 1;
     errorModal = null;
-    revertConfirmOpen = false;
     exitConfirmOpen = false;
+    taskPicker = null;
     onexit?.();
   }
 
@@ -348,14 +285,14 @@
       cancelExit();
       return;
     }
-    if (revertConfirmOpen) {
-      event.preventDefault();
-      cancelRevert();
-      return;
-    }
     if (errorModal) {
       event.preventDefault();
       closeErrorModal();
+      return;
+    }
+    if (taskPicker) {
+      event.preventDefault();
+      taskPicker = null;
     }
   }
 
@@ -429,12 +366,6 @@
     window.addEventListener('pointercancel', stopDrag);
   }
 
-  function toggleHelpSection(id: HelpSectionId) {
-    openHelpIds = openHelpIds.includes(id)
-      ? openHelpIds.filter((existing) => existing !== id)
-      : [...openHelpIds, id];
-  }
-
   function collapseInspector() {
     rightPanelOpen = false;
   }
@@ -457,8 +388,6 @@
     return () => {
       active = false;
       loadSeq += 1;
-      checkSeq += 1;
-      saveSeq += 1;
       stopDrag();
       resizeObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
@@ -482,48 +411,6 @@
       class="toolbar-group toolbar-group-right"
       data-testid="editor-toolbar-right"
     >
-      <div
-        class="editor-toolbar-actions"
-        data-testid="editor-toolbar-actions"
-        style={`right: ${actionsRightInset}px`}
-      >
-        <button
-          class={`btn-ide-primary editor-action-btn editor-check-btn check-state-${checkState}`}
-          data-testid="editor-check-btn"
-          data-check-state={checkState}
-          disabled={checkDisabled}
-          onclick={handleCheck}
-        >
-          <span class="editor-check-label">{messages.editor.check}</span>
-          {#if checkState === 'error'}
-            <span
-              class="editor-check-error-dot"
-              data-testid="editor-check-error-dot"
-              aria-hidden="true"
-            ></span>
-          {/if}
-        </button>
-        <button
-          class={`btn-ide-primary editor-action-btn editor-save-btn${overBudget ? ' is-over-budget' : ''}`}
-          data-testid="editor-save-btn"
-          data-over-budget={overBudget ? 'true' : 'false'}
-          title={overBudget
-            ? messages.editor.skills.overBudget(overflow)
-            : undefined}
-          disabled={saveDisabled}
-          onclick={handleSave}
-        >
-          {messages.editor.save}
-        </button>
-        <button
-          class="btn-ghost editor-action-btn editor-revert-btn"
-          data-testid="editor-revert-btn"
-          disabled={revertDisabled}
-          onclick={openRevertConfirm}
-        >
-          {messages.editor.revert}
-        </button>
-      </div>
       <button
         class="btn-ghost editor-action-btn editor-back-btn"
         data-testid="editor-back-btn"
@@ -550,9 +437,9 @@
         <TacticalPitchPane
           team={paneContext.team}
           selectedPlayerNumber={paneContext.selectedPlayerNumber}
-          errorPlayerNumbers={paneContext.errorPlayerNumbers}
           onSelectPlayer={paneContext.onSelectPlayer}
-          onPositionsChange={paneContext.onPositionsChange}
+          onPositionsPreview={paneContext.onPositionsPreview}
+          onPositionsCommit={paneContext.onPositionsCommit}
         />
       {/if}
     </div>
@@ -569,13 +456,14 @@
     >
       {#if centerPane && paneContext}
         {@render centerPane(paneContext)}
-      {:else if paneContext}
-        <CodeEditorPane
+      {:else if paneContext && budgetRules}
+        <TasksEditorPane
           team={paneContext.team}
           selectedPlayerNumber={paneContext.selectedPlayerNumber}
-          diagnostics={paneContext.diagnostics}
-          checkState={paneContext.checkState}
-          onCodeChange={paneContext.onCodeChange}
+          {templates}
+          onTaskChange={paneContext.onTaskChange}
+          onOpenTaskPicker={handleOpenTaskPicker}
+          registerFlush={registerFlush}
         />
       {/if}
     </div>
@@ -614,10 +502,6 @@
                 rules={budgetRules}
                 onSkillChange={handleSkillChange}
               />
-              <HelpInspectorSections
-                openIds={openHelpIds}
-                onToggle={toggleHelpSection}
-              />
             </div>
           {/if}
         </div>
@@ -640,33 +524,30 @@
             data-testid="editor-right-expand-rail"
           >
             <span class="ai-rail-chevron">«</span>
-            {#if overBudget}
-              <span
-                class="editor-right-rail-over-budget"
-                data-testid="editor-right-rail-over-budget"
-                aria-hidden="true"
-              ></span>
-            {/if}
           </span>
         </button>
       </aside>
     {/if}
   </div>
 
+  {#if taskPicker && draftTeam}
+    <TaskPickerModal
+      open={true}
+      playerNumber={taskPicker.playerNumber}
+      handlerId={taskPicker.handlerId}
+      slotGroup={taskPicker.slotGroup}
+      currentTask={taskPicker.currentTask}
+      {templates}
+      onApply={handleTaskPickerApply}
+      onClose={() => (taskPicker = null)}
+      onCheckError={handleTaskCheckError}
+    />
+  {/if}
+
   <EditorErrorModal
     open={errorModal !== null}
     message={errorModal?.message ?? ''}
     onclose={closeErrorModal}
-  />
-  <EditorConfirmModal
-    open={revertConfirmOpen}
-    title={messages.editor.revertConfirmTitle}
-    message={messages.editor.revertConfirmMessage}
-    confirmLabel={messages.editor.revertConfirm}
-    cancelLabel={messages.editor.revertCancel}
-    testIdPrefix="editor-revert"
-    onconfirm={confirmRevert}
-    oncancel={cancelRevert}
   />
   <EditorConfirmModal
     open={exitConfirmOpen}

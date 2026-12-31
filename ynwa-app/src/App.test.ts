@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
-import { getTeam, listTeams, saveTeam } from './api/teams';
-import { checkTeam, runMatch } from './api/simulation';
+import { getSkillBudgetRules, getTeam, listTeams, saveTeam } from './api/teams';
+import { listTemplates } from './api/templates';
+import { checkTaskCode, runMatch } from './api/simulation';
 import type { MatchReplay, TeamDetails, TeamSummary } from './api/types';
 
 vi.mock('./api/teams', () => ({
@@ -13,16 +14,22 @@ vi.mock('./api/teams', () => ({
   getSkillBudgetRules: vi.fn(),
 }));
 
+vi.mock('./api/templates', () => ({
+  listTemplates: vi.fn(),
+}));
+
 vi.mock('./api/simulation', () => ({
   runMatch: vi.fn(),
-  checkTeam: vi.fn(),
+  checkTaskCode: vi.fn(),
 }));
 
 const listTeamsMock = vi.mocked(listTeams);
 const getTeamMock = vi.mocked(getTeam);
 const saveTeamMock = vi.mocked(saveTeam);
+const getSkillBudgetRulesMock = vi.mocked(getSkillBudgetRules);
+const listTemplatesMock = vi.mocked(listTemplates);
 const runMatchMock = vi.mocked(runMatch);
-const checkTeamMock = vi.mocked(checkTeam);
+const checkTaskCodeMock = vi.mocked(checkTaskCode);
 
 const teams: TeamSummary[] = [
   { team_id: 'arsenal', display_name: 'Arsenal' },
@@ -72,14 +79,15 @@ function deferred<T>() {
 }
 
 function sampleTeamDetails(): TeamDetails {
-  const handlers = {
-    i_have_ball: 'decision: stop',
-    ball_is_free: 'decision: stop',
-    team_has_ball: 'decision: stop',
-    opponent_has_ball: 'decision: stop',
-    i_have_set_piece: 'decision: stop',
-    team_has_set_piece: 'decision: stop',
-    opponent_has_set_piece: 'decision: stop',
+  const code = { kind: 'code' as const, code: 'decision: stop' };
+  const tasks = {
+    i_have_ball: code,
+    ball_is_free: code,
+    team_has_ball: code,
+    opponent_has_ball: code,
+    i_have_set_piece: code,
+    team_has_set_piece: code,
+    opponent_has_set_piece: code,
   };
   return {
     team_id: 'arsenal',
@@ -98,7 +106,7 @@ function sampleTeamDetails(): TeamDetails {
         },
         play_positions: { basic: 'K1' },
         set_piece_positions: { 'kick off own': 'on_ball' },
-        handlers,
+        tasks,
       },
     ],
   };
@@ -109,8 +117,10 @@ describe('App screen navigation', () => {
     listTeamsMock.mockReset();
     getTeamMock.mockReset();
     saveTeamMock.mockReset();
+    getSkillBudgetRulesMock.mockReset();
+    listTemplatesMock.mockReset();
     runMatchMock.mockReset();
-    checkTeamMock.mockReset();
+    checkTaskCodeMock.mockReset();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       null as unknown as CanvasRenderingContext2D,
     );
@@ -158,7 +168,11 @@ describe('App screen navigation', () => {
   it('transitions from Home team selection to EditorScreen and back to Home on exit', async () => {
     listTeamsMock.mockResolvedValue(teams);
     getTeamMock.mockResolvedValue(sampleTeamDetails());
-    checkTeamMock.mockResolvedValue({ errors: [], warnings: [] });
+    getSkillBudgetRulesMock.mockResolvedValue({
+      preset_budgets: [300, 500, 750, 1000, null],
+      cost_table: [{ value: 10, step_cost: 0, cumulative_cost: 0 }],
+    });
+    listTemplatesMock.mockResolvedValue([]);
     render(App);
 
     await fireEvent.click(screen.getByTestId('home-my-teams-btn'));
@@ -178,8 +192,10 @@ describe('App screen navigation', () => {
     );
     expect(getTeamMock).toHaveBeenCalledWith('arsenal');
     await waitFor(() => {
-      expect(checkTeamMock).toHaveBeenCalledTimes(1);
+      expect(getSkillBudgetRulesMock).toHaveBeenCalledTimes(1);
+      expect(listTemplatesMock).toHaveBeenCalledTimes(1);
     });
+    expect(checkTaskCodeMock).not.toHaveBeenCalled();
 
     await fireEvent.click(screen.getByTestId('editor-back-btn'));
     await waitFor(() => {
@@ -197,7 +213,7 @@ describe('App stale match responses', () => {
     getTeamMock.mockReset();
     saveTeamMock.mockReset();
     runMatchMock.mockReset();
-    checkTeamMock.mockReset();
+    checkTaskCodeMock.mockReset();
     listTeamsMock.mockResolvedValue(teams);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       null as unknown as CanvasRenderingContext2D,

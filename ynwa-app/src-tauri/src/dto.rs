@@ -2,13 +2,13 @@
 // these DTOs and error codes by hand. Consider cross-language codegen (`ts-rs` or
 // `tauri-specta`) once the IPC surface grows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use ynwa_app_service::{
-    CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, PlayerHandlers, PlayerStaticAttributes, ServiceError,
-    SkillBudgetRules, TeamDetails, TeamPlayer, TeamSummary,
+    CheckTaskCodeRequest, CheckTaskCodeResult, CodeDiagnostic, DiagnosticSeverity,
+    PlayerStaticAttributes, PlayerTasks, ServiceError, SkillBudgetRules, Task, TaskGroup,
+    TaskTemplate, TeamDetails, TeamPlayer, TeamSummary,
 };
 
 #[derive(Debug, Serialize)]
@@ -36,26 +36,42 @@ pub struct PlayerStaticAttributesDto {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HandlerIdDto {
-    IHaveBall,
-    BallIsFree,
-    TeamHasBall,
-    OpponentHasBall,
-    IHaveSetPiece,
-    TeamHasSetPiece,
-    OpponentHasSetPiece,
+#[serde(rename_all = "lowercase")]
+pub enum TaskGroupDto {
+    Play,
+    SetPiece,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlayerHandlersDto {
-    pub i_have_ball: String,
-    pub ball_is_free: String,
-    pub team_has_ball: String,
-    pub opponent_has_ball: String,
-    pub i_have_set_piece: String,
-    pub team_has_set_piece: String,
-    pub opponent_has_set_piece: String,
+pub struct TaskTemplateDto {
+    pub id: String,
+    pub name: String,
+    pub group: TaskGroupDto,
+    pub description: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TaskDto {
+    Template {
+        template_id: String,
+        params: BTreeMap<String, String>,
+    },
+    Code {
+        code: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerTasksDto {
+    pub i_have_ball: TaskDto,
+    pub ball_is_free: TaskDto,
+    pub team_has_ball: TaskDto,
+    pub opponent_has_ball: TaskDto,
+    pub i_have_set_piece: TaskDto,
+    pub team_has_set_piece: TaskDto,
+    pub opponent_has_set_piece: TaskDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,7 +81,7 @@ pub struct TeamPlayerDto {
     pub static_attributes: PlayerStaticAttributesDto,
     pub play_positions: HashMap<String, String>,
     pub set_piece_positions: HashMap<String, String>,
-    pub handlers: PlayerHandlersDto,
+    pub tasks: PlayerTasksDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,14 +112,9 @@ pub struct SkillBudgetRulesDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CheckPlayerSourceDto {
-    pub number: u32,
-    pub handlers: PlayerHandlersDto,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CheckTeamRequestDto {
-    pub players: Vec<CheckPlayerSourceDto>,
+pub struct CheckTaskCodeRequestDto {
+    pub code: String,
+    pub player_number: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,15 +124,8 @@ pub enum DiagnosticSeverityDto {
     Warning,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CheckDiagnosticLocationDto {
-    pub player: u32,
-    pub handler: HandlerIdDto,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CheckDiagnosticDto {
-    pub location: CheckDiagnosticLocationDto,
+pub struct CodeDiagnosticDto {
     pub severity: DiagnosticSeverityDto,
     pub line: u32,
     pub col: u32,
@@ -129,9 +133,9 @@ pub struct CheckDiagnosticDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CheckTeamResultDto {
-    pub errors: Vec<CheckDiagnosticDto>,
-    pub warnings: Vec<CheckDiagnosticDto>,
+pub struct CheckTaskCodeResultDto {
+    pub errors: Vec<CodeDiagnosticDto>,
+    pub warnings: Vec<CodeDiagnosticDto>,
 }
 
 impl From<PlayerStaticAttributes> for PlayerStaticAttributesDto {
@@ -158,30 +162,81 @@ impl From<PlayerStaticAttributesDto> for PlayerStaticAttributes {
     }
 }
 
-impl From<PlayerHandlers> for PlayerHandlersDto {
-    fn from(handlers: PlayerHandlers) -> Self {
-        Self {
-            i_have_ball: handlers.i_have_ball,
-            ball_is_free: handlers.ball_is_free,
-            team_has_ball: handlers.team_has_ball,
-            opponent_has_ball: handlers.opponent_has_ball,
-            i_have_set_piece: handlers.i_have_set_piece,
-            team_has_set_piece: handlers.team_has_set_piece,
-            opponent_has_set_piece: handlers.opponent_has_set_piece,
+impl From<TaskGroup> for TaskGroupDto {
+    fn from(group: TaskGroup) -> Self {
+        match group {
+            TaskGroup::Play => TaskGroupDto::Play,
+            TaskGroup::SetPiece => TaskGroupDto::SetPiece,
         }
     }
 }
 
-impl From<PlayerHandlersDto> for PlayerHandlers {
-    fn from(handlers: PlayerHandlersDto) -> Self {
+impl From<TaskTemplate> for TaskTemplateDto {
+    fn from(template: TaskTemplate) -> Self {
         Self {
-            i_have_ball: handlers.i_have_ball,
-            ball_is_free: handlers.ball_is_free,
-            team_has_ball: handlers.team_has_ball,
-            opponent_has_ball: handlers.opponent_has_ball,
-            i_have_set_piece: handlers.i_have_set_piece,
-            team_has_set_piece: handlers.team_has_set_piece,
-            opponent_has_set_piece: handlers.opponent_has_set_piece,
+            id: template.id,
+            name: template.name,
+            group: template.group.into(),
+            description: template.description,
+            code: template.code,
+        }
+    }
+}
+
+impl From<Task> for TaskDto {
+    fn from(task: Task) -> Self {
+        match task {
+            Task::Templated {
+                template_id,
+                params,
+            } => TaskDto::Template {
+                template_id,
+                params,
+            },
+            Task::InlineCode { code } => TaskDto::Code { code },
+        }
+    }
+}
+
+impl From<TaskDto> for Task {
+    fn from(task: TaskDto) -> Self {
+        match task {
+            TaskDto::Template {
+                template_id,
+                params,
+            } => Task::Templated {
+                template_id,
+                params,
+            },
+            TaskDto::Code { code } => Task::InlineCode { code },
+        }
+    }
+}
+
+impl From<PlayerTasks> for PlayerTasksDto {
+    fn from(tasks: PlayerTasks) -> Self {
+        Self {
+            i_have_ball: tasks.i_have_ball.into(),
+            ball_is_free: tasks.ball_is_free.into(),
+            team_has_ball: tasks.team_has_ball.into(),
+            opponent_has_ball: tasks.opponent_has_ball.into(),
+            i_have_set_piece: tasks.i_have_set_piece.into(),
+            team_has_set_piece: tasks.team_has_set_piece.into(),
+            opponent_has_set_piece: tasks.opponent_has_set_piece.into(),
+        }
+    }
+}
+
+impl From<PlayerTasksDto> for PlayerTasks {
+    fn from(tasks: PlayerTasksDto) -> Self {
+        Self {
+            i_have_ball: tasks.i_have_ball.into(),
+            ball_is_free: tasks.ball_is_free.into(),
+            team_has_ball: tasks.team_has_ball.into(),
+            opponent_has_ball: tasks.opponent_has_ball.into(),
+            i_have_set_piece: tasks.i_have_set_piece.into(),
+            team_has_set_piece: tasks.team_has_set_piece.into(),
+            opponent_has_set_piece: tasks.opponent_has_set_piece.into(),
         }
     }
 }
@@ -194,7 +249,7 @@ impl From<TeamPlayer> for TeamPlayerDto {
             static_attributes: player.static_attributes.into(),
             play_positions: player.play_positions,
             set_piece_positions: player.set_piece_positions,
-            handlers: player.handlers.into(),
+            tasks: player.tasks.into(),
         }
     }
 }
@@ -207,7 +262,7 @@ impl From<TeamPlayerDto> for TeamPlayer {
             static_attributes: player.static_attributes.into(),
             play_positions: player.play_positions,
             set_piece_positions: player.set_piece_positions,
-            handlers: player.handlers.into(),
+            tasks: player.tasks.into(),
         }
     }
 }
@@ -257,37 +312,11 @@ impl From<SkillBudgetRules> for SkillBudgetRulesDto {
     }
 }
 
-impl From<CheckPlayerSourceDto> for CheckPlayerSource {
-    fn from(player: CheckPlayerSourceDto) -> Self {
+impl From<CheckTaskCodeRequestDto> for CheckTaskCodeRequest {
+    fn from(request: CheckTaskCodeRequestDto) -> Self {
         Self {
-            number: player.number,
-            handlers: player.handlers.into(),
-        }
-    }
-}
-
-impl From<CheckTeamRequestDto> for CheckTeamRequest {
-    fn from(request: CheckTeamRequestDto) -> Self {
-        Self {
-            players: request
-                .players
-                .into_iter()
-                .map(CheckPlayerSource::from)
-                .collect(),
-        }
-    }
-}
-
-impl From<HandlerId> for HandlerIdDto {
-    fn from(handler: HandlerId) -> Self {
-        match handler {
-            HandlerId::IHaveBall => HandlerIdDto::IHaveBall,
-            HandlerId::BallIsFree => HandlerIdDto::BallIsFree,
-            HandlerId::TeamHasBall => HandlerIdDto::TeamHasBall,
-            HandlerId::OpponentHasBall => HandlerIdDto::OpponentHasBall,
-            HandlerId::IHaveSetPiece => HandlerIdDto::IHaveSetPiece,
-            HandlerId::TeamHasSetPiece => HandlerIdDto::TeamHasSetPiece,
-            HandlerId::OpponentHasSetPiece => HandlerIdDto::OpponentHasSetPiece,
+            code: request.code,
+            player_number: request.player_number,
         }
     }
 }
@@ -301,19 +330,9 @@ impl From<DiagnosticSeverity> for DiagnosticSeverityDto {
     }
 }
 
-impl From<CheckDiagnosticLocation> for CheckDiagnosticLocationDto {
-    fn from(location: CheckDiagnosticLocation) -> Self {
+impl From<CodeDiagnostic> for CodeDiagnosticDto {
+    fn from(diagnostic: CodeDiagnostic) -> Self {
         Self {
-            player: location.player,
-            handler: location.handler.into(),
-        }
-    }
-}
-
-impl From<CheckDiagnostic> for CheckDiagnosticDto {
-    fn from(diagnostic: CheckDiagnostic) -> Self {
-        Self {
-            location: diagnostic.location.into(),
             severity: diagnostic.severity.into(),
             line: diagnostic.line,
             col: diagnostic.col,
@@ -322,18 +341,18 @@ impl From<CheckDiagnostic> for CheckDiagnosticDto {
     }
 }
 
-impl From<CheckTeamResult> for CheckTeamResultDto {
-    fn from(result: CheckTeamResult) -> Self {
+impl From<CheckTaskCodeResult> for CheckTaskCodeResultDto {
+    fn from(result: CheckTaskCodeResult) -> Self {
         Self {
             errors: result
                 .errors
                 .into_iter()
-                .map(CheckDiagnosticDto::from)
+                .map(CodeDiagnosticDto::from)
                 .collect(),
             warnings: result
                 .warnings
                 .into_iter()
-                .map(CheckDiagnosticDto::from)
+                .map(CodeDiagnosticDto::from)
                 .collect(),
         }
     }

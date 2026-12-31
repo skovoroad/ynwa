@@ -5,6 +5,7 @@
     SKILL_IDS,
     SKILL_LEVEL_COLORS,
     SKILL_TIERS,
+    canSelectSkillTier,
     getMaxTeamCost,
     getSkillColor,
     getSkillStepCost,
@@ -39,24 +40,27 @@
   let spent = $derived(getTeamSkillCost(team.players, rules));
   let limit = $derived(team.skill_budget);
   let maxTotal = $derived(getMaxTeamCost(team.players.length, rules));
-  let overBudget = $derived(limit !== null && spent > limit);
   let warnBudget = $derived(
-    limit !== null && !overBudget && limit > 0 && spent / limit >= 0.9,
-  );
-  let overflow = $derived(
-    overBudget && limit !== null ? spent - limit : 0,
+    limit !== null && limit > 0 && spent / limit >= 0.9,
   );
   let budgetMax = $derived(limit ?? maxTotal);
   let fillPercent = $derived(
     budgetMax > 0 ? Math.min(100, (spent / budgetMax) * 100) : 0,
   );
   let budgetStatus = $derived(
-    limit === null
-      ? null
-      : overBudget
-        ? messages.editor.skills.overBudget(overflow)
-        : messages.editor.skills.remaining(limit - spent),
+    limit === null ? null : messages.editor.skills.remaining(limit - spent),
   );
+
+  function selectSkillTier(
+    playerNumber: number,
+    skillId: SkillId,
+    tier: number,
+  ) {
+    if (!canSelectSkillTier(team, playerNumber, skillId, tier, rules)) {
+      return;
+    }
+    onSkillChange(playerNumber, skillId, tier);
+  }
 </script>
 
 <section
@@ -80,9 +84,8 @@
     {#if open}
       <div class="inspector-skills-list" data-testid="inspector-skills-list">
         <div
-          class={`inspector-team-budget${overBudget ? ' is-over' : ''}`}
+          class="inspector-team-budget"
           data-testid="inspector-team-budget"
-          data-over-budget={overBudget ? 'true' : 'false'}
         >
           <div class="budget-bar-head">
             <span
@@ -102,14 +105,14 @@
           </div>
           <div class="budget-track">
             <div
-              class={`budget-fill${overBudget ? ' is-over' : warnBudget ? ' is-warn' : ''}`}
+              class={`budget-fill${warnBudget ? ' is-warn' : ''}`}
               data-testid="inspector-team-budget-fill"
               style={`width: ${fillPercent}%`}
             ></div>
           </div>
           {#if budgetStatus !== null}
             <span
-              class={`budget-bar-rem${overBudget ? ' is-over' : warnBudget ? ' is-warn' : ''}`}
+              class={`budget-bar-rem${warnBudget ? ' is-warn' : ''}`}
               data-testid="inspector-team-budget-status"
             >
               {budgetStatus}
@@ -150,7 +153,14 @@
                     class:filled={value >= tier}
                     style:--cube-color={SKILL_LEVEL_COLORS[index]}
                     data-testid={`inspector-skill-cube-${skillId}-${tier}`}
-                    onclick={() => onSkillChange(player.number, skillId, tier)}
+                    disabled={!canSelectSkillTier(
+                      team,
+                      player.number,
+                      skillId,
+                      tier,
+                      rules,
+                    )}
+                    onclick={() => selectSkillTier(player.number, skillId, tier)}
                   >
                     {getSkillStepCost(rules, tier)}
                   </button>

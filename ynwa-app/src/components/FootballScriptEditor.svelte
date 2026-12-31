@@ -29,10 +29,12 @@
     value: string;
     resetKey: string;
     testId: string;
+    readOnly?: boolean;
     onChange: (value: string) => void;
   }
 
-  let { value, resetKey, testId, onChange }: Props = $props();
+  let { value, resetKey, testId, readOnly = false, onChange }: Props =
+    $props();
 
   let hostEl = $state<HTMLDivElement | undefined>(undefined);
   let view = $state.raw<EditorView | null>(null);
@@ -51,6 +53,8 @@
       footballScriptLanguage,
       syntaxHighlighting(footballScriptHighlightStyle),
       footballScriptEditorTheme,
+      EditorState.readOnly.of(readOnly),
+      EditorView.editable.of(!readOnly),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !syncingExternal) {
           onChange(update.state.doc.toString());

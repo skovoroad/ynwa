@@ -10,6 +10,7 @@ import {
   SKILL_LEVEL_COLORS,
   SKILL_STEP,
   SKILL_TIERS,
+  canSelectSkillTier,
   getMaxTeamCost,
   getPlayerSkillCost,
   getSkillColor,
@@ -149,14 +150,14 @@ function playersFixture(): TeamPlayer[] {
     static_attributes: { ...attributesFixture(), ...values },
     play_positions: {},
     set_piece_positions: {},
-    handlers: {
-      i_have_ball: '',
-      ball_is_free: '',
-      team_has_ball: '',
-      opponent_has_ball: '',
-      i_have_set_piece: '',
-      team_has_set_piece: '',
-      opponent_has_set_piece: '',
+    tasks: {
+      i_have_ball: { kind: 'code', code: '' },
+      ball_is_free: { kind: 'code', code: '' },
+      team_has_ball: { kind: 'code', code: '' },
+      opponent_has_ball: { kind: 'code', code: '' },
+      i_have_set_piece: { kind: 'code', code: '' },
+      team_has_set_piece: { kind: 'code', code: '' },
+      opponent_has_set_piece: { kind: 'code', code: '' },
     },
   });
   return [
@@ -290,5 +291,108 @@ describe('updatePlayerSkill', () => {
 
     expect(updated).toEqual(original);
     expect(team).toEqual(original);
+  });
+});
+
+function tierPlayer(
+  number: number,
+  values: Partial<PlayerStaticAttributes> = {},
+): TeamPlayer {
+  return {
+    number,
+    name: `Player ${number}`,
+    static_attributes: { ...attributesFixture(), ...values },
+    play_positions: {},
+    set_piece_positions: {},
+    tasks: {
+      i_have_ball: { kind: 'code', code: '' },
+      ball_is_free: { kind: 'code', code: '' },
+      team_has_ball: { kind: 'code', code: '' },
+      opponent_has_ball: { kind: 'code', code: '' },
+      i_have_set_piece: { kind: 'code', code: '' },
+      team_has_set_piece: { kind: 'code', code: '' },
+      opponent_has_set_piece: { kind: 'code', code: '' },
+    },
+  };
+}
+
+function tierTeam(
+  players: TeamPlayer[],
+  skillBudget: number | null,
+): TeamDetails {
+  return {
+    team_id: 'arsenal',
+    display_name: 'Arsenal',
+    skill_budget: skillBudget,
+    players,
+  };
+}
+
+describe('canSelectSkillTier', () => {
+  const rules = rulesFixture();
+
+  it.each<[string, number | null, number, number]>([
+    ['exact cap', 51, 50, 100],
+    ['over cap by one point', 50, 50, 100],
+    ['affordable under cap', 100, 50, 100],
+    ['current tier at exact cap', 25, 50, 50],
+    ['reducing skill frees budget', 25, 100, 10],
+    ['unlimited budget allows max tier', null, 10, 100],
+  ])('handles %s', (_label, budget, currentTier, targetTier) => {
+    const player = tierPlayer(1, {
+      speed_rate: currentTier as PlayerStaticAttributes['speed_rate'],
+    });
+    const team = tierTeam([player], budget);
+    const result = canSelectSkillTier(
+      team,
+      1,
+      'speed_rate',
+      targetTier,
+      rules,
+    );
+    const otherSkills =
+      getTeamSkillCost([player], rules) -
+      getSkillCumulativeCost(rules, currentTier);
+    const expected =
+      budget === null ||
+      otherSkills + getSkillCumulativeCost(rules, targetTier) <= budget;
+    expect(result).toBe(expected);
+  });
+
+  it('enforces a zero budget against any priced skill tier', () => {
+    const freePlayer = tierPlayer(1, {
+      speed_rate: 10,
+      reaction_rate: 10,
+      tackle_rate: 10,
+      shot_power: 10,
+      shot_accuracy: 10,
+    });
+    const team = tierTeam([freePlayer], 0);
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 10, rules)).toBe(true);
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 20, rules)).toBe(false);
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 100, rules)).toBe(false);
+  });
+
+  it('returns false for a missing player in a capped team and true for an unlimited team', () => {
+    expect(
+      canSelectSkillTier(tierTeam([tierPlayer(1)], 500), 99, 'speed_rate', 100, rules),
+    ).toBe(false);
+    expect(
+      canSelectSkillTier(tierTeam([tierPlayer(1)], null), 99, 'speed_rate', 100, rules),
+    ).toBe(true);
+  });
+
+  it('accounts for every player on the team when computing remaining budget', () => {
+    const team = tierTeam([tierPlayer(1), tierPlayer(2)], 56);
+    const baseCost = getTeamSkillCost(team.players, rules);
+    expect(baseCost).toBe(50);
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 70, rules)).toBe(
+      baseCost - 5 + 11 <= 56,
+    );
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 80, rules)).toBe(
+      baseCost - 5 + 15 <= 56,
+    );
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 70, rules)).toBe(true);
+    expect(canSelectSkillTier(team, 1, 'speed_rate', 80, rules)).toBe(false);
   });
 });

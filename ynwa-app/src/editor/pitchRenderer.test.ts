@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlayerHandlers, TeamDetails, TeamPlayer } from '../api/types';
+import type { PlayerTasks, TeamDetails, TeamPlayer } from '../api/types';
 import {
   PITCH_MODES,
   SET_PIECE_KEYS,
@@ -22,15 +22,16 @@ import {
   type PitchMetrics,
 } from './pitchRenderer';
 
-function makeHandlers(): PlayerHandlers {
+function makeTasks(): PlayerTasks {
+  const code = { kind: 'code' as const, code: 'decision: stop' };
   return {
-    i_have_ball: 'decision: stop',
-    ball_is_free: 'decision: stop',
-    team_has_ball: 'decision: stop',
-    opponent_has_ball: 'decision: stop',
-    i_have_set_piece: 'decision: stop',
-    team_has_set_piece: 'decision: stop',
-    opponent_has_set_piece: 'decision: stop',
+    i_have_ball: code,
+    ball_is_free: code,
+    team_has_ball: code,
+    opponent_has_ball: code,
+    i_have_set_piece: code,
+    team_has_set_piece: code,
+    opponent_has_set_piece: code,
   };
 }
 
@@ -61,7 +62,7 @@ function makePlayers(onBallKey?: SetPieceKey): TeamPlayer[] {
             : formatGridCell({ c: number + 1, r: number * 2 + number }),
         ]),
       ),
-      handlers: makeHandlers(),
+      tasks: makeTasks(),
     };
   });
 }
@@ -247,7 +248,7 @@ describe('hitTestPitchMarker', () => {
           set_piece_positions: Object.fromEntries(
             SET_PIECE_KEYS.map((key) => [key, 'C5']),
           ),
-          handlers: makeHandlers(),
+          tasks: makeTasks(),
         },
         {
           number: 9,
@@ -267,7 +268,7 @@ describe('hitTestPitchMarker', () => {
           set_piece_positions: Object.fromEntries(
             SET_PIECE_KEYS.map((key) => [key, 'D5']),
           ),
-          handlers: makeHandlers(),
+          tasks: makeTasks(),
         },
       ],
     };
@@ -357,7 +358,6 @@ describe('drawTacticalPitch', () => {
         team,
         mode,
         selectedPlayerNumber: 1,
-        errorPlayerNumbers: new Set(),
         hoverCell: null,
       });
 
@@ -389,7 +389,6 @@ describe('drawTacticalPitch', () => {
       team,
       mode,
       selectedPlayerNumber: 1,
-      errorPlayerNumbers: new Set(),
       hoverCell: null,
     });
 
@@ -426,7 +425,6 @@ describe('drawTacticalPitch', () => {
       team,
       mode,
       selectedPlayerNumber: 5,
-      errorPlayerNumbers: new Set(),
       hoverCell: null,
     });
 
@@ -458,7 +456,6 @@ describe('drawTacticalPitch', () => {
       team,
       mode,
       selectedPlayerNumber: 1,
-      errorPlayerNumbers: new Set(),
       hoverCell: { c: 6, r: 7 },
     });
 
@@ -477,23 +474,25 @@ describe('drawTacticalPitch', () => {
     ).toBe(true);
   });
 
-  it('draws compiler-error dots only for players with handler errors', () => {
-    const mode = modeById('play_attack');
-    const team = makeTeam();
-    const { ctx, calls } = createMockContext();
-
-    drawTacticalPitch(ctx, m, {
-      team,
-      mode,
-      selectedPlayerNumber: 1,
-      errorPlayerNumbers: new Set([3, 7]),
-      hoverCell: null,
-    });
-
-    const errorDots = calls.filter(
-      (call) => call.op === 'fillRect' && call.fillStyle === '#f87171',
-    );
-    expect(errorDots).toHaveLength(2);
+  it('never renders compiler-error dots on pitch markers', () => {
+    for (const mode of PITCH_MODES) {
+      const team =
+        mode.kind === 'set_piece' && mode.requiresOnBall
+          ? makeTeam(mode.key)
+          : makeTeam();
+      const { ctx, calls } = createMockContext();
+      drawTacticalPitch(ctx, m, {
+        team,
+        mode,
+        selectedPlayerNumber: 1,
+        hoverCell: null,
+      });
+      expect(
+        calls.some(
+          (call) => call.op === 'fillRect' && call.fillStyle === '#f87171',
+        ),
+      ).toBe(false);
+    }
   });
 });
 
@@ -587,7 +586,6 @@ describe('drawTacticalPitch all modes and graphics', () => {
         team,
         mode,
         selectedPlayerNumber: 1,
-        errorPlayerNumbers: new Set(),
         hoverCell: null,
       });
 
@@ -620,7 +618,6 @@ describe('drawTacticalPitch all modes and graphics', () => {
       team,
       mode,
       selectedPlayerNumber: 1,
-      errorPlayerNumbers: new Set(),
       hoverCell: null,
     });
 
@@ -685,7 +682,6 @@ describe('drawTacticalPitch all modes and graphics', () => {
         team,
         mode,
         selectedPlayerNumber: 1,
-        errorPlayerNumbers: new Set(),
         hoverCell: null,
       });
 
@@ -725,32 +721,4 @@ describe('drawTacticalPitch all modes and graphics', () => {
     },
   );
 
-  const errorCases: Array<[string, PitchMode, ReadonlySet<number>, number]> = [
-    ['kick_off_own', modeById('kick_off_own'), new Set([3, 10]), 1],
-    ['corner_opp_right', modeById('corner_opp_right'), new Set([3, 10]), 2],
-  ];
-
-  it.each(errorCases)(
-    'draws compiler-error dots only on drawn set-piece markers for %s',
-    (_id, mode, errorPlayerNumbers, expectedDots) => {
-      const team =
-        mode.kind === 'set_piece' && mode.requiresOnBall
-          ? makeTeam(mode.key)
-          : makeTeam();
-      const { ctx, calls } = createMockContext();
-
-      drawTacticalPitch(ctx, m, {
-        team,
-        mode,
-        selectedPlayerNumber: 1,
-        errorPlayerNumbers,
-        hoverCell: null,
-      });
-
-      const errorDots = calls.filter(
-        (call) => call.op === 'fillRect' && call.fillStyle === '#f87171',
-      );
-      expect(errorDots).toHaveLength(expectedDots);
-    },
-  );
 });

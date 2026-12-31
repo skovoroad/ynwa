@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
-  PlayerHandlers,
   PlayerStaticAttributes,
+  PlayerTasks,
   SkillBudgetRules,
   TeamDetails,
   TeamPlayer,
@@ -42,15 +42,16 @@ function rulesFixture(): SkillBudgetRules {
   };
 }
 
-function makeHandlers(): PlayerHandlers {
+function makeTasks(): PlayerTasks {
+  const code = { kind: 'code' as const, code: 'decision: stop' };
   return {
-    i_have_ball: 'decision: stop',
-    ball_is_free: 'decision: stop',
-    team_has_ball: 'decision: stop',
-    opponent_has_ball: 'decision: stop',
-    i_have_set_piece: 'decision: stop',
-    team_has_set_piece: 'decision: stop',
-    opponent_has_set_piece: 'decision: stop',
+    i_have_ball: code,
+    ball_is_free: code,
+    team_has_ball: code,
+    opponent_has_ball: code,
+    i_have_set_piece: code,
+    team_has_set_piece: code,
+    opponent_has_set_piece: code,
   };
 }
 
@@ -71,7 +72,7 @@ function makePlayer(
     },
     play_positions: {},
     set_piece_positions: {},
-    handlers: makeHandlers(),
+    tasks: makeTasks(),
   };
 }
 
@@ -168,7 +169,7 @@ describe('SkillsInspectorPane', () => {
       expect(budget.closest('[data-testid="inspector-skills-section"]')).toBe(
         section,
       );
-      expect(budget.getAttribute('data-over-budget')).toBe('false');
+      expect(budget.getAttributeNames().sort()).toEqual(['class', 'data-testid']);
 
       const rows = screen.getAllByTestId(/^inspector-skill-row-/);
       expect(rows).toHaveLength(SKILL_IDS.length);
@@ -386,13 +387,19 @@ describe('SkillsInspectorPane', () => {
     view.unmount();
   });
 
+  function renderPane(team: TeamDetails, selectedPlayerNumber = 1) {
+    return render(
+      SkillsInspectorPane,
+      paneProps({ team, rules: rulesFixture(), selectedPlayerNumber }),
+    );
+  }
+
   const budgetCases: Array<{
     label: string;
     limit: number | null;
     players: TeamPlayer[];
     spent: number;
     maxTotal?: number;
-    overBudget: boolean;
     warnBudget: boolean;
     fillPercent: number;
     status: string | null;
@@ -402,7 +409,6 @@ describe('SkillsInspectorPane', () => {
       limit: 100,
       players: [makePlayer(1), makePlayer(2)],
       spent: 50,
-      overBudget: false,
       warnBudget: false,
       fillPercent: 50,
       status: messages.editor.skills.remaining(50),
@@ -420,7 +426,6 @@ describe('SkillsInspectorPane', () => {
         }),
       ],
       spent: 90,
-      overBudget: false,
       warnBudget: true,
       fillPercent: 90,
       status: messages.editor.skills.remaining(10),
@@ -438,46 +443,9 @@ describe('SkillsInspectorPane', () => {
         }),
       ],
       spent: 90,
-      overBudget: false,
       warnBudget: true,
       fillPercent: 100,
       status: messages.editor.skills.remaining(0),
-    },
-    {
-      label: 'spent equals limit + 1',
-      limit: 89,
-      players: [
-        makePlayer(1, {
-          speed_rate: 100,
-          reaction_rate: 100,
-          tackle_rate: 80,
-          shot_power: 70,
-          shot_accuracy: 30,
-        }),
-      ],
-      spent: 90,
-      overBudget: true,
-      warnBudget: false,
-      fillPercent: 100,
-      status: messages.editor.skills.overBudget(1),
-    },
-    {
-      label: 'limit equals 0',
-      limit: 0,
-      players: [
-        makePlayer(1, {
-          speed_rate: 100,
-          reaction_rate: 100,
-          tackle_rate: 80,
-          shot_power: 70,
-          shot_accuracy: 30,
-        }),
-      ],
-      spent: 90,
-      overBudget: true,
-      warnBudget: false,
-      fillPercent: 0,
-      status: messages.editor.skills.overBudget(90),
     },
     {
       label: 'unlimited team',
@@ -485,7 +453,6 @@ describe('SkillsInspectorPane', () => {
       players: Array.from({ length: 11 }, (_, index) => makePlayer(index + 1)),
       spent: 275,
       maxTotal: 1705,
-      overBudget: false,
       warnBudget: false,
       fillPercent: (275 / 1705) * 100,
       status: null,
@@ -497,15 +464,11 @@ describe('SkillsInspectorPane', () => {
     (budgetCase) => {
       const rules = rulesFixture();
       const team = makeTeam(budgetCase.players, budgetCase.limit);
-      const view = render(
-        SkillsInspectorPane,
-        paneProps({ team, rules, selectedPlayerNumber: 1 }),
-      );
+      const view = renderPane(team);
 
-      const budget = screen.getByTestId('inspector-team-budget');
-      expect(budget.getAttribute('data-over-budget')).toBe(
-        budgetCase.overBudget ? 'true' : 'false',
-      );
+      expect(
+        screen.getByTestId('inspector-team-budget').getAttributeNames().sort(),
+      ).toEqual(['class', 'data-testid']);
 
       const label = screen.getByTestId('inspector-team-budget-label');
       expect(label.textContent?.trim()).toBe(
@@ -524,23 +487,18 @@ describe('SkillsInspectorPane', () => {
       ).toBe(`${budgetCase.spent} / ${expectedMax}`);
 
       const fill = screen.getByTestId('inspector-team-budget-fill');
-      expect(fill.classList.contains('is-over')).toBe(budgetCase.overBudget);
-      expect(fill.classList.contains('is-warn')).toBe(budgetCase.warnBudget);
+      expect(Array.from(fill.classList).sort()).toEqual(
+        budgetCase.warnBudget
+          ? ['budget-fill', 'is-warn']
+          : ['budget-fill'],
+      );
       expect(fillWidth(fill)).toBeCloseTo(budgetCase.fillPercent, 3);
-      if (budgetCase.overBudget || budgetCase.warnBudget) {
-        expect((fill as HTMLElement).style.width).toBe(
-          `${budgetCase.fillPercent}%`,
-        );
-      }
 
       if (budgetCase.status === null) {
         expect(screen.queryByTestId('inspector-team-budget-status')).toBeNull();
       } else {
         const status = screen.getByTestId('inspector-team-budget-status');
         expect(status.textContent?.trim()).toBe(budgetCase.status);
-        expect(status.classList.contains('is-over')).toBe(
-          budgetCase.overBudget,
-        );
         expect(status.classList.contains('is-warn')).toBe(
           budgetCase.warnBudget,
         );
@@ -548,4 +506,86 @@ describe('SkillsInspectorPane', () => {
       view.unmount();
     },
   );
+
+  it.each<[string, number, number[], number[]]>([
+    [
+      'only affordable cubes remain enabled',
+      26,
+      SKILL_TIERS.slice(0, 5) as unknown as number[],
+      [60, 70, 80, 90, 100],
+    ],
+    [
+      'reductions and the current tier remain enabled at the exact cap',
+      25,
+      [10, 20, 30, 40, 50],
+      [60, 70, 80, 90, 100],
+    ],
+  ])(
+    'hard-caps skill cubes: %s',
+    async (_label, limit, enabledTiers, disabledTiers) => {
+      const team = makeTeam([makePlayer(1)], limit);
+      const props = paneProps({ team, rules: rulesFixture(), selectedPlayerNumber: 1 });
+      const view = render(SkillsInspectorPane, props);
+
+      for (const tier of enabledTiers) {
+        const cube = screen.getByTestId(
+          `inspector-skill-cube-speed_rate-${tier}`,
+        ) as HTMLButtonElement;
+        expect(cube.disabled, `tier ${tier} should be enabled`).toBe(false);
+      }
+      for (const tier of disabledTiers) {
+        const cube = screen.getByTestId(
+          `inspector-skill-cube-speed_rate-${tier}`,
+        ) as HTMLButtonElement;
+        expect(cube.disabled, `tier ${tier} should be disabled`).toBe(true);
+        await fireEvent.click(cube);
+      }
+      expect(props.onSkillChange).not.toHaveBeenCalled();
+
+      const affordable = screen.getByTestId(
+        `inspector-skill-cube-speed_rate-${enabledTiers[enabledTiers.length - 1]}`,
+      );
+      await fireEvent.click(affordable);
+      expect(props.onSkillChange).toHaveBeenCalledTimes(1);
+      expect(props.onSkillChange).toHaveBeenCalledWith(
+        1,
+        'speed_rate',
+        enabledTiers[enabledTiers.length - 1],
+      );
+      view.unmount();
+    },
+  );
+
+  it('keeps every cube enabled for unlimited teams', async () => {
+    const props = paneProps({
+      team: makeTeam([makePlayer(1)], null),
+      rules: rulesFixture(),
+      selectedPlayerNumber: 1,
+    });
+    const view = render(SkillsInspectorPane, props);
+    for (const skillId of SKILL_IDS) {
+      for (const tier of SKILL_TIERS) {
+        const cube = screen.getByTestId(
+          `inspector-skill-cube-${skillId}-${tier}`,
+        ) as HTMLButtonElement;
+        expect(cube.disabled).toBe(false);
+      }
+    }
+    await fireEvent.click(
+      screen.getByTestId('inspector-skill-cube-shot_power-100'),
+    );
+    expect(props.onSkillChange).toHaveBeenCalledWith(1, 'shot_power', 100);
+    view.unmount();
+  });
+
+  it('renders only the plain budget and skill row state containers', () => {
+    const team = defaultTeam(500);
+    const view = renderPane(team);
+    const section = screen.getByTestId('inspector-skills-section');
+    const budget = screen.getByTestId('inspector-team-budget');
+    expect(budget.getAttributeNames().sort()).toEqual(['class', 'data-testid']);
+    expect(budget.getAttribute('class')).toBe('inspector-team-budget');
+    expect(section.querySelectorAll('.is-warn')).toHaveLength(0);
+    view.unmount();
+  });
 });
