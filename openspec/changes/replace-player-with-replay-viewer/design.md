@@ -76,7 +76,7 @@ Update `ynwa-app/tsconfig.json` to include `dev-replay/**/*.ts` so `npm --prefix
 1. Validates the input `.jsonl` file exists and resolves its absolute path.
 2. Checks whether `ynwa-app/dist-replay/replay-viewer.iife.js` is missing or older than any non-test file in `ynwa-app/src/match/` or `ynwa-app/dev-replay/`; if stale, runs `npm --prefix ynwa-app run build:replay-viewer`.
 3. Runs `cargo run --release --bin ynwa-replay -- "$RECORDING"` to produce `MatchReplay` JSON (escaping `</` as `<\/` before embedding inside `<script id="replay-data" type="application/json">` so arbitrary names cannot close the script tag).
-4. Writes `/tmp/ynwa-replay-<basename>.html` embedding the IIFE script and JSON payload, prints the output path, launches `xdg-open "$OUT_HTML"`, and exits immediately.
+4. Writes `ynwa-replay-<basename>.html` to `/tmp`, or to `$HOME/Downloads`/`$HOME` when the default `text/html` handler is a snap-confined application (snap browsers cannot read the host `/tmp`), embedding the IIFE script and JSON payload, prints the output path, launches `xdg-open "$OUT_HTML"`, and exits immediately.
 
 ## Risks / Trade-offs
 

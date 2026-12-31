@@ -1,5 +1,5 @@
 [package]
-name = "ynwa-player"
+name = "ynwa-utils"
 version.workspace = true
 edition.workspace = true
 
@@ -7,13 +7,19 @@ edition.workspace = true
 ynwa-core = { path = "../ynwa-core" }
 ynwa-football = { path = "../ynwa-football" }
 ynwa-recording = { path = "../ynwa-recording" }
+ynwa-replay-format = { path = "../ynwa-replay-format" }
 ynwa-repository = { path = "../ynwa-repository" }
-uom = { version = "0.36", features = ["f32"] }
-macroquad = "0.4"
-serde_json = "1"
 chrono = "0.4"
 env_home = "0.1"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
 
 [[bin]]
-name = "ynwa-player"
-path = "src/main.rs"
+name = "ynwa-simulator"
+path = "src/bin/ynwa-simulator.rs"
+
+[[bin]]
+name = "ynwa-replay"
+path = "src/bin/ynwa-replay.rs"

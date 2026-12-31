@@ -6,7 +6,7 @@ use ynwa_core::{GameStage, Record};
 use ynwa_recording::{json_journal_file_reader, RecordReader};
 
 use super::run;
-use crate::cli::Cli;
+use crate::simulator::cli::Cli;
 
 const STATISTIC_KEYS: [&str; 8] = [
     "possession_time",

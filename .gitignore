@@ -11,3 +11,4 @@ context/tactics.md
 /ynwa-app/playwright-report
 /ynwa-app/src-tauri/target
 /ynwa-app/src-tauri/gen
+/ynwa-app/dist-replay

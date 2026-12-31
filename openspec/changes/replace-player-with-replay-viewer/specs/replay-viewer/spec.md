@@ -46,10 +46,10 @@ The dev replay viewer SHALL live in `ynwa-app/dev-replay/` (outside `ynwa-app/sr
 
 ### Requirement: Self-Contained HTML Replay Launcher
 
-`tools/replay.sh <recording.jsonl>` SHALL validate that the input file exists, rebuild `ynwa-app/dist-replay/replay-viewer.iife.js` only when missing or older than `ynwa-app/src/match/` or `ynwa-app/dev-replay/`, convert the recording with `ynwa-replay`, assemble a self-contained `/tmp/ynwa-replay-<basename>.html` embedding the bundle and `MatchReplay` JSON, print the HTML path, open it via `xdg-open`, and exit immediately without leaving a background process running.
+`tools/replay.sh <recording.jsonl>` SHALL validate that the input file exists, rebuild `ynwa-app/dist-replay/replay-viewer.iife.js` only when missing or older than `ynwa-app/src/match/` or `ynwa-app/dev-replay/`, convert the recording with `ynwa-replay`, assemble a self-contained `ynwa-replay-<basename>.html` in a directory readable by the default browser (`/tmp` normally, or `$HOME/Downloads`/`$HOME` when the default browser is snap-confined) embedding the bundle and `MatchReplay` JSON, print the HTML path, open it via `xdg-open`, and exit immediately without leaving a background process running.
 
 #### Scenario: Self-contained HTML generation and browser launch via tools/replay.sh
 - **WHEN** `./tools/replay.sh <recording.jsonl>` is invoked with an existing `.jsonl` recording (from `ynwa-integration-testing`, `ynwa-simulator`, or `tools/tournament.py`)
-- **THEN** it produces a standalone `/tmp/ynwa-replay-<basename>.html` readable directly via `file://`, prints its path, launches it in the browser via `xdg-open`, and exits with code `0` without leaving any server process running
+- **THEN** it produces a standalone `ynwa-replay-<basename>.html` in a browser-readable directory readable directly via `file://`, prints its path, launches it in the browser via `xdg-open`, and exits with code `0` without leaving any server process running
 - **AND** when invoked with a missing file path it prints an error and exits with a non-zero status
 

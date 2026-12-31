@@ -8,12 +8,11 @@ members = [
     "ynwa-fs-compiler",
     "ynwa-fsc",
     "ynwa-integration-testing",
-    "ynwa-player",
     "ynwa-recording",
     "ynwa-replay-format",
     "ynwa-repository",
     "ynwa-script-tests",
-    "ynwa-simulator",
+    "ynwa-utils",
     "ynwa-tasks",
 ]
 exclude = [

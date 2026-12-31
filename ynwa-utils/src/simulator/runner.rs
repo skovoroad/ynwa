@@ -12,7 +12,7 @@ use ynwa_repository::{
     analysis_config, FsCompiledTeamRepository, FsTeamStorage, TaskTemplateStorage,
 };
 
-use crate::cli::{recording_path, Cli};
+use crate::simulator::cli::{recording_path, Cli};
 
 /// Plays one match in model time and writes its recording, returning the recording path.
 pub fn run(cli: &Cli) -> Result<PathBuf, String> {
