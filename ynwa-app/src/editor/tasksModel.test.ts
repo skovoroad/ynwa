@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Task, TaskTemplate } from '../api/types';
+import type { HandlerId, TeamDetails } from '../api/types';
 import {
+  HANDLERS,
   applyTemplateSelection,
+  countTemplateUsages,
   expandTemplateSource,
   extractParams,
   filterTemplatesForModal,
@@ -10,7 +13,10 @@ import {
   parseDescription,
   parseDescriptionLines,
   resolveParamValue,
+  sortTemplatesByName,
   updateTaskParam,
+  upsertTemplate,
+  validateTemplateName,
   type DescriptionPart,
 } from './tasksModel';
 
@@ -215,17 +221,17 @@ describe('filterTemplatesForModal', () => {
   it.each<[TaskTemplate['group'] | 'all', string[]]>([
     ['play', ['press', 'run']],
     ['setpiece', ['kick']],
-    ['all', ['press', 'run', 'kick']],
-  ])('filters by %s preserving order', (filter, expectedIds) => {
+    ['all', ['kick', 'press', 'run']],
+  ])('filters by %s in alphabetical name order', (filter, expectedIds) => {
     expect(
       filterTemplatesForModal(templates, filter).map((item) => item.id),
     ).toEqual(expectedIds);
   });
 
   it.each<[TaskTemplate['group'] | 'all', string[]]>([
-    ['play', ['press', 'run', 'kick']],
+    ['play', ['kick', 'press', 'run']],
     ['setpiece', ['kick']],
-    ['all', ['press', 'run', 'kick']],
+    ['all', ['kick', 'press', 'run']],
   ])(
     'always keeps the current set-piece template visible under %s filter',
     (filter, expectedIds) => {
@@ -242,7 +248,7 @@ describe('filterTemplatesForModal', () => {
       filterTemplatesForModal(templates, 'setpiece', 'press').map(
         (item) => item.id,
       ),
-    ).toEqual(['press', 'kick']);
+    ).toEqual(['kick', 'press']);
   });
 
   it('does not duplicate a current template that already matches the filter', () => {
@@ -384,5 +390,170 @@ describe('parseDescriptionLines', () => {
       [text('Первая '), param('a', '1'), text(' и '), ref('a'), text('.')],
       [text('Вторая '), param('b', '2'), text('.')],
     ]);
+  });
+});
+
+describe('sortTemplatesByName', () => {
+  const named = (id: string, name: string): TaskTemplate => ({
+    id,
+    name,
+    group: 'play',
+    description: '',
+    code: '',
+  });
+
+  it('sorts Russian names alphabetically with Ё before Е', () => {
+    const templates = [
+      named('ya', 'Яблоко'),
+      named('el', 'Ель'),
+      named('al', 'Альфа'),
+      named('yo', 'Ёлка'),
+    ];
+
+    expect(sortTemplatesByName(templates).map((item) => item.name)).toEqual([
+      'Альфа',
+      'Ёлка',
+      'Ель',
+      'Яблоко',
+    ]);
+    expect(templates.map((item) => item.name)).toEqual([
+      'Яблоко',
+      'Ель',
+      'Альфа',
+      'Ёлка',
+    ]);
+  });
+
+  it('breaks equal-name ties by id and returns a fresh array', () => {
+    const templates = [
+      named('b', 'Same'),
+      named('a', 'Same'),
+      named('c', 'Another'),
+    ];
+
+    const sorted = sortTemplatesByName(templates);
+    expect(sorted).not.toBe(templates);
+    expect(sorted.map((item) => item.id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('countTemplateUsages', () => {
+  function playerTeam(templateFor: (playerNumber: number, handler: HandlerId) => string): TeamDetails {
+    const players = Array.from({ length: 11 }, (_, index) => {
+      const number = index + 1;
+      const tasks = Object.fromEntries(
+        HANDLERS.map((handler) => [
+          handler.id,
+          {
+            kind: 'template' as const,
+            template_id: templateFor(number, handler.id),
+            params: {},
+          },
+        ]),
+      );
+      return {
+        number,
+        name: `Player ${number}`,
+        static_attributes: {
+          reaction_rate: 50,
+          speed_rate: 50,
+          tackle_rate: 50,
+          shot_power: 50,
+          shot_accuracy: 50,
+        },
+        play_positions: {},
+        set_piece_positions: {},
+        tasks,
+      };
+    });
+    return {
+      team_id: 'arsenal',
+      display_name: 'Arsenal',
+      skill_budget: null,
+      players,
+    } as unknown as TeamDetails;
+  }
+
+  it('counts usages across all 11x7 player slots', () => {
+    const team = playerTeam(() => 'used');
+    expect(countTemplateUsages(team, 'used')).toBe(77);
+  });
+
+  it('returns zero for an unused template', () => {
+    const team = playerTeam(() => 'used');
+    expect(countTemplateUsages(team, 'other')).toBe(0);
+  });
+
+  it('counts only the matching template across players and handlers', () => {
+    const team = playerTeam((playerNumber, handler) =>
+      handler === 'i_have_set_piece' && playerNumber <= 5
+        ? 'other'
+        : 'used',
+    );
+    expect(countTemplateUsages(team, 'other')).toBe(5);
+  });
+
+  it('ignores inline code slots and players outside the given team', () => {
+    const team = playerTeam(() => 'used');
+    team.players[0].tasks.i_have_ball = { kind: 'code', code: 'decision: stop' };
+    expect(countTemplateUsages(team, 'used')).toBe(76);
+  });
+});
+
+describe('validateTemplateName', () => {
+  const templates = [
+    { ...template('press', 'play', '', ''), name: 'Press' },
+    { ...template('beta', 'play', '', ''), name: 'Бета' },
+    { ...template('alpha', 'play', '', ''), name: 'Alpha' },
+  ];
+
+  it.each<[string, 'blank' | null]>([
+    ['', 'blank'],
+    ['   ', 'blank'],
+    ['\t\n', 'blank'],
+  ])('rejects blank name %j', (name, expected) => {
+    expect(validateTemplateName(name, templates)).toBe(expected);
+  });
+
+  it.each<[string, 'duplicate' | null, string | undefined]>([
+    ['press', 'duplicate', undefined],
+    ['  PRESS  ', 'duplicate', undefined],
+    ['бета', 'duplicate', undefined],
+    ['БЕТА', 'duplicate', undefined],
+    ['alpha', 'duplicate', undefined],
+    ['  Unique  ', null, undefined],
+    ['PRESS', null, 'press'],
+    ['бета', null, 'beta'],
+  ])('validates %j with editingId %j as %j', (name, expected, editingId) => {
+    expect(validateTemplateName(name, templates, editingId)).toBe(expected);
+  });
+
+  it('does not exclude a different template with the same name on edit', () => {
+    expect(validateTemplateName('Бета', templates, 'press')).toBe('duplicate');
+  });
+});
+
+describe('upsertTemplate', () => {
+  const first = { ...template('first', 'play', '', ''), name: 'First' };
+  const second = { ...template('second', 'play', '', ''), name: 'Second' };
+
+  it('appends a new template and returns a fresh array', () => {
+    const templates = [first];
+    const created = { ...template('created', 'setpiece', '', ''), name: 'Created' };
+    const result = upsertTemplate(templates, created);
+
+    expect(result).not.toBe(templates);
+    expect(result).toEqual([first, created]);
+    expect(templates).toEqual([first]);
+  });
+
+  it('replaces an existing template in place', () => {
+    const templates = [first, second];
+    const updated = { ...second, name: 'Updated', group: 'setpiece' as const };
+    const result = upsertTemplate(templates, updated);
+
+    expect(result).not.toBe(templates);
+    expect(result).toEqual([first, updated]);
+    expect(templates).toEqual([first, second]);
   });
 });

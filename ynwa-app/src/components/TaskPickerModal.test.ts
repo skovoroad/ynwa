@@ -169,6 +169,54 @@ describe('TaskPickerModal template picker', () => {
     },
   );
 
+  it('sorts filtered and unfiltered template lists alphabetically by name', async () => {
+    const templates: TaskTemplate[] = [
+      { id: 'z_play', name: 'Альфа', group: 'play', description: '', code: 'decision: stop' },
+      { id: 'a_play', name: 'Яблоко', group: 'play', description: '', code: 'decision: stop' },
+      { id: 'm_set', name: 'Ёлка', group: 'setpiece', description: '', code: 'decision: stop' },
+    ];
+    const view = await renderModal({
+      templates,
+      currentTask: { kind: 'code', code: 'decision: stop' },
+    });
+    const optionIds = () =>
+      within(screen.getByTestId('task-picker-template-list'))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('data-testid'));
+
+    await fireEvent.click(screen.getByTestId('task-picker-tab-template'));
+    expect(optionIds()).toEqual([
+      'task-picker-template-z_play',
+      'task-picker-template-a_play',
+    ]);
+
+    await fireEvent.click(screen.getByTestId('task-picker-filter-all'));
+    expect(optionIds()).toEqual([
+      'task-picker-template-z_play',
+      'task-picker-template-m_set',
+      'task-picker-template-a_play',
+    ]);
+
+    await fireEvent.click(screen.getByTestId('task-picker-filter-setpiece'));
+    expect(optionIds()).toEqual(['task-picker-template-m_set']);
+    view.unmount();
+
+    const visibleCurrent = await renderModal({
+      templates,
+      slotGroup: 'setpiece',
+      currentTask: { kind: 'template', template_id: 'z_play', params: {} },
+    });
+    expect(
+      within(screen.getByTestId('task-picker-template-list'))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('data-testid')),
+    ).toEqual([
+      'task-picker-template-z_play',
+      'task-picker-template-m_set',
+    ]);
+    visibleCurrent.unmount();
+  });
+
   it('switches filters between play, set-piece, and all while keeping the current template visible', async () => {
     const view = await renderModal({
       slotGroup: 'setpiece',

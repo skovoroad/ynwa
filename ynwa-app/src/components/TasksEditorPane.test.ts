@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -117,6 +117,8 @@ interface PaneProps {
     currentTask: Task,
   ) => void;
   registerFlush?: (flush: () => void) => void;
+  onCreateTemplate: () => void;
+  onEditTemplate: (template: TaskTemplate) => void;
 }
 
 function paneProps(
@@ -127,10 +129,14 @@ function paneProps(
     onTaskChange?: PaneProps['onTaskChange'];
     onOpenTaskPicker?: PaneProps['onOpenTaskPicker'];
     registerFlush?: (flush: () => void) => void;
+    onCreateTemplate?: () => void;
+    onEditTemplate?: (template: TaskTemplate) => void;
   } = {},
 ): PaneProps {
   const onTaskChange = vi.fn();
   const onOpenTaskPicker = vi.fn();
+  const onCreateTemplate = vi.fn();
+  const onEditTemplate = vi.fn();
   return {
     team: overrides.team ?? makeTeam(),
     selectedPlayerNumber: overrides.selectedPlayerNumber ?? 1,
@@ -138,6 +144,8 @@ function paneProps(
     onTaskChange: overrides.onTaskChange ?? onTaskChange,
     onOpenTaskPicker: overrides.onOpenTaskPicker ?? onOpenTaskPicker,
     registerFlush: overrides.registerFlush,
+    onCreateTemplate: overrides.onCreateTemplate ?? onCreateTemplate,
+    onEditTemplate: overrides.onEditTemplate ?? onEditTemplate,
   };
 }
 
@@ -147,17 +155,20 @@ describe('TasksEditorPane', () => {
   });
 
   it.each([1, 9])(
-    'renders player-scoped play and set-piece tab titles without a #NN pill for player %i',
+    'renders player-scoped play and set-piece tab titles and the templates tab without a #NN pill for player %i',
     async (playerNumber) => {
       const view = render(TasksEditorPane, paneProps({ selectedPlayerNumber: playerNumber }));
       const tabbar = screen.getByTestId('tasks-tabbar');
 
-      expect(tabbar.querySelectorAll('[role="tab"]')).toHaveLength(2);
+      expect(tabbar.querySelectorAll('[role="tab"]')).toHaveLength(3);
       expect(screen.getByTestId('tasks-tab-play').textContent?.trim()).toBe(
         labels.playTabTitle(playerNumber),
       );
       expect(screen.getByTestId('tasks-tab-setpiece').textContent?.trim()).toBe(
         labels.setpieceTabTitle(playerNumber),
+      );
+      expect(screen.getByTestId('tasks-tab-templates').textContent?.trim()).toBe(
+        labels.templatesTabTitle,
       );
       expect(tabbar.textContent).not.toContain('#');
       expect(screen.queryByTestId('code-player-pill')).toBeNull();
@@ -417,6 +428,114 @@ describe('TasksEditorPane', () => {
       labels.playTabTitle(7),
     );
     expect(screen.queryAllByTestId(/^task-card-/)).toHaveLength(0);
+    view.unmount();
+  });
+  it('renders the templates tab with count, alphabetical rows, badges, usage counts, and actions', async () => {
+    const onCreateTemplate = vi.fn();
+    const onEditTemplate = vi.fn();
+    const view = render(
+      TasksEditorPane,
+      paneProps({ onCreateTemplate, onEditTemplate }),
+    );
+
+    await fireEvent.click(screen.getByTestId('tasks-tab-templates'));
+    expect(screen.getByTestId('templates-pane')).toBeTruthy();
+    expect(screen.queryAllByTestId(/^task-card-/)).toHaveLength(0);
+    expect(screen.getByTestId('templates-count').textContent?.trim()).toBe(
+      labels.templatesCount(7),
+    );
+    expect(screen.getByTestId('templates-create-btn').textContent?.trim()).toBe(
+      labels.createTemplate,
+    );
+
+    const list = screen.getByTestId('templates-list');
+    const rowIds = Array.from(list.children).map((child) =>
+      child.getAttribute('data-testid'),
+    );
+    expect(rowIds).toEqual([
+      'template-row-hold',
+      'template-row-kick',
+      'template-row-pass',
+      'template-row-press',
+      'template-row-run',
+      'template-row-shape',
+      'template-row-taker',
+    ]);
+
+    expect(
+      screen.getByTestId('template-group-badge-press').textContent?.trim(),
+    ).toBe(labels.templateGroupPlay);
+    expect(
+      screen.getByTestId('template-group-badge-kick').textContent?.trim(),
+    ).toBe(labels.templateGroupSetPiece);
+    expect(
+      screen.getByTestId('template-name-press').textContent?.trim(),
+    ).toBe('Template press');
+
+    expect(
+      screen.getByTestId('template-usage-kick').textContent?.trim(),
+    ).toBe(labels.templateUsageCount(2));
+    expect(
+      screen.getByTestId('template-usage-press').textContent?.trim(),
+    ).toBe(labels.templateUsageCount(1));
+    expect(screen.queryByTestId('template-usage-hold')).toBeNull();
+
+    for (const id of ['hold', 'kick', 'pass', 'press', 'run', 'shape', 'taker']) {
+      const row = screen.getByTestId(`template-row-${id}`);
+      expect(within(row).getAllByRole('button')).toHaveLength(2);
+    }
+    expect(screen.queryByTestId(/delete/)).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('templates-create-btn'));
+    expect(onCreateTemplate).toHaveBeenCalledTimes(1);
+
+    const kickTemplate = templatesFixture().find((item) => item.id === 'kick')!;
+    await fireEvent.click(screen.getByTestId('template-edit-btn-kick'));
+    expect(onEditTemplate).toHaveBeenCalledWith(kickTemplate);
+    expect(screen.queryByTestId('template-description-kick')).toBeNull();
+    view.unmount();
+  });
+
+  it('expands and collapses formatted template descriptions with parameter and reference pills', async () => {
+    const templates = [
+      template(
+        'parametric',
+        'play',
+        'Press within {let press_count = 3} nearest and {press_count}.',
+        'decision: stop',
+      ),
+      template('empty', 'setpiece', '', 'decision: stop'),
+    ];
+    const view = render(TasksEditorPane, paneProps({ templates }));
+
+    await fireEvent.click(screen.getByTestId('tasks-tab-templates'));
+    const header = screen.getByTestId('template-row-header-parametric');
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('template-description-parametric')).toBeNull();
+
+    await fireEvent.click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    const description = screen.getByTestId('template-description-parametric');
+    expect(
+      within(description).getByTestId(
+        'template-description-param-parametric-press_count',
+      ).textContent?.trim(),
+    ).toBe('press_count = 3');
+    expect(
+      within(description).getByTestId(
+        'template-description-ref-parametric-press_count',
+      ).textContent?.trim(),
+    ).toBe('press_count');
+    expect(description.textContent).toContain('Press within');
+
+    await fireEvent.click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('template-description-parametric')).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('template-row-header-empty'));
+    expect(
+      screen.getByTestId('template-description-empty-empty').textContent?.trim(),
+    ).toBe(labels.emptyPreview);
     view.unmount();
   });
 });

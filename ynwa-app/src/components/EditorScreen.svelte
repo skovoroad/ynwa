@@ -31,13 +31,14 @@
     type AutoSaveController,
   } from '../editor/autoSave';
   import { updatePlayerSkill, type SkillId } from '../editor/skillsModel';
-  import { updatePlayerTask } from '../editor/tasksModel';
+  import { updatePlayerTask, upsertTemplate } from '../editor/tasksModel';
   import EditorConfirmModal from './EditorConfirmModal.svelte';
   import EditorErrorModal from './EditorErrorModal.svelte';
   import SkillsInspectorPane from './SkillsInspectorPane.svelte';
   import TacticalPitchPane from './TacticalPitchPane.svelte';
   import TaskPickerModal from './TaskPickerModal.svelte';
   import TasksEditorPane from './TasksEditorPane.svelte';
+  import TemplateEditorModal from './TemplateEditorModal.svelte';
 
   interface Props {
     team: TeamSummary;
@@ -54,6 +55,10 @@
     currentTask: Task;
   }
 
+  type TemplateModalState =
+    | { mode: 'create' }
+    | { mode: 'edit'; template: TaskTemplate };
+
   let { team, onexit, leftPane, centerPane, rightPane }: Props = $props();
 
   let draftTeam = $state.raw<TeamDetails | null>(null);
@@ -66,11 +71,12 @@
   let workspaceWidth = $state(0);
   let dragging = $state<'left' | 'right' | null>(null);
   let errorModal = $state<{
-    kind: 'load' | 'check' | 'save';
+    kind: 'load' | 'check' | 'save' | 'templateCheck' | 'templateSave';
     message: string;
   } | null>(null);
   let exitConfirmOpen = $state(false);
   let taskPicker = $state<TaskPickerState | null>(null);
+  let templateModal = $state<TemplateModalState | null>(null);
   let workspaceEl = $state<HTMLElement | undefined>(undefined);
 
   let loadSeq = 0;
@@ -225,6 +231,34 @@
     };
   }
 
+  function handleOpenCreateTemplate() {
+    templateModal = { mode: 'create' };
+  }
+
+  function handleOpenEditTemplate(template: TaskTemplate) {
+    templateModal = { mode: 'edit', template };
+  }
+
+  function handleTemplateSaved(saved: TaskTemplate) {
+    templates = upsertTemplate(templates, saved);
+  }
+
+  function handleTemplateApiError(kind: 'check' | 'save', error: unknown) {
+    errorModal =
+      kind === 'check'
+        ? {
+            kind: 'templateCheck',
+            message: formatApiError(
+              error,
+              messages.editor.templateCheckErrors,
+            ),
+          }
+        : {
+            kind: 'templateSave',
+            message: formatApiError(error, messages.editor.templateSaveErrors),
+          };
+  }
+
   function requestExit() {
     flushPendingParamEdits?.();
     const controller = autoSave;
@@ -265,6 +299,7 @@
     errorModal = null;
     exitConfirmOpen = false;
     taskPicker = null;
+    templateModal = null;
     onexit?.();
   }
 
@@ -288,6 +323,11 @@
     if (errorModal) {
       event.preventDefault();
       closeErrorModal();
+      return;
+    }
+    if (templateModal) {
+      event.preventDefault();
+      templateModal = null;
       return;
     }
     if (taskPicker) {
@@ -464,6 +504,8 @@
           onTaskChange={paneContext.onTaskChange}
           onOpenTaskPicker={handleOpenTaskPicker}
           registerFlush={registerFlush}
+          onCreateTemplate={handleOpenCreateTemplate}
+          onEditTemplate={handleOpenEditTemplate}
         />
       {/if}
     </div>
@@ -541,6 +583,19 @@
       onApply={handleTaskPickerApply}
       onClose={() => (taskPicker = null)}
       onCheckError={handleTaskCheckError}
+    />
+  {/if}
+
+  {#if templateModal}
+    <TemplateEditorModal
+      open={true}
+      template={templateModal.mode === 'edit'
+        ? templateModal.template
+        : null}
+      {templates}
+      onSaved={handleTemplateSaved}
+      onClose={() => (templateModal = null)}
+      onApiError={handleTemplateApiError}
     />
   {/if}
 

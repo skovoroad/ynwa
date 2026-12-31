@@ -125,6 +125,24 @@ export interface CheckTaskCodeResult {
   warnings: CodeDiagnostic[];
 }
 
+export interface CheckTemplateRequest {
+  description: string;
+  code: string;
+}
+
+export interface CheckTemplateResult {
+  errors: CodeDiagnostic[];
+  warnings: CodeDiagnostic[];
+}
+
+export interface SaveTemplateRequest {
+  id: string | null;
+  name: string;
+  group: TaskGroup;
+  description: string;
+  code: string;
+}
+
 // MatchReplay and its nested replay types mirror `ynwa-replay-format/src/lib.rs`
 // by hand for the frontend IPC boundary.
 

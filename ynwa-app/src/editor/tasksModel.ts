@@ -212,17 +212,76 @@ export function expandTemplateSource(
   return source + template.code;
 }
 
+export function sortTemplatesByName(
+  templates: readonly TaskTemplate[],
+): TaskTemplate[] {
+  return [...templates].sort(
+    (left, right) =>
+      left.name.localeCompare(right.name, 'ru') ||
+      left.id.localeCompare(right.id),
+  );
+}
+
 export function filterTemplatesForModal(
   templates: readonly TaskTemplate[],
   filter: TaskGroup | 'all',
   currentTemplateId?: string | null,
 ): TaskTemplate[] {
-  return templates.filter(
-    (template) =>
-      filter === 'all' ||
-      template.group === filter ||
-      template.id === currentTemplateId,
+  return sortTemplatesByName(
+    templates.filter(
+      (template) =>
+        filter === 'all' ||
+        template.group === filter ||
+        template.id === currentTemplateId,
+    ),
   );
+}
+
+export function countTemplateUsages(
+  team: TeamDetails,
+  templateId: string,
+): number {
+  let count = 0;
+  for (const player of team.players) {
+    for (const handler of HANDLERS) {
+      const task = player.tasks[handler.id];
+      if (task.kind === 'template' && task.template_id === templateId) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+export type TemplateNameError = 'blank' | 'duplicate';
+
+export function validateTemplateName(
+  name: string,
+  templates: readonly TaskTemplate[],
+  editingId?: string,
+): TemplateNameError | null {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    return 'blank';
+  }
+  const normalized = trimmed.toLowerCase();
+  const duplicate = templates.some(
+    (template) =>
+      template.id !== editingId &&
+      template.name.trim().toLowerCase() === normalized,
+  );
+  return duplicate ? 'duplicate' : null;
+}
+
+export function upsertTemplate(
+  templates: readonly TaskTemplate[],
+  saved: TaskTemplate,
+): TaskTemplate[] {
+  const index = templates.findIndex((template) => template.id === saved.id);
+  if (index === -1) {
+    return [...templates, saved];
+  }
+  return templates.map((template, i) => (i === index ? saved : template));
 }
 
 export function applyTemplateSelection(

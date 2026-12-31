@@ -1,8 +1,10 @@
 import type { Page } from '@playwright/test';
 import type {
   CheckTaskCodeResult,
+  CheckTemplateResult,
   MatchReplay,
   PlayerTasks,
+  SaveTemplateRequest,
   SkillBudgetRules,
   Task,
   TaskTemplate,
@@ -42,6 +44,18 @@ export interface MockSaveTeamResponse {
   deferred?: boolean;
 }
 
+export interface MockCheckTemplateResponse {
+  result?: CheckTemplateResult;
+  error?: MockApiError;
+  deferred?: boolean;
+}
+
+export interface MockSaveTemplateResponse {
+  template?: TaskTemplate;
+  error?: MockApiError;
+  deferred?: boolean;
+}
+
 export interface MockSkillBudgetRulesResponse {
   rules?: SkillBudgetRules;
   error?: MockApiError;
@@ -55,6 +69,8 @@ export interface TauriTeamsMockConfig {
   runMatch?: MockReplayResponse | MockReplayResponse[];
   getTeam?: MockGetTeamResponse | MockGetTeamResponse[];
   checkTaskCode?: MockCheckTaskCodeResponse | MockCheckTaskCodeResponse[];
+  checkTemplate?: MockCheckTemplateResponse | MockCheckTemplateResponse[];
+  saveTemplate?: MockSaveTemplateResponse | MockSaveTemplateResponse[];
   saveTeam?: MockSaveTeamResponse | MockSaveTeamResponse[];
   getSkillBudgetRules?:
     | MockSkillBudgetRulesResponse
@@ -311,6 +327,19 @@ interface PendingSaveTeam {
   response: MockSaveTeamResponse;
 }
 
+interface PendingCheckTemplate {
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+  response: MockCheckTemplateResponse;
+}
+
+interface PendingSaveTemplate {
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+  response: MockSaveTemplateResponse;
+  request: SaveTemplateRequest;
+}
+
 interface BrowserMockControls {
   isListTeamsPending(index: number): boolean;
   releaseListTeams(index: number): void;
@@ -326,6 +355,12 @@ interface BrowserMockControls {
   isSaveTeamPending(index: number): boolean;
   releaseSaveTeam(index: number): void;
   getSaveTeamCalls(): unknown[];
+  isCheckTemplatePending(index: number): boolean;
+  releaseCheckTemplate(index: number): void;
+  getCheckTemplateCalls(): unknown[];
+  isSaveTemplatePending(index: number): boolean;
+  releaseSaveTemplate(index: number): void;
+  getSaveTemplateCalls(): unknown[];
 }
 
 export async function mockTauriTeams(
@@ -338,13 +373,20 @@ export async function mockTauriTeams(
     const pendingGetTeams: Array<PendingGetTeam | undefined> = [];
     const pendingCheckTaskCodes: Array<PendingCheckTaskCode | undefined> = [];
     const pendingSaveTeams: Array<PendingSaveTeam | undefined> = [];
+    const pendingCheckTemplates: Array<PendingCheckTemplate | undefined> = [];
+    const pendingSaveTemplates: Array<PendingSaveTemplate | undefined> = [];
     const runMatchCalls: unknown[] = [];
     const getTeamCalls: unknown[] = [];
     const checkTaskCodeCalls: unknown[] = [];
+    const checkTemplateCalls: unknown[] = [];
+    const saveTemplateCalls: unknown[] = [];
     const saveTeamCalls: unknown[] = [];
     let runMatchIndex = 0;
     let getTeamIndex = 0;
     let checkTaskCodeIndex = 0;
+    let checkTemplateIndex = 0;
+    let saveTemplateIndex = 0;
+    let saveTemplateCounter = 0;
     let saveTeamIndex = 0;
     let skillBudgetRulesIndex = 0;
     const defaultSkillBudgetRules = {
@@ -450,6 +492,39 @@ export async function mockTauriTeams(
         code: 'decision: default_set_piece_kick',
       },
     ];
+    const templates: TaskTemplate[] = (
+      mockConfig.templates ?? defaultTemplates
+    ).map((template) => ({ ...template }));
+
+    const applySavedTemplate = (
+      request: SaveTemplateRequest,
+      response: MockSaveTemplateResponse,
+    ): TaskTemplate => {
+      let saved: TaskTemplate;
+      if (response.template) {
+        saved = { ...response.template };
+      } else {
+        if (request.id === null) {
+          saveTemplateCounter += 1;
+        }
+        saved = {
+          id: request.id ?? `saved-template-${saveTemplateCounter}`,
+          name: request.name,
+          group: request.group,
+          description: request.description,
+          code: request.code,
+        };
+      }
+      const existingIndex = templates.findIndex(
+        (template) => template.id === saved.id,
+      );
+      if (existingIndex === -1) {
+        templates.push(saved);
+      } else {
+        templates[existingIndex] = saved;
+      }
+      return { ...saved };
+    };
 
     const defaultDisplayName = (teamId: string): string =>
       mockConfig.teams?.find((team) => team.team_id === teamId)?.display_name ??
@@ -530,6 +605,42 @@ export async function mockTauriTeams(
         }
       },
       getSaveTeamCalls: () => saveTeamCalls,
+      isCheckTemplatePending: (index) =>
+        pendingCheckTemplates[index] !== undefined,
+      releaseCheckTemplate: (index) => {
+        const pending = pendingCheckTemplates[index];
+        if (!pending) {
+          throw new Error(
+            `No pending check_template call at index ${index}`,
+          );
+        }
+        pendingCheckTemplates[index] = undefined;
+        if (pending.response.error) {
+          pending.reject(pending.response.error);
+        } else {
+          pending.resolve(
+            pending.response.result ?? { errors: [], warnings: [] },
+          );
+        }
+      },
+      getCheckTemplateCalls: () => checkTemplateCalls,
+      isSaveTemplatePending: (index) =>
+        pendingSaveTemplates[index] !== undefined,
+      releaseSaveTemplate: (index) => {
+        const pending = pendingSaveTemplates[index];
+        if (!pending) {
+          throw new Error(`No pending save_template call at index ${index}`);
+        }
+        pendingSaveTemplates[index] = undefined;
+        if (pending.response.error) {
+          pending.reject(pending.response.error);
+        } else {
+          pending.resolve(
+            applySavedTemplate(pending.request, pending.response),
+          );
+        }
+      },
+      getSaveTemplateCalls: () => saveTemplateCalls,
     };
 
     const internals = {
@@ -552,7 +663,7 @@ export async function mockTauriTeams(
           return mockConfig.teams ?? [];
         }
         if (cmd === 'list_templates') {
-          return mockConfig.templates ?? defaultTemplates;
+          return templates.map((template) => ({ ...template }));
         }
         if (cmd === 'run_match') {
           runMatchCalls.push(args);
@@ -617,6 +728,71 @@ export async function mockTauriTeams(
             throw response.error;
           }
           return response.team ?? defaultTeam;
+        }
+        if (cmd === 'check_template') {
+          checkTemplateCalls.push(args);
+          const responses =
+            mockConfig.checkTemplate === undefined
+              ? []
+              : Array.isArray(mockConfig.checkTemplate)
+                ? mockConfig.checkTemplate
+                : [mockConfig.checkTemplate];
+          const response =
+            responses.length === 0
+              ? { result: { errors: [], warnings: [] } }
+              : responses[
+                  Math.min(checkTemplateIndex, responses.length - 1)
+                ];
+          const callIndex = checkTemplateIndex;
+          checkTemplateIndex += 1;
+          if (response.deferred) {
+            return new Promise((resolve, reject) => {
+              pendingCheckTemplates[callIndex] = {
+                resolve,
+                reject,
+                response,
+              };
+            });
+          }
+          if (response.error) {
+            throw response.error;
+          }
+          return response.result ?? { errors: [], warnings: [] };
+        }
+        if (cmd === 'save_template') {
+          const request = (
+            args as { request?: SaveTemplateRequest } | undefined
+          )?.request;
+          if (!request) {
+            throw new Error('save_template called without request');
+          }
+          saveTemplateCalls.push(args);
+          const responses =
+            mockConfig.saveTemplate === undefined
+              ? []
+              : Array.isArray(mockConfig.saveTemplate)
+                ? mockConfig.saveTemplate
+                : [mockConfig.saveTemplate];
+          const response =
+            responses.length === 0
+              ? {}
+              : responses[Math.min(saveTemplateIndex, responses.length - 1)];
+          const callIndex = saveTemplateIndex;
+          saveTemplateIndex += 1;
+          if (response.deferred) {
+            return new Promise((resolve, reject) => {
+              pendingSaveTemplates[callIndex] = {
+                resolve,
+                reject,
+                response,
+                request,
+              };
+            });
+          }
+          if (response.error) {
+            throw response.error;
+          }
+          return applySavedTemplate(request, response);
         }
         if (cmd === 'check_task_code') {
           checkTaskCodeCalls.push(args);
@@ -899,5 +1075,95 @@ export async function getSaveTeamCalls(page: Page): Promise<unknown[]> {
         __tauriMock: { getSaveTeamCalls(): unknown[] };
       }
     ).__tauriMock.getSaveTeamCalls(),
+  );
+}
+
+export async function isCheckTemplatePending(
+  page: Page,
+  index = 0,
+): Promise<boolean> {
+  return page.evaluate(
+    ({ index }) =>
+      (
+        window as unknown as {
+          __tauriMock: { isCheckTemplatePending(index: number): boolean };
+        }
+      ).__tauriMock.isCheckTemplatePending(index),
+    { index },
+  );
+}
+
+export async function releaseCheckTemplate(
+  page: Page,
+  index = 0,
+): Promise<void> {
+  await page.evaluate(
+    async ({ index }) => {
+      (
+        window as unknown as {
+          __tauriMock: { releaseCheckTemplate(index: number): void };
+        }
+      ).__tauriMock.releaseCheckTemplate(index);
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+    { index },
+  );
+}
+
+export async function getCheckTemplateCalls(
+  page: Page,
+): Promise<unknown[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as {
+        __tauriMock: { getCheckTemplateCalls(): unknown[] };
+      }
+    ).__tauriMock.getCheckTemplateCalls(),
+  );
+}
+
+export async function isSaveTemplatePending(
+  page: Page,
+  index = 0,
+): Promise<boolean> {
+  return page.evaluate(
+    ({ index }) =>
+      (
+        window as unknown as {
+          __tauriMock: { isSaveTemplatePending(index: number): boolean };
+        }
+      ).__tauriMock.isSaveTemplatePending(index),
+    { index },
+  );
+}
+
+export async function releaseSaveTemplate(
+  page: Page,
+  index = 0,
+): Promise<void> {
+  await page.evaluate(
+    async ({ index }) => {
+      (
+        window as unknown as {
+          __tauriMock: { releaseSaveTemplate(index: number): void };
+        }
+      ).__tauriMock.releaseSaveTemplate(index);
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+    { index },
+  );
+}
+
+export async function getSaveTemplateCalls(
+  page: Page,
+): Promise<unknown[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as {
+        __tauriMock: { getSaveTemplateCalls(): unknown[] };
+      }
+    ).__tauriMock.getSaveTemplateCalls(),
   );
 }

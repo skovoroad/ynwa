@@ -4,10 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
 import EditorScreen from './EditorScreen.svelte';
 import { getSkillBudgetRules, getTeam, saveTeam } from '../api/teams';
-import { listTemplates } from '../api/templates';
+import {
+  checkTemplate,
+  listTemplates,
+  saveTemplate,
+} from '../api/templates';
 import { checkTaskCode } from '../api/simulation';
 import type {
+  CheckTemplateResult,
   PlayerTasks,
+  SaveTemplateRequest,
   SkillBudgetRules,
   Task,
   TaskTemplate,
@@ -26,6 +32,8 @@ vi.mock('../api/teams', () => ({
 
 vi.mock('../api/templates', () => ({
   listTemplates: vi.fn(),
+  checkTemplate: vi.fn(),
+  saveTemplate: vi.fn(),
 }));
 
 vi.mock('../api/simulation', () => ({
@@ -36,6 +44,8 @@ const getTeamMock = vi.mocked(getTeam);
 const saveTeamMock = vi.mocked(saveTeam);
 const getSkillBudgetRulesMock = vi.mocked(getSkillBudgetRules);
 const listTemplatesMock = vi.mocked(listTemplates);
+const checkTemplateMock = vi.mocked(checkTemplate);
+const saveTemplateMock = vi.mocked(saveTemplate);
 const checkTaskCodeMock = vi.mocked(checkTaskCode);
 
 const teamSummary: TeamSummary = {
@@ -705,4 +715,339 @@ describe('EditorScreen auto-save behavior', () => {
     expect(screen.getByTestId('editor-screen')).toBeTruthy();
     view.unmount();
   });
+});
+
+describe('EditorScreen template editor integration', () => {
+  const tasksLabels = messages.editor.tasks;
+  const modalLabels = messages.editor.templateModal;
+
+  beforeEach(() => {
+    getTeamMock.mockReset();
+    saveTeamMock.mockReset();
+    getSkillBudgetRulesMock.mockReset();
+    listTemplatesMock.mockReset();
+    checkTemplateMock.mockReset();
+    saveTemplateMock.mockReset();
+    checkTaskCodeMock.mockReset();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      null as unknown as CanvasRenderingContext2D,
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function openTemplatesTab() {
+    await fireEvent.click(screen.getByTestId('tasks-tab-templates'));
+  }
+
+  async function fillTemplateModal(
+    values: { name?: string; description?: string; code?: string } = {},
+  ) {
+    if (values.name !== undefined) {
+      await fireEvent.input(screen.getByTestId('template-modal-name-input'), {
+        target: { value: values.name },
+      });
+    }
+    if (values.description !== undefined) {
+      await fireEvent.input(
+        screen.getByTestId('template-modal-description-input'),
+        { target: { value: values.description } },
+      );
+    }
+    if (values.code !== undefined) {
+      await setEditorValue('template-modal-code-editor', values.code);
+    }
+  }
+
+  function savedFromRequest(request: SaveTemplateRequest): TaskTemplate {
+    return {
+      id: request.id ?? 'generated-id',
+      name: request.name,
+      group: request.group,
+      description: request.description,
+      code: request.code,
+    };
+  }
+
+  it('opens create and edit template modals from the templates tab', async () => {
+    const view = await renderLoaded();
+    await openTemplatesTab();
+
+    await fireEvent.click(screen.getByTestId('templates-create-btn'));
+    expect(screen.getByTestId('template-modal-dialog')).toBeTruthy();
+    expect(
+      screen.getByTestId('template-modal-title').textContent?.trim(),
+    ).toBe(modalLabels.createTitle);
+    expect(
+      (screen.getByTestId('template-modal-name-input') as HTMLInputElement)
+        .value,
+    ).toBe('');
+    await fireEvent.click(screen.getByTestId('template-modal-close-btn'));
+    expect(screen.queryByTestId('template-modal-dialog')).toBeNull();
+
+    const template = templatesFixture()[0];
+    await fireEvent.click(screen.getByTestId('template-edit-btn-press'));
+    expect(screen.getByTestId('template-modal-dialog')).toBeTruthy();
+    expect(
+      screen.getByTestId('template-modal-title').textContent?.trim(),
+    ).toBe(modalLabels.editTitle);
+    expect(
+      (screen.getByTestId('template-modal-name-input') as HTMLInputElement)
+        .value,
+    ).toBe(template.name);
+    expect(
+      (
+        screen.getByTestId(
+          'template-modal-description-input',
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toBe(template.description);
+    await waitFor(() => {
+      expect(
+        getEditorView('template-modal-code-editor').state.doc.toString(),
+      ).toBe(template.code);
+    });
+    view.unmount();
+  });
+
+  it('creates a template, refreshes the templates tab and task picker, and skips saveTeam', async () => {
+    const view = await renderLoaded();
+    saveTeamMock.mockClear();
+    checkTemplateMock.mockResolvedValue({ errors: [], warnings: [] });
+    saveTemplateMock.mockImplementation(async (request) =>
+      savedFromRequest(request),
+    );
+    await openTemplatesTab();
+    expect(screen.getByTestId('templates-count').textContent?.trim()).toBe(
+      tasksLabels.templatesCount(3),
+    );
+
+    await fireEvent.click(screen.getByTestId('templates-create-btn'));
+    await fillTemplateModal({
+      name: '  Created  ',
+      description: '  Created description  ',
+      code: 'decision: stop',
+    });
+    await fireEvent.click(screen.getByTestId('template-modal-save-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('template-modal-dialog')).toBeNull();
+    });
+    expect(checkTemplateMock).toHaveBeenCalledWith({
+      description: '  Created description  ',
+      code: 'decision: stop',
+    });
+    expect(saveTemplateMock).toHaveBeenCalledWith({
+      id: null,
+      name: 'Created',
+      group: 'play',
+      description: 'Created description',
+      code: 'decision: stop',
+    });
+    expect(saveTeamMock).not.toHaveBeenCalled();
+
+    expect(screen.getByTestId('templates-count').textContent?.trim()).toBe(
+      tasksLabels.templatesCount(4),
+    );
+    const list = screen.getByTestId('templates-list');
+    expect(
+      Array.from(list.children).map((child) =>
+        child.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'template-row-generated-id',
+      'template-row-press',
+      'template-row-run',
+      'template-row-kick',
+    ]);
+    expect(
+      screen.getByTestId('template-name-generated-id').textContent?.trim(),
+    ).toBe('Created');
+
+    await fireEvent.click(screen.getByTestId('tasks-tab-play'));
+    await fireEvent.click(screen.getByTestId('task-change-btn-i_have_ball'));
+    expect(
+      screen.getByTestId('task-picker-template-generated-id'),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId('task-picker-template-list'))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('data-testid')),
+    ).toEqual([
+      'task-picker-template-generated-id',
+      'task-picker-template-press',
+      'task-picker-template-run',
+    ]);
+    view.unmount();
+  });
+
+  it('edits an existing template and reflects the update in the templates tab and player cards', async () => {
+    const view = await renderLoaded();
+    saveTeamMock.mockClear();
+    checkTemplateMock.mockResolvedValue({ errors: [], warnings: [] });
+    saveTemplateMock.mockImplementation(async (request) =>
+      savedFromRequest(request),
+    );
+    await openTemplatesTab();
+    await fireEvent.click(screen.getByTestId('template-edit-btn-press'));
+
+    await fillTemplateModal({
+      name: 'Renamed Press',
+      description: 'Updated description {let x = 1}',
+      code: 'decision: pass_to teammate 9',
+    });
+    await fireEvent.click(screen.getByTestId('template-modal-group-setpiece'));
+    await fireEvent.click(screen.getByTestId('template-modal-save-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('template-modal-dialog')).toBeNull();
+    });
+    expect(saveTemplateMock).toHaveBeenCalledWith({
+      id: 'press',
+      name: 'Renamed Press',
+      group: 'setpiece',
+      description: 'Updated description {let x = 1}',
+      code: 'decision: pass_to teammate 9',
+    });
+    expect(saveTeamMock).not.toHaveBeenCalled();
+
+    expect(
+      screen.getByTestId('template-name-press').textContent?.trim(),
+    ).toBe('Renamed Press');
+    expect(
+      screen.getByTestId('template-group-badge-press').textContent?.trim(),
+    ).toBe(tasksLabels.templateGroupSetPiece);
+
+    await fireEvent.click(screen.getByTestId('tasks-tab-play'));
+    expect(
+      screen.getByTestId('task-template-name-i_have_ball').textContent?.trim(),
+    ).toBe('Renamed Press');
+    expect(
+      screen.getByTestId('task-description-i_have_ball').textContent,
+    ).toContain('Updated description');
+
+    await fireEvent.click(screen.getByTestId('task-change-btn-i_have_ball'));
+    expect(
+      screen.getByTestId('task-picker-template-press').textContent,
+    ).toContain('Renamed Press');
+    view.unmount();
+  });
+
+  it('shows an EditorErrorModal for checkTemplate failures, keeps the modal draft, and orders Escape', async () => {
+    const view = await renderLoaded();
+    checkTemplateMock.mockRejectedValue({
+      code: 'SIMULATION_ERROR',
+      message: 'checker failed',
+    });
+    await openTemplatesTab();
+    await fireEvent.click(screen.getByTestId('templates-create-btn'));
+    await fillTemplateModal({
+      name: 'Draft Name',
+      description: 'Draft description',
+      code: 'decision: stop',
+    });
+
+    await fireEvent.click(screen.getByTestId('template-modal-check-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('editor-error-dialog')).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId('editor-error-message').textContent?.trim(),
+    ).toBe(messages.editor.templateCheckErrors.SIMULATION_ERROR);
+    expect(screen.getByTestId('template-modal-dialog')).toBeTruthy();
+    expect(
+      (screen.getByTestId('template-modal-name-input') as HTMLInputElement)
+        .value,
+    ).toBe('Draft Name');
+    expect(
+      (
+        screen.getByTestId(
+          'template-modal-description-input',
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toBe('Draft description');
+
+    const dialog = screen.getByTestId('template-modal-dialog');
+    const errorDialog = screen.getByTestId('editor-error-dialog');
+    expect(
+      dialog.compareDocumentPosition(errorDialog) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('editor-error-dialog')).toBeNull();
+    expect(screen.getByTestId('template-modal-dialog')).toBeTruthy();
+    expect(
+      (screen.getByTestId('template-modal-name-input') as HTMLInputElement)
+        .value,
+    ).toBe('Draft Name');
+
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('template-modal-dialog')).toBeNull();
+    expect(view.onexit).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it.each<[string, () => void, string]>([
+    [
+      'structured error',
+      () =>
+        saveTemplateMock.mockRejectedValue({
+          code: 'STORAGE_ERROR',
+          message: 'disk full',
+        }),
+      messages.editor.templateSaveErrors.STORAGE_ERROR,
+    ],
+    [
+      'unexpected error',
+      () =>
+        saveTemplateMock.mockRejectedValue(new Error('ipc transport failed')),
+      messages.editor.templateSaveErrors.unknown,
+    ],
+  ])(
+    'shows an EditorErrorModal for saveTemplate %s failures and keeps the modal draft',
+    async (_label, configureFailure, expectedMessage) => {
+      const view = await renderLoaded();
+      checkTemplateMock.mockResolvedValue({
+        errors: [],
+        warnings: [],
+      } satisfies CheckTemplateResult);
+      configureFailure();
+      await openTemplatesTab();
+      await fireEvent.click(screen.getByTestId('templates-create-btn'));
+      await fillTemplateModal({
+        name: 'Draft Name',
+        description: 'Draft description',
+        code: 'decision: stop',
+      });
+
+      await fireEvent.click(screen.getByTestId('template-modal-save-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('editor-error-dialog')).toBeTruthy();
+      });
+      expect(
+        screen.getByTestId('editor-error-message').textContent?.trim(),
+      ).toBe(expectedMessage);
+      expect(screen.getByTestId('template-modal-dialog')).toBeTruthy();
+      expect(
+        (screen.getByTestId('template-modal-name-input') as HTMLInputElement)
+          .value,
+      ).toBe('Draft Name');
+      expect(
+        (
+          screen.getByTestId(
+            'template-modal-description-input',
+          ) as HTMLTextAreaElement
+        ).value,
+      ).toBe('Draft description');
+
+      await fireEvent.click(screen.getByTestId('editor-error-close-btn'));
+      expect(screen.queryByTestId('editor-error-dialog')).toBeNull();
+      expect(screen.getByTestId('template-modal-dialog')).toBeTruthy();
+      expect(view.onexit).not.toHaveBeenCalled();
+      view.unmount();
+    },
+  );
 });

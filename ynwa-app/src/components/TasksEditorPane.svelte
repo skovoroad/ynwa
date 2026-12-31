@@ -10,12 +10,14 @@
   import { messages } from '../i18n';
   import {
     HANDLERS,
+    countTemplateUsages,
     findTemplate,
     getTaskPreview,
     handlersForGroup,
     parseDescription,
     parseDescriptionLines,
     resolveParamValue,
+    sortTemplatesByName,
     updateTaskParam,
   } from '../editor/tasksModel';
   import FootballScriptEditor from './FootballScriptEditor.svelte';
@@ -36,6 +38,8 @@
       currentTask: Task,
     ) => void;
     registerFlush?: (flush: () => void) => void;
+    onCreateTemplate: () => void;
+    onEditTemplate: (template: TaskTemplate) => void;
   }
 
   let {
@@ -45,22 +49,28 @@
     onTaskChange,
     onOpenTaskPicker,
     registerFlush,
+    onCreateTemplate,
+    onEditTemplate,
   }: Props = $props();
 
   const labels = messages.editor.tasks;
 
-  let activeTab = $state<TaskGroup>('play');
+  let activeTab = $state<TaskGroup | 'templates'>('play');
   let openHandlers = $state<HandlerId[]>(
     HANDLERS.map((handler) => handler.id),
   );
   let drafts = $state<Record<string, string>>({});
+  let expandedTemplateIds = $state<string[]>([]);
 
   let player = $derived(
     team.players.find(
       (candidate) => candidate.number === selectedPlayerNumber,
     ),
   );
-  let visibleHandlers = $derived(handlersForGroup(activeTab));
+  let visibleHandlers = $derived(
+    activeTab === 'templates' ? [] : handlersForGroup(activeTab),
+  );
+  let sortedTemplates = $derived(sortTemplatesByName(templates));
   let previewLabels = $derived({
     missingTemplate: labels.missingTemplate,
     codePrefix: labels.codePrefix,
@@ -233,6 +243,12 @@
     }
   }
 
+  function toggleTemplate(templateId: string) {
+    expandedTemplateIds = expandedTemplateIds.includes(templateId)
+      ? expandedTemplateIds.filter((id) => id !== templateId)
+      : [...expandedTemplateIds, templateId];
+  }
+
   function toggleHandler(handlerId: HandlerId) {
     openHandlers = openHandlers.includes(handlerId)
       ? openHandlers.filter((id) => id !== handlerId)
@@ -276,8 +292,132 @@
     >
       {labels.setpieceTabTitle(selectedPlayerNumber)}
     </button>
+    <button
+      class="tasks-tab-btn"
+      class:active={activeTab === 'templates'}
+      data-testid="tasks-tab-templates"
+      type="button"
+      role="tab"
+      aria-selected={activeTab === 'templates'}
+      onclick={() => (activeTab = 'templates')}
+    >
+      {labels.templatesTabTitle}
+    </button>
   </div>
 
+  {#if activeTab === 'templates'}
+    <div class="templates-pane" data-testid="templates-pane" role="tabpanel">
+      <div class="templates-toolbar">
+        <span class="templates-count" data-testid="templates-count">
+          {labels.templatesCount(templates.length)}
+        </span>
+        <button
+          class="btn-ide-primary templates-create-btn"
+          data-testid="templates-create-btn"
+          type="button"
+          onclick={onCreateTemplate}
+        >
+          {labels.createTemplate}
+        </button>
+      </div>
+      <div class="templates-list" data-testid="templates-list">
+        {#each sortedTemplates as template (template.id)}
+          {@const expanded = expandedTemplateIds.includes(template.id)}
+          {@const usages = countTemplateUsages(team, template.id)}
+          {@const descriptionLines = parseDescriptionLines(template.description)}
+          <div
+            class="template-row"
+            class:open={expanded}
+            data-testid={`template-row-${template.id}`}
+          >
+            <button
+              class="template-row-header"
+              data-testid={`template-row-header-${template.id}`}
+              type="button"
+              aria-expanded={expanded}
+              onclick={() => toggleTemplate(template.id)}
+            >
+              <span class="template-row-chevron" aria-hidden="true">
+                {expanded ? '▾' : '▸'}
+              </span>
+              <span
+                class="template-group-badge"
+                data-testid={`template-group-badge-${template.id}`}
+              >
+                {template.group === 'play'
+                  ? labels.templateGroupPlay
+                  : labels.templateGroupSetPiece}
+              </span>
+              <span
+                class="template-row-name"
+                data-testid={`template-name-${template.id}`}
+              >
+                {template.name}
+              </span>
+              {#if usages > 0}
+                <span
+                  class="template-usage"
+                  data-testid={`template-usage-${template.id}`}
+                >
+                  {labels.templateUsageCount(usages)}
+                </span>
+              {/if}
+            </button>
+            <button
+              class="btn-ghost template-edit-btn"
+              data-testid={`template-edit-btn-${template.id}`}
+              type="button"
+              aria-label={labels.editTemplate}
+              onclick={(event) => {
+                event.stopPropagation();
+                onEditTemplate(template);
+              }}
+            >
+              {labels.editTemplate}
+            </button>
+            {#if expanded}
+              <div
+                class="template-row-description"
+                data-testid={`template-description-${template.id}`}
+              >
+                {#if descriptionLines.length === 0}
+                  <div
+                    class="template-description-empty"
+                    data-testid={`template-description-empty-${template.id}`}
+                  >
+                    {labels.emptyPreview}
+                  </div>
+                {:else}
+                  {#each descriptionLines as line, lineIndex (lineIndex)}
+                    <div
+                      class="template-description-line"
+                      data-testid={`template-description-line-${template.id}-${lineIndex}`}
+                    >
+                      {#each line as part, partIndex (partIndex)}
+                        {#if part.kind === 'text'}
+                          <span>{part.text}</span>
+                        {:else if part.kind === 'param'}
+                          <code
+                            class="task-desc-param"
+                            data-testid={`template-description-param-${template.id}-${part.name}`}
+                          >{part.name} = {part.defaultValue}</code>
+                        {:else}
+                          <code
+                            class="task-desc-ref"
+                            data-testid={`template-description-ref-${template.id}-${part.name}`}
+                          >{part.name}</code>
+                        {/if}
+                      {/each}
+                    </div>
+                  {/each}
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {:else}
   <div class="tasks-accordion" data-testid="tasks-accordion" role="tabpanel">
     {#if player}
       {#each visibleHandlers as handler (handler.id)}
@@ -401,4 +541,5 @@
       {/each}
     {/if}
   </div>
+  {/if}
 </div>
