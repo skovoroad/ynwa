@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use ynwa_app_service::{
-    CheckTaskCodeRequest, CheckTaskCodeResult, CodeDiagnostic, DiagnosticSeverity,
-    PlayerStaticAttributes, PlayerTasks, ServiceError, SkillBudgetRules, Task, TaskGroup,
-    TaskTemplate, TeamDetails, TeamPlayer, TeamSummary,
+    CheckTaskCodeRequest, CheckTaskCodeResult, CheckTemplateRequest, CheckTemplateResult,
+    CodeDiagnostic, DiagnosticSeverity, PlayerStaticAttributes, PlayerTasks, SaveTemplateRequest,
+    ServiceError, SkillBudgetRules, Task, TaskGroup, TaskTemplate, TeamDetails, TeamPlayer,
+    TeamSummary,
 };
 
 #[derive(Debug, Serialize)]
@@ -138,6 +139,27 @@ pub struct CheckTaskCodeResultDto {
     pub warnings: Vec<CodeDiagnosticDto>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckTemplateRequestDto {
+    pub description: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckTemplateResultDto {
+    pub errors: Vec<CodeDiagnosticDto>,
+    pub warnings: Vec<CodeDiagnosticDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveTemplateRequestDto {
+    pub id: Option<String>,
+    pub name: String,
+    pub group: TaskGroupDto,
+    pub description: String,
+    pub code: String,
+}
+
 impl From<PlayerStaticAttributes> for PlayerStaticAttributesDto {
     fn from(attributes: PlayerStaticAttributes) -> Self {
         Self {
@@ -167,6 +189,15 @@ impl From<TaskGroup> for TaskGroupDto {
         match group {
             TaskGroup::Play => TaskGroupDto::Play,
             TaskGroup::SetPiece => TaskGroupDto::SetPiece,
+        }
+    }
+}
+
+impl From<TaskGroupDto> for TaskGroup {
+    fn from(group: TaskGroupDto) -> Self {
+        match group {
+            TaskGroupDto::Play => TaskGroup::Play,
+            TaskGroupDto::SetPiece => TaskGroup::SetPiece,
         }
     }
 }
@@ -354,6 +385,44 @@ impl From<CheckTaskCodeResult> for CheckTaskCodeResultDto {
                 .into_iter()
                 .map(CodeDiagnosticDto::from)
                 .collect(),
+        }
+    }
+}
+
+impl From<CheckTemplateRequestDto> for CheckTemplateRequest {
+    fn from(request: CheckTemplateRequestDto) -> Self {
+        Self {
+            description: request.description,
+            code: request.code,
+        }
+    }
+}
+
+impl From<CheckTemplateResult> for CheckTemplateResultDto {
+    fn from(result: CheckTemplateResult) -> Self {
+        Self {
+            errors: result
+                .errors
+                .into_iter()
+                .map(CodeDiagnosticDto::from)
+                .collect(),
+            warnings: result
+                .warnings
+                .into_iter()
+                .map(CodeDiagnosticDto::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<SaveTemplateRequestDto> for SaveTemplateRequest {
+    fn from(request: SaveTemplateRequestDto) -> Self {
+        Self {
+            id: request.id,
+            name: request.name,
+            group: request.group.into(),
+            description: request.description,
+            code: request.code,
         }
     }
 }

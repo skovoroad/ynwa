@@ -4,22 +4,25 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use tauri::Manager;
 use ynwa_app_service::{
-    CheckTaskCodeRequest, CheckTaskCodeResult, CodeDiagnostic, DiagnosticSeverity,
-    PlayerStaticAttributes, PlayerTasks, ServiceError, SimulationRequest, SimulationService,
-    SkillBudgetRules, Task, TaskGroup, TaskTemplate, TaskTemplateService, TeamDetails, TeamPlayer,
-    TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
+    CheckTaskCodeRequest, CheckTaskCodeResult, CheckTemplateRequest, CheckTemplateResult,
+    CodeDiagnostic, DiagnosticSeverity, PlayerStaticAttributes, PlayerTasks, SaveTemplateRequest,
+    ServiceError, SimulationRequest, SimulationService, SkillBudgetRules, Task, TaskGroup,
+    TaskTemplate, TaskTemplateService, TeamDetails, TeamPlayer, TeamService, TeamSummary,
+    ALLOWED_SKILL_BUDGETS,
 };
 use ynwa_replay_format::{MatchReplay, ReplayHeader};
 
 use crate::commands::{
-    check_task_code, check_task_code_for_state, get_skill_budget_rules,
-    get_skill_budget_rules_for_state, get_team, get_team_for_state, list_templates,
-    list_templates_for_state, run_match, run_match_for_state, save_team, save_team_for_state,
+    check_task_code, check_task_code_for_state, check_template, check_template_for_state,
+    get_skill_budget_rules, get_skill_budget_rules_for_state, get_team, get_team_for_state,
+    list_templates, list_templates_for_state, run_match, run_match_for_state, save_team,
+    save_team_for_state, save_template, save_template_for_state,
 };
 use crate::config::AppState;
 use crate::dto::{
-    CheckTaskCodeRequestDto, CheckTaskCodeResultDto, CodeDiagnosticDto, DiagnosticSeverityDto,
-    PlayerStaticAttributesDto, PlayerTasksDto, RunMatchRequestDto, SaveTeamRequestDto,
+    CheckTaskCodeRequestDto, CheckTaskCodeResultDto, CheckTemplateRequestDto,
+    CheckTemplateResultDto, CodeDiagnosticDto, DiagnosticSeverityDto, PlayerStaticAttributesDto,
+    PlayerTasksDto, RunMatchRequestDto, SaveTeamRequestDto, SaveTemplateRequestDto,
     SkillBudgetRulesDto, TaskDto, TaskGroupDto, TaskTemplateDto, TeamDetailsDto, TeamPlayerDto,
 };
 
@@ -27,6 +30,8 @@ type RecordedRequests = Arc<Mutex<Vec<(String, String)>>>;
 type RecordedTeamIds = Arc<Mutex<Vec<String>>>;
 type RecordedSavedTeams = Arc<Mutex<Vec<(String, TeamDetails)>>>;
 type RecordedCheckRequests = Arc<Mutex<Vec<CheckTaskCodeRequest>>>;
+type RecordedTemplateChecks = Arc<Mutex<Vec<CheckTemplateRequest>>>;
+type RecordedTemplateSaves = Arc<Mutex<Vec<SaveTemplateRequest>>>;
 
 #[derive(Clone)]
 enum StubError {
@@ -94,6 +99,20 @@ struct NoTemplates;
 impl TaskTemplateService for NoTemplates {
     async fn list_templates(&self) -> Result<Vec<TaskTemplate>, ServiceError> {
         Ok(Vec::new())
+    }
+
+    async fn check_template(
+        &self,
+        _request: CheckTemplateRequest,
+    ) -> Result<CheckTemplateResult, ServiceError> {
+        Err(ServiceError::NotImplemented("check_template".to_string()))
+    }
+
+    async fn save_template(
+        &self,
+        _request: SaveTemplateRequest,
+    ) -> Result<TaskTemplate, ServiceError> {
+        Err(ServiceError::NotImplemented("save_template".to_string()))
     }
 }
 
@@ -173,10 +192,37 @@ impl TeamService for StubTeamService {
 struct StubTemplateService {
     templates: Vec<TaskTemplate>,
     error: Option<StubError>,
+    check_result: Option<CheckTemplateResult>,
+    save_result: Option<TaskTemplate>,
+    check_requests: RecordedTemplateChecks,
+    save_requests: RecordedTemplateSaves,
 }
 
 fn template_stub(templates: Vec<TaskTemplate>, error: Option<StubError>) -> StubTemplateService {
-    StubTemplateService { templates, error }
+    template_stub_with(templates, error, None, None).0
+}
+
+fn template_stub_with(
+    templates: Vec<TaskTemplate>,
+    error: Option<StubError>,
+    check_result: Option<CheckTemplateResult>,
+    save_result: Option<TaskTemplate>,
+) -> (
+    StubTemplateService,
+    RecordedTemplateChecks,
+    RecordedTemplateSaves,
+) {
+    let check_requests = Arc::new(Mutex::new(Vec::new()));
+    let save_requests = Arc::new(Mutex::new(Vec::new()));
+    let service = StubTemplateService {
+        templates,
+        error,
+        check_result,
+        save_result,
+        check_requests: Arc::clone(&check_requests),
+        save_requests: Arc::clone(&save_requests),
+    };
+    (service, check_requests, save_requests)
 }
 
 #[async_trait]
@@ -186,6 +232,34 @@ impl TaskTemplateService for StubTemplateService {
             return Err(error.to_service_error());
         }
         Ok(self.templates.clone())
+    }
+
+    async fn check_template(
+        &self,
+        request: CheckTemplateRequest,
+    ) -> Result<CheckTemplateResult, ServiceError> {
+        self.check_requests.lock().unwrap().push(request);
+        if let Some(error) = &self.error {
+            return Err(error.to_service_error());
+        }
+        Ok(self
+            .check_result
+            .clone()
+            .expect("stub configured without error must have a check result"))
+    }
+
+    async fn save_template(
+        &self,
+        request: SaveTemplateRequest,
+    ) -> Result<TaskTemplate, ServiceError> {
+        self.save_requests.lock().unwrap().push(request);
+        if let Some(error) = &self.error {
+            return Err(error.to_service_error());
+        }
+        Ok(self
+            .save_result
+            .clone()
+            .expect("stub configured without error must have a save result"))
     }
 }
 
@@ -493,6 +567,74 @@ fn expected_check_result_dto() -> CheckTaskCodeResultDto {
     }
 }
 
+fn sample_template_check_request() -> CheckTemplateRequest {
+    CheckTemplateRequest {
+        description: "Press within {let press_count = 3}.".to_string(),
+        code: "decision: chase_ball".to_string(),
+    }
+}
+
+fn sample_template_check_request_dto() -> CheckTemplateRequestDto {
+    CheckTemplateRequestDto {
+        description: "Press within {let press_count = 3}.".to_string(),
+        code: "decision: chase_ball".to_string(),
+    }
+}
+
+fn sample_template_check_result() -> CheckTemplateResult {
+    CheckTemplateResult {
+        errors: vec![CodeDiagnostic {
+            severity: DiagnosticSeverity::Error,
+            line: 0,
+            col: 0,
+            message: "error at 0:0: boom".to_string(),
+        }],
+        warnings: vec![CodeDiagnostic {
+            severity: DiagnosticSeverity::Warning,
+            line: 1,
+            col: 5,
+            message: "warning at 1:5: unused".to_string(),
+        }],
+    }
+}
+
+fn expected_template_check_result_dto() -> CheckTemplateResultDto {
+    CheckTemplateResultDto {
+        errors: vec![CodeDiagnosticDto {
+            severity: DiagnosticSeverityDto::Error,
+            line: 0,
+            col: 0,
+            message: "error at 0:0: boom".to_string(),
+        }],
+        warnings: vec![CodeDiagnosticDto {
+            severity: DiagnosticSeverityDto::Warning,
+            line: 1,
+            col: 5,
+            message: "warning at 1:5: unused".to_string(),
+        }],
+    }
+}
+
+fn sample_template_save_request() -> SaveTemplateRequest {
+    SaveTemplateRequest {
+        id: Some("press_or_attack".to_string()),
+        name: "Press or attack".to_string(),
+        group: TaskGroup::SetPiece,
+        description: "Description".to_string(),
+        code: "decision: chase_ball".to_string(),
+    }
+}
+
+fn sample_template_save_request_dto() -> SaveTemplateRequestDto {
+    SaveTemplateRequestDto {
+        id: Some("press_or_attack".to_string()),
+        name: "Press or attack".to_string(),
+        group: TaskGroupDto::SetPiece,
+        description: "Description".to_string(),
+        code: "decision: chase_ball".to_string(),
+    }
+}
+
 fn state_with(
     team_service: Arc<dyn TeamService>,
     template_service: Arc<dyn TaskTemplateService>,
@@ -725,7 +867,94 @@ fn maps_all_service_errors_to_api_errors_through_commands() {
         ))
         .expect_err("check_task_code must fail");
         assert_api_error(check_error, expected_code, &expected_message);
+
+        let (template_service, _, _) =
+            template_stub_with(Vec::new(), Some(error.clone()), None, None);
+        let check_template_state = state_with(
+            Arc::new(NoTeams),
+            Arc::new(template_service),
+            Arc::new(NoSimulation),
+        );
+        let check_template_error = tauri::async_runtime::block_on(check_template_for_state(
+            &check_template_state,
+            sample_template_check_request_dto(),
+        ))
+        .expect_err("check_template must fail");
+        assert_api_error(check_template_error, expected_code, &expected_message);
+
+        let (template_service, _, _) =
+            template_stub_with(Vec::new(), Some(error.clone()), None, None);
+        let save_template_state = state_with(
+            Arc::new(NoTeams),
+            Arc::new(template_service),
+            Arc::new(NoSimulation),
+        );
+        let save_template_error = tauri::async_runtime::block_on(save_template_for_state(
+            &save_template_state,
+            sample_template_save_request_dto(),
+        ))
+        .expect_err("save_template must fail");
+        assert_api_error(save_template_error, expected_code, &expected_message);
     }
+}
+
+#[test]
+fn check_template_delegates_request_and_returns_dto() {
+    let (template_service, check_requests, _save_requests) =
+        template_stub_with(Vec::new(), None, Some(sample_template_check_result()), None);
+    let state = state_with(
+        Arc::new(NoTeams),
+        Arc::new(template_service),
+        Arc::new(NoSimulation),
+    );
+
+    let result = tauri::async_runtime::block_on(check_template_for_state(
+        &state,
+        sample_template_check_request_dto(),
+    ))
+    .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(&result).unwrap(),
+        serde_json::to_value(expected_template_check_result_dto()).unwrap()
+    );
+    assert_eq!(
+        *check_requests.lock().unwrap(),
+        vec![sample_template_check_request()]
+    );
+}
+
+#[test]
+fn save_template_delegates_request_and_returns_dto() {
+    let saved = TaskTemplate {
+        id: "press_or_attack".to_string(),
+        name: "Press or attack".to_string(),
+        group: TaskGroup::SetPiece,
+        description: "Description".to_string(),
+        code: "decision: chase_ball".to_string(),
+    };
+    let (template_service, _check_requests, save_requests) =
+        template_stub_with(Vec::new(), None, None, Some(saved.clone()));
+    let state = state_with(
+        Arc::new(NoTeams),
+        Arc::new(template_service),
+        Arc::new(NoSimulation),
+    );
+
+    let result = tauri::async_runtime::block_on(save_template_for_state(
+        &state,
+        sample_template_save_request_dto(),
+    ))
+    .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(&result).unwrap(),
+        serde_json::to_value(TaskTemplateDto::from(saved)).unwrap()
+    );
+    assert_eq!(
+        *save_requests.lock().unwrap(),
+        vec![sample_template_save_request()]
+    );
 }
 
 #[test]
@@ -733,10 +962,17 @@ fn editor_commands_delegate_through_tauri_state() {
     let (team_service, loaded_ids, saved) = team_stub(Some(sample_team_details()), None);
     let (simulation_service, check_requests) =
         check_simulation_stub(Some(sample_check_result()), None);
+    let saved_template = sample_templates()[0].clone();
+    let (template_service, template_check_requests, template_save_requests) = template_stub_with(
+        sample_templates(),
+        None,
+        Some(sample_template_check_result()),
+        Some(saved_template.clone()),
+    );
     let app = tauri::test::mock_app();
     app.manage(state_with(
         Arc::new(team_service),
-        Arc::new(template_stub(sample_templates(), None)),
+        Arc::new(template_service),
         Arc::new(simulation_service),
     ));
 
@@ -774,11 +1010,39 @@ fn editor_commands_delegate_through_tauri_state() {
         serde_json::to_value(SkillBudgetRulesDto::from(sample_rules())).unwrap()
     );
 
+    let check_template_result = tauri::async_runtime::block_on(check_template(
+        sample_template_check_request_dto(),
+        app.state::<AppState>(),
+    ))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(check_template_result).unwrap(),
+        serde_json::to_value(expected_template_check_result_dto()).unwrap()
+    );
+
+    let save_template_result = tauri::async_runtime::block_on(save_template(
+        sample_template_save_request_dto(),
+        app.state::<AppState>(),
+    ))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(save_template_result).unwrap(),
+        serde_json::to_value(TaskTemplateDto::from(saved_template)).unwrap()
+    );
+
     assert_eq!(*loaded_ids.lock().unwrap(), vec!["arsenal".to_string()]);
     assert_eq!(saved.lock().unwrap().len(), 1);
     assert_eq!(
         *check_requests.lock().unwrap(),
         vec![sample_check_request()]
+    );
+    assert_eq!(
+        *template_check_requests.lock().unwrap(),
+        vec![sample_template_check_request()]
+    );
+    assert_eq!(
+        *template_save_requests.lock().unwrap(),
+        vec![sample_template_save_request()]
     );
 }
 

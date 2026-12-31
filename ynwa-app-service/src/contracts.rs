@@ -107,9 +107,38 @@ pub trait TeamService: Send + Sync {
     async fn get_skill_budget_rules(&self) -> Result<SkillBudgetRules, ServiceError>;
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckTemplateRequest {
+    pub description: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckTemplateResult {
+    pub errors: Vec<CodeDiagnostic>,
+    pub warnings: Vec<CodeDiagnostic>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveTemplateRequest {
+    pub id: Option<String>,
+    pub name: String,
+    pub group: TaskGroup,
+    pub description: String,
+    pub code: String,
+}
+
 #[async_trait]
 pub trait TaskTemplateService: Send + Sync {
     async fn list_templates(&self) -> Result<Vec<TaskTemplate>, ServiceError>;
+    async fn check_template(
+        &self,
+        request: CheckTemplateRequest,
+    ) -> Result<CheckTemplateResult, ServiceError>;
+    async fn save_template(
+        &self,
+        request: SaveTemplateRequest,
+    ) -> Result<TaskTemplate, ServiceError>;
 }
 
 pub struct SimulationRequest {

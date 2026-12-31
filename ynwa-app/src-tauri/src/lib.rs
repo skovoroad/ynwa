@@ -43,6 +43,8 @@ pub fn run() {
             commands::save_team,
             commands::get_skill_budget_rules,
             commands::list_templates,
+            commands::check_template,
+            commands::save_template,
             commands::check_task_code
         ])
         .run(tauri::generate_context!())

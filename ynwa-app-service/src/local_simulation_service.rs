@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_football::FootballWorldBuilder;
-use ynwa_fs_compiler::diagnostics::{Diagnostic, Severity};
 use ynwa_recording::{ReplayJournalRecorder, ReplaySampler};
 use ynwa_replay_format::MatchReplay;
 use ynwa_repository::{
@@ -11,9 +10,9 @@ use ynwa_repository::{
 };
 
 use crate::contracts::{
-    CheckTaskCodeRequest, CheckTaskCodeResult, CodeDiagnostic, DiagnosticSeverity, ServiceError,
-    SimulationRequest, SimulationService,
+    CheckTaskCodeRequest, CheckTaskCodeResult, ServiceError, SimulationRequest, SimulationService,
 };
+use crate::diagnostics::code_diagnostic;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LocalSimulationConfig {
@@ -144,18 +143,6 @@ fn check_inline_code(request: CheckTaskCodeRequest) -> Result<CheckTaskCodeResul
             errors: errors.iter().map(code_diagnostic).collect(),
             warnings: vec![],
         }),
-    }
-}
-
-fn code_diagnostic(diagnostic: &Diagnostic) -> CodeDiagnostic {
-    CodeDiagnostic {
-        severity: match diagnostic.severity {
-            Severity::Error => DiagnosticSeverity::Error,
-            Severity::Warning => DiagnosticSeverity::Warning,
-        },
-        line: diagnostic.span.start.line,
-        col: diagnostic.span.start.col,
-        message: diagnostic.to_string(),
     }
 }
 

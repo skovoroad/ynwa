@@ -2,16 +2,17 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 use ynwa_app_service::{
-    CheckTaskCodeRequest, CheckTaskCodeResult, CodeDiagnostic, DiagnosticSeverity,
-    PlayerStaticAttributes, PlayerTasks, ServiceError, Task, TaskGroup, TaskTemplate, TeamDetails,
-    TeamPlayer, TeamSummary,
+    CheckTaskCodeRequest, CheckTaskCodeResult, CheckTemplateRequest, CheckTemplateResult,
+    CodeDiagnostic, DiagnosticSeverity, PlayerStaticAttributes, PlayerTasks, SaveTemplateRequest,
+    ServiceError, Task, TaskGroup, TaskTemplate, TeamDetails, TeamPlayer, TeamSummary,
 };
 
 use crate::dto::{
-    ApiErrorDto, CheckTaskCodeRequestDto, CheckTaskCodeResultDto, CodeDiagnosticDto,
-    DiagnosticSeverityDto, PlayerStaticAttributesDto, PlayerTasksDto, SaveTeamRequestDto,
-    SkillBudgetRulesDto, SkillCostEntryDto, TaskDto, TaskGroupDto, TaskTemplateDto, TeamDetailsDto,
-    TeamPlayerDto, TeamSummaryDto,
+    ApiErrorDto, CheckTaskCodeRequestDto, CheckTaskCodeResultDto, CheckTemplateRequestDto,
+    CheckTemplateResultDto, CodeDiagnosticDto, DiagnosticSeverityDto, PlayerStaticAttributesDto,
+    PlayerTasksDto, SaveTeamRequestDto, SaveTemplateRequestDto, SkillBudgetRulesDto,
+    SkillCostEntryDto, TaskDto, TaskGroupDto, TaskTemplateDto, TeamDetailsDto, TeamPlayerDto,
+    TeamSummaryDto,
 };
 
 fn sample_tasks_dto() -> PlayerTasksDto {
@@ -199,6 +200,8 @@ fn task_group_dto_serializes_lowercase() {
         TaskGroupDto::from(TaskGroup::SetPiece),
         TaskGroupDto::SetPiece
     );
+    assert_eq!(TaskGroup::from(TaskGroupDto::Play), TaskGroup::Play);
+    assert_eq!(TaskGroup::from(TaskGroupDto::SetPiece), TaskGroup::SetPiece);
 }
 
 #[test]
@@ -483,4 +486,146 @@ fn team_details_dto_converts_to_and_from_service_details() {
         reloaded.team_id = "arsenal".to_string();
         reloaded
     });
+}
+
+#[test]
+fn check_template_request_dto_round_trips_and_converts() {
+    let dto = CheckTemplateRequestDto {
+        description: "Press within {let press_count = 3}.".to_string(),
+        code: "decision: chase_ball".to_string(),
+    };
+    let wire = json!({
+        "description": "Press within {let press_count = 3}.",
+        "code": "decision: chase_ball",
+    });
+
+    assert_eq!(serde_json::to_value(&dto).unwrap(), wire);
+    assert_eq!(
+        serde_json::from_value::<CheckTemplateRequestDto>(wire).unwrap(),
+        dto
+    );
+    assert_eq!(
+        CheckTemplateRequest::from(dto),
+        CheckTemplateRequest {
+            description: "Press within {let press_count = 3}.".to_string(),
+            code: "decision: chase_ball".to_string(),
+        }
+    );
+}
+
+#[test]
+fn check_template_result_dto_round_trips_and_converts() {
+    let dto = CheckTemplateResultDto {
+        errors: vec![CodeDiagnosticDto {
+            severity: DiagnosticSeverityDto::Error,
+            line: 0,
+            col: 0,
+            message: "error at 0:0: unknown identifier `x`".to_string(),
+        }],
+        warnings: vec![CodeDiagnosticDto {
+            severity: DiagnosticSeverityDto::Warning,
+            line: 2,
+            col: 5,
+            message: "warning at 2:5: unused variable `y`".to_string(),
+        }],
+    };
+    let wire = json!({
+        "errors": [{
+            "severity": "error",
+            "line": 0,
+            "col": 0,
+            "message": "error at 0:0: unknown identifier `x`",
+        }],
+        "warnings": [{
+            "severity": "warning",
+            "line": 2,
+            "col": 5,
+            "message": "warning at 2:5: unused variable `y`",
+        }],
+    });
+
+    assert_eq!(serde_json::to_value(&dto).unwrap(), wire);
+    assert_eq!(
+        serde_json::from_value::<CheckTemplateResultDto>(wire).unwrap(),
+        dto
+    );
+
+    let service = CheckTemplateResult {
+        errors: vec![CodeDiagnostic {
+            severity: DiagnosticSeverity::Error,
+            line: 0,
+            col: 0,
+            message: "error at 0:0: unknown identifier `x`".to_string(),
+        }],
+        warnings: vec![CodeDiagnostic {
+            severity: DiagnosticSeverity::Warning,
+            line: 2,
+            col: 5,
+            message: "warning at 2:5: unused variable `y`".to_string(),
+        }],
+    };
+    assert_eq!(CheckTemplateResultDto::from(service), dto);
+}
+
+#[test]
+fn save_template_request_dto_round_trips_and_converts() {
+    let dto = SaveTemplateRequestDto {
+        id: Some("press_or_attack".to_string()),
+        name: "Press or attack".to_string(),
+        group: TaskGroupDto::SetPiece,
+        description: "Description".to_string(),
+        code: "decision: chase_ball".to_string(),
+    };
+    let wire = json!({
+        "id": "press_or_attack",
+        "name": "Press or attack",
+        "group": "setpiece",
+        "description": "Description",
+        "code": "decision: chase_ball",
+    });
+
+    assert_eq!(serde_json::to_value(&dto).unwrap(), wire);
+    assert_eq!(
+        serde_json::from_value::<SaveTemplateRequestDto>(wire).unwrap(),
+        dto
+    );
+    assert_eq!(
+        SaveTemplateRequest::from(dto),
+        SaveTemplateRequest {
+            id: Some("press_or_attack".to_string()),
+            name: "Press or attack".to_string(),
+            group: TaskGroup::SetPiece,
+            description: "Description".to_string(),
+            code: "decision: chase_ball".to_string(),
+        }
+    );
+
+    let create = SaveTemplateRequestDto {
+        id: None,
+        name: "New".to_string(),
+        group: TaskGroupDto::Play,
+        description: String::new(),
+        code: String::new(),
+    };
+    let wire = serde_json::to_value(&create).unwrap();
+    assert_eq!(
+        wire,
+        json!({
+            "id": null,
+            "name": "New",
+            "group": "play",
+            "description": "",
+            "code": "",
+        })
+    );
+    assert_eq!(
+        SaveTemplateRequest::from(create),
+        SaveTemplateRequest {
+            id: None,
+            name: "New".to_string(),
+            group: TaskGroup::Play,
+            description: String::new(),
+            code: String::new(),
+        }
+    );
 }
