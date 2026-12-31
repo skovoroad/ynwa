@@ -50,6 +50,18 @@ impl TaskTemplateStorage {
         read_template(&path, id.to_string())
     }
 
+    /// Loads `<base>/<id>.toml` only when it exists and the id is valid, returning `None` otherwise.
+    pub fn load_referenced_template(&self, id: &str) -> Result<Option<TaskTemplate>, String> {
+        if validate_template_id(id).is_err() {
+            return Ok(None);
+        }
+        let path = self.base.join(format!("{id}.toml"));
+        if !path.exists() {
+            return Ok(None);
+        }
+        read_template(&path, id.to_string()).map(Some)
+    }
+
     pub fn save_template(&self, template: &TaskTemplate) -> Result<(), FsStorageError> {
         validate_template_id(&template.id).map_err(FsStorageError::InvalidInput)?;
         if template.name.trim().is_empty() {

@@ -2,10 +2,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ynwa_core::repository::{PlayerSkills, PlayerStatic, PlayerTactical};
-use ynwa_fs_compiler::codegen::HandlerKind;
-use ynwa_fs_compiler::team::PlayerSource;
+use ynwa_core::skill_budget::validate_team_budget;
+use ynwa_tasks::PlayerTasks;
 
-use crate::dto::{read_toml, write_toml, MetaTomlDto, StaticTomlDto, TacticalTomlDto};
+use crate::dto::{
+    read_toml, write_toml, MetaTomlDto, StaticTomlDto, TacticalTomlDto, TasksTomlDto,
+};
 
 use crate::team_id::validate_team_id;
 
@@ -30,11 +32,11 @@ pub struct FsTeamEntry {
     pub display_name: String,
 }
 
-/// The static attributes, tactics, and seven FootballScript handlers of one player.
+/// The static attributes, tactics, and seven task slots of one player.
 pub struct FsPlayerData {
     pub static_data: PlayerStatic,
     pub tactical: PlayerTactical,
-    pub handlers: PlayerSource,
+    pub tasks: PlayerTasks,
 }
 
 /// A complete FootballScript team directory, independent of compilation.
@@ -131,6 +133,10 @@ impl FsTeamStorage {
             .map(|number| load_player(&team_dir, number, self.mode))
             .collect::<Result<Vec<_>, _>>()?;
 
+        if self.mode == TeamLoadMode::Strict {
+            validate_mode_budget(&players, skill_budget)?;
+        }
+
         Ok(FsTeamData {
             display_name,
             skill_budget,
@@ -155,7 +161,12 @@ impl FsTeamStorage {
                     "Duplicate player number {number}"
                 )));
             }
-            validate_static(&player.static_data, number).map_err(FsStorageError::InvalidInput)?;
+            validate_static(&player.static_data, number, self.mode)
+                .map_err(FsStorageError::InvalidInput)?;
+        }
+        if self.mode == TeamLoadMode::Strict {
+            validate_mode_budget(&data.players, data.skill_budget)
+                .map_err(FsStorageError::InvalidInput)?;
         }
 
         let team_dir = self.base.join(team_id);
@@ -213,13 +224,11 @@ impl FsTeamStorage {
             )
             .map_err(FsStorageError::Storage)?;
 
-            for kind in HandlerKind::ALL {
-                write_string(
-                    &player_dir.join(format!("{}.fs", kind.as_str())),
-                    player.handlers.handler(kind),
-                )
-                .map_err(FsStorageError::Storage)?;
-            }
+            write_toml(
+                &player_dir.join("tasks.toml"),
+                &TasksTomlDto::from_player_tasks(&player.tasks),
+            )
+            .map_err(FsStorageError::Storage)?;
         }
 
         Ok(())
@@ -283,7 +292,7 @@ fn load_player(team_dir: &Path, number: u32, mode: TeamLoadMode) -> Result<FsPla
             shot_accuracy: static_toml.shot_accuracy,
         },
     };
-    validate_static(&static_data, number)?;
+    validate_static(&static_data, number, mode)?;
 
     let tactical: TacticalTomlDto = read_toml(&player_dir.join("tactical.toml"))?;
     if tactical.number != number {
@@ -293,18 +302,8 @@ fn load_player(team_dir: &Path, number: u32, mode: TeamLoadMode) -> Result<FsPla
         ));
     }
 
-    let mut handler_contents: [String; HandlerKind::ALL.len()] =
-        std::array::from_fn(|_| String::new());
-    for kind in HandlerKind::ALL {
-        let path = player_dir.join(format!("{}.fs", kind.as_str()));
-        let content = match mode {
-            TeamLoadMode::Strict => read_string(&path)?,
-            TeamLoadMode::PartialFixture => {
-                read_optional_string(&path)?.unwrap_or_else(|| "decision: stop\n".to_string())
-            }
-        };
-        handler_contents[kind.index()] = content;
-    }
+    let tasks_dto: TasksTomlDto = read_toml(&player_dir.join("tasks.toml"))?;
+    let tasks = tasks_dto.into_player_tasks(number);
 
     Ok(FsPlayerData {
         static_data,
@@ -313,43 +312,37 @@ fn load_player(team_dir: &Path, number: u32, mode: TeamLoadMode) -> Result<FsPla
             play_positions: tactical.play_positions,
             set_piece_positions: tactical.set_piece_positions,
         },
-        handlers: PlayerSource::new(number, |kind| handler_contents[kind.index()].clone()),
+        tasks,
     })
 }
 
-fn validate_static(data: &PlayerStatic, number: u32) -> Result<(), String> {
-    validate_rates(number, &data.skills)
-}
-
-fn validate_rates(number: u32, skills: &PlayerSkills) -> Result<(), String> {
+fn validate_static(data: &PlayerStatic, number: u32, mode: TeamLoadMode) -> Result<(), String> {
     for (label, rate) in [
-        ("reaction_rate", skills.reaction_rate),
-        ("speed_rate", skills.speed_rate),
-        ("tackle_rate", skills.tackle_rate),
-        ("shot_power", skills.shot_power),
-        ("shot_accuracy", skills.shot_accuracy),
+        ("reaction_rate", data.skills.reaction_rate),
+        ("speed_rate", data.skills.speed_rate),
+        ("tackle_rate", data.skills.tackle_rate),
+        ("shot_power", data.skills.shot_power),
+        ("shot_accuracy", data.skills.shot_accuracy),
     ] {
         if !(10..=100).contains(&rate) {
             return Err(format!(
                 "Player {number}: {label} must be in 10..=100, found {rate}"
             ));
         }
+        if mode == TeamLoadMode::Strict && !rate.is_multiple_of(10) {
+            return Err(format!(
+                "Player {number}: {label} must be a multiple of 10, found {rate}"
+            ));
+        }
     }
     Ok(())
 }
 
-fn read_string(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("Cannot read '{}': {}", path.display(), e))
-}
-
-fn read_optional_string(path: &Path) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("Cannot read '{}': {}", path.display(), error)),
-    }
-}
-
-fn write_string(path: &Path, content: &str) -> Result<(), String> {
-    std::fs::write(path, content).map_err(|e| format!("Cannot write '{}': {}", path.display(), e))
+fn validate_mode_budget(players: &[FsPlayerData], limit: Option<u32>) -> Result<(), String> {
+    let skills: Vec<PlayerSkills> = players
+        .iter()
+        .map(|player| player.static_data.skills)
+        .collect();
+    validate_team_budget(&skills, limit).map_err(|error| error.to_string())?;
+    Ok(())
 }

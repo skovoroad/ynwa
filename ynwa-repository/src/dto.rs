@@ -159,7 +159,6 @@ impl From<TaskEntryDto> for Task {
     }
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TasksTomlDto {
@@ -172,7 +171,6 @@ pub(crate) struct TasksTomlDto {
     pub i_have_set_piece: TaskEntryDto,
 }
 
-#[allow(dead_code)]
 impl TasksTomlDto {
     pub(crate) fn from_player_tasks(tasks: &PlayerTasks) -> Self {
         let [i_have_ball, ball_is_free, team_has_ball, opponent_has_ball, team_has_set_piece, opponent_has_set_piece, i_have_set_piece] =
