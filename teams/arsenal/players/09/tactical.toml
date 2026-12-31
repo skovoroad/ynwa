@@ -2,15 +2,15 @@ number = 9
 
 [play_positions]
 defence = "G15"
-attack = "G34"
 basic = "G24"
+attack = "G34"
 
 [set_piece_positions]
+"kick off opp" = "G18"
+"corner own right" = "G34"
+"goal kick opp" = "G30"
 "goal kick own" = "G18"
 "corner opp right" = "G10"
-"kick off own" = "G18"
-"goal kick opp" = "G30"
-"corner own right" = "G34"
 "corner opp left" = "G10"
 "corner own left" = "G34"
-"kick off opp" = "G18"
+"kick off own" = "G18"

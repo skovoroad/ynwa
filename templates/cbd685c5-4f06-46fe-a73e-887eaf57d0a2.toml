@@ -1,0 +1,4 @@
+name = "Беги в базовую позицию"
+group = "play"
+description = "Беги в базовую позицию"
+code = "decision: run_to basic_position"

@@ -1,16 +1,16 @@
 number = 8
 
 [play_positions]
-attack = "S25"
-defence = "S9"
 basic = "S17"
+defence = "S9"
+attack = "S25"
 
 [set_piece_positions]
-"goal kick own" = "S13"
-"kick off opp" = "S13"
 "corner opp left" = "S13"
-"corner opp right" = "S13"
-"goal kick opp" = "S27"
-"kick off own" = "S13"
+"goal kick own" = "S13"
 "corner own left" = "S34"
+"kick off own" = "S13"
+"kick off opp" = "S13"
+"goal kick opp" = "S27"
+"corner opp right" = "S13"
 "corner own right" = "S34"

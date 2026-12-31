@@ -7,7 +7,7 @@ targets = "teammates[9, 10, 11]"
 
 [ball_is_free]
 kind = "template"
-template = "press_or_defend"
+template = "cbd685c5-4f06-46fe-a73e-887eaf57d0a2"
 
 [team_has_ball]
 kind = "template"
