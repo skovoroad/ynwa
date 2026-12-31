@@ -538,6 +538,18 @@ describe('TasksEditorPane', () => {
     ).toBe(labels.emptyPreview);
     view.unmount();
   });
+  it('renders the edit action inside the same row header container as the toggle button', async () => {
+    const view = render(TasksEditorPane, paneProps());
+    await fireEvent.click(screen.getByTestId('tasks-tab-templates'));
+
+    for (const id of ['hold', 'kick', 'pass', 'press', 'run', 'shape', 'taker']) {
+      const head = screen.getByTestId(`template-row-head-${id}`);
+      expect(within(head).getByTestId(`template-row-header-${id}`)).toBeTruthy();
+      expect(within(head).getByTestId(`template-edit-btn-${id}`)).toBeTruthy();
+      expect(screen.getByTestId(`template-row-${id}`).firstElementChild).toBe(head);
+    }
+    view.unmount();
+  });
 });
 
 // Keep waitFor imported for async tick flushes in future tests.

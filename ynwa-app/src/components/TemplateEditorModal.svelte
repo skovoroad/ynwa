@@ -79,9 +79,12 @@
   function invalidateRequests() {
     requestSeq += 1;
     busy = false;
+  }
+
+  function invalidateCodeCheck() {
+    invalidateRequests();
     checkResult = null;
     checkState = 'idle';
-    diagnosticsOpen = false;
   }
 
   function handleNameInput(value: string) {
@@ -94,7 +97,7 @@
 
   function handleDescriptionInput(value: string) {
     description = value;
-    invalidateRequests();
+    invalidateCodeCheck();
   }
 
   function handleGroupChange(value: TaskGroup) {
@@ -104,7 +107,7 @@
 
   function handleCodeChange(value: string) {
     code = value;
-    invalidateRequests();
+    invalidateCodeCheck();
   }
 
   function formatDiagnostic(diagnostic: CodeDiagnostic): string {
@@ -224,10 +227,16 @@
       </header>
 
       <div class="template-modal-body">
-        <div class="template-modal-fields">
-          <label class="template-modal-field">
-            <span class="template-modal-label">{labels.name}</span>
+        <div class="template-modal-fields" data-testid="template-modal-fields">
+          <div class="template-modal-field" data-testid="template-modal-name-field">
+            <label
+              class="template-modal-label"
+              for="template-modal-name-input"
+            >
+              {labels.name}
+            </label>
             <input
+              id="template-modal-name-input"
               class="template-modal-input"
               data-testid="template-modal-name-input"
               aria-label={labels.name}
@@ -236,18 +245,21 @@
               oninput={(event) =>
                 handleNameInput((event.currentTarget as HTMLInputElement).value)}
             />
-          </label>
-          {#if nameError}
-            <div
-              class="template-modal-name-error"
-              data-testid="template-modal-name-error"
-              role="alert"
-            >
-              {labels.nameErrors[nameError]}
-            </div>
-          {/if}
+            {#if nameError}
+              <div
+                class="template-modal-name-error"
+                data-testid="template-modal-name-error"
+                role="alert"
+              >
+                {labels.nameErrors[nameError]}
+              </div>
+            {/if}
+          </div>
 
-          <div class="template-modal-field">
+          <div
+            class="template-modal-field"
+            data-testid="template-modal-group-field"
+          >
             <span class="template-modal-label">{labels.group}</span>
             <div class="template-modal-group-toggle" role="group">
               <button
@@ -273,9 +285,18 @@
             </div>
           </div>
 
-          <label class="template-modal-field">
-            <span class="template-modal-label">{labels.description}</span>
+          <div
+            class="template-modal-field template-modal-field-full"
+            data-testid="template-modal-description-field"
+          >
+            <label
+              class="template-modal-label"
+              for="template-modal-description-input"
+            >
+              {labels.description}
+            </label>
             <textarea
+              id="template-modal-description-input"
               class="template-modal-input template-modal-description"
               data-testid="template-modal-description-input"
               aria-label={labels.description}
@@ -286,7 +307,7 @@
                   (event.currentTarget as HTMLTextAreaElement).value,
                 )}
             ></textarea>
-          </label>
+          </div>
         </div>
 
         <div class="template-modal-code-columns">

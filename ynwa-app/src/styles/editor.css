@@ -1344,8 +1344,15 @@
   border-color: var(--ide-accent);
 }
 
+.template-row-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .template-row-header {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1398,8 +1405,11 @@
 }
 
 .template-edit-btn {
-  display: block;
-  margin: 0 10px 8px auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 8px 0 0;
+  flex-shrink: 0;
 }
 
 .template-row-description {
@@ -1471,6 +1481,10 @@
   min-width: 0;
 }
 
+.template-modal-field-full {
+  grid-column: 1 / -1;
+}
+
 .template-modal-label {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -1498,7 +1512,6 @@
 }
 
 .template-modal-name-error {
-  grid-column: 1 / -1;
   padding: 4px 8px;
   border-left: 2px solid var(--status-err);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;

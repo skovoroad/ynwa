@@ -330,51 +330,56 @@
             class:open={expanded}
             data-testid={`template-row-${template.id}`}
           >
-            <button
-              class="template-row-header"
-              data-testid={`template-row-header-${template.id}`}
-              type="button"
-              aria-expanded={expanded}
-              onclick={() => toggleTemplate(template.id)}
+            <div
+              class="template-row-head"
+              data-testid={`template-row-head-${template.id}`}
             >
-              <span class="template-row-chevron" aria-hidden="true">
-                {expanded ? '▾' : '▸'}
-              </span>
-              <span
-                class="template-group-badge"
-                data-testid={`template-group-badge-${template.id}`}
+              <button
+                class="template-row-header"
+                data-testid={`template-row-header-${template.id}`}
+                type="button"
+                aria-expanded={expanded}
+                onclick={() => toggleTemplate(template.id)}
               >
-                {template.group === 'play'
-                  ? labels.templateGroupPlay
-                  : labels.templateGroupSetPiece}
-              </span>
-              <span
-                class="template-row-name"
-                data-testid={`template-name-${template.id}`}
-              >
-                {template.name}
-              </span>
-              {#if usages > 0}
-                <span
-                  class="template-usage"
-                  data-testid={`template-usage-${template.id}`}
-                >
-                  {labels.templateUsageCount(usages)}
+                <span class="template-row-chevron" aria-hidden="true">
+                  {expanded ? '▾' : '▸'}
                 </span>
-              {/if}
-            </button>
-            <button
-              class="btn-ghost template-edit-btn"
-              data-testid={`template-edit-btn-${template.id}`}
-              type="button"
-              aria-label={labels.editTemplate}
-              onclick={(event) => {
-                event.stopPropagation();
-                onEditTemplate(template);
-              }}
-            >
-              {labels.editTemplate}
-            </button>
+                <span
+                  class="template-group-badge"
+                  data-testid={`template-group-badge-${template.id}`}
+                >
+                  {template.group === 'play'
+                    ? labels.templateGroupPlay
+                    : labels.templateGroupSetPiece}
+                </span>
+                <span
+                  class="template-row-name"
+                  data-testid={`template-name-${template.id}`}
+                >
+                  {template.name}
+                </span>
+                {#if usages > 0}
+                  <span
+                    class="template-usage"
+                    data-testid={`template-usage-${template.id}`}
+                  >
+                    {labels.templateUsageCount(usages)}
+                  </span>
+                {/if}
+              </button>
+              <button
+                class="btn-ghost template-edit-btn"
+                data-testid={`template-edit-btn-${template.id}`}
+                type="button"
+                aria-label={labels.editTemplate}
+                onclick={(event) => {
+                  event.stopPropagation();
+                  onEditTemplate(template);
+                }}
+              >
+                {labels.editTemplate}
+              </button>
+            </div>
             {#if expanded}
               <div
                 class="template-row-description"

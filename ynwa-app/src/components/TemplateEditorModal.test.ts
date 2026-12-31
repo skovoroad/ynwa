@@ -701,4 +701,124 @@ describe('TemplateEditorModal', () => {
     ).toBe(false);
     view.unmount();
   });
+
+  it('keeps the name error inside the name field wrapper', async () => {
+    checkTemplateMock.mockResolvedValue(cleanResult());
+    const view = await renderModal();
+    await setName('PRESS');
+    await fireEvent.click(screen.getByTestId('template-modal-save-btn'));
+
+    const nameField = screen.getByTestId('template-modal-name-field');
+    expect(
+      within(nameField).getByTestId('template-modal-name-input'),
+    ).toBeTruthy();
+    expect(
+      within(nameField).getByTestId('template-modal-name-error').textContent?.trim(),
+    ).toBe(labels.nameErrors.duplicate);
+    const groupField = screen.getByTestId('template-modal-group-field');
+    expect(
+      within(groupField).getByTestId('template-modal-group-play'),
+    ).toBeTruthy();
+    const descriptionField = screen.getByTestId(
+      'template-modal-description-field',
+    );
+    expect(
+      within(descriptionField).getByTestId(
+        'template-modal-description-input',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId('template-modal-fields')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('keeps the diagnostics drawer open and clears stale results when code or description changes', async () => {
+    const errorResult: CheckTemplateResult = {
+      errors: [diagnostic('error', 1, 'error at 1:1: boom')],
+      warnings: [],
+    };
+    checkTemplateMock.mockResolvedValue(errorResult);
+    const view = await renderModal();
+    await setName('New Template');
+    await setCodeEditorValue('template-modal-code-editor', 'decision: bogus');
+    await fireEvent.click(screen.getByTestId('template-modal-check-btn'));
+    await waitFor(() => {
+      expect(
+        screen
+          .getByTestId('template-modal-diagnostics')
+          .getAttribute('data-open'),
+      ).toBe('true');
+    });
+    expect(
+      screen.getByTestId('template-modal-diagnostic-error').textContent?.trim(),
+    ).toBe('стр. 1: error at 1:1: boom');
+
+    await setDescription('changed description');
+    expect(
+      screen
+        .getByTestId('template-modal-diagnostics')
+        .getAttribute('data-open'),
+    ).toBe('true');
+    expect(
+      screen.queryByTestId('template-modal-diagnostic-error'),
+    ).toBeNull();
+
+    await fireEvent.click(screen.getByTestId('template-modal-check-btn'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('template-modal-diagnostic-error').textContent?.trim(),
+      ).toBe('стр. 1: error at 1:1: boom');
+    });
+    await setCodeEditorValue(
+      'template-modal-code-editor',
+      'decision: changed',
+    );
+    expect(
+      screen
+        .getByTestId('template-modal-diagnostics')
+        .getAttribute('data-open'),
+    ).toBe('true');
+    expect(
+      screen.queryByTestId('template-modal-diagnostic-error'),
+    ).toBeNull();
+    view.unmount();
+  });
+
+  it('preserves the code check result when name or group changes', async () => {
+    checkTemplateMock.mockResolvedValue({
+      errors: [diagnostic('error', 0, 'error at 0:0: bad prefix', 0)],
+      warnings: [],
+    });
+    const view = await renderModal();
+    await setName('New Template');
+    await setCodeEditorValue('template-modal-code-editor', 'decision: stop');
+    await fireEvent.click(screen.getByTestId('template-modal-check-btn'));
+    await waitFor(() => {
+      expect(
+        screen
+          .getByTestId('template-modal-diagnostics')
+          .getAttribute('data-open'),
+      ).toBe('true');
+    });
+
+    await setName('Renamed Template');
+    expect(
+      screen
+        .getByTestId('template-modal-diagnostics')
+        .getAttribute('data-open'),
+    ).toBe('true');
+    expect(
+      screen.getByTestId('template-modal-diagnostic-error').textContent?.trim(),
+    ).toBe('описание: error at 0:0: bad prefix');
+
+    await fireEvent.click(screen.getByTestId('template-modal-group-setpiece'));
+    expect(
+      screen
+        .getByTestId('template-modal-diagnostics')
+        .getAttribute('data-open'),
+    ).toBe('true');
+    expect(
+      screen.getByTestId('template-modal-diagnostic-error').textContent?.trim(),
+    ).toBe('описание: error at 0:0: bad prefix');
+    view.unmount();
+  });
 });

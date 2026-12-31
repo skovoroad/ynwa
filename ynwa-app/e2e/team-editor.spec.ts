@@ -600,6 +600,22 @@ test('templates tab lists sorted templates with badges, usage counts, expandable
   await expect(page.getByTestId('template-usage-kick')).toHaveCount(0);
   await expect(page.getByTestId('template-edit-btn-press')).toBeVisible();
   await expect(page.locator('[data-testid*="delete"]')).toHaveCount(0);
+  const headerBox = await page
+    .getByTestId('template-row-header-press')
+    .boundingBox();
+  const editBox = await page
+    .getByTestId('template-edit-btn-press')
+    .boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(editBox).not.toBeNull();
+  expect(
+    Math.abs(
+      editBox!.y + editBox!.height / 2 - (headerBox!.y + headerBox!.height / 2),
+    ),
+  ).toBeLessThan(2);
+  expect(editBox!.x).toBeGreaterThanOrEqual(
+    headerBox!.x + headerBox!.width - 0.5,
+  );
 
   await page.getByTestId('template-row-header-press').click();
   await expect(page.getByTestId('template-description-press')).toBeVisible();
@@ -657,6 +673,47 @@ test('creates a template with inline name validation, prefix diagnostics, warnin
   await page.getByTestId('template-modal-save-btn').click();
   await expect(page.getByTestId('template-modal-name-error')).toHaveText(
     templateModalLabels.nameErrors.duplicate,
+  );
+  const fieldsLayout = await page.evaluate(() => {
+    const fields = document.querySelector(
+      '[data-testid="template-modal-fields"]',
+    ) as HTMLElement | null;
+    const nameField = document.querySelector(
+      '[data-testid="template-modal-name-field"]',
+    ) as HTMLElement | null;
+    const groupField = document.querySelector(
+      '[data-testid="template-modal-group-field"]',
+    ) as HTMLElement | null;
+    const descriptionField = document.querySelector(
+      '[data-testid="template-modal-description-field"]',
+    ) as HTMLElement | null;
+    const nameError = document.querySelector(
+      '[data-testid="template-modal-name-error"]',
+    ) as HTMLElement | null;
+    if (!fields || !nameField || !groupField || !descriptionField || !nameError) {
+      return null;
+    }
+    const fieldsRect = fields.getBoundingClientRect();
+    const nameRect = nameField.getBoundingClientRect();
+    const groupRect = groupField.getBoundingClientRect();
+    const descriptionRect = descriptionField.getBoundingClientRect();
+    return {
+      errorInsideName: nameField.contains(nameError),
+      nameTop: nameRect.top,
+      groupTop: groupRect.top,
+      nameWidth: nameRect.width,
+      descriptionWidth: descriptionRect.width,
+      fieldsWidth: fieldsRect.width,
+    };
+  });
+  expect(fieldsLayout).not.toBeNull();
+  expect(fieldsLayout!.errorInsideName).toBe(true);
+  expect(Math.abs(fieldsLayout!.groupTop - fieldsLayout!.nameTop)).toBeLessThan(2);
+  expect(
+    Math.abs(fieldsLayout!.descriptionWidth - fieldsLayout!.fieldsWidth),
+  ).toBeLessThan(2);
+  expect(fieldsLayout!.descriptionWidth).toBeGreaterThan(
+    fieldsLayout!.nameWidth * 1.5,
   );
   expect(await getCheckTemplateCalls(page)).toHaveLength(0);
   expect(await getSaveTemplateCalls(page)).toHaveLength(0);
