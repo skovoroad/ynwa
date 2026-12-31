@@ -4,14 +4,13 @@ use async_trait::async_trait;
 use ynwa_core::repository::{PlayerSkills, PlayerStatic, PlayerTactical};
 use ynwa_core::skill_budget::{skill_cost_table, validate_team_budget};
 use ynwa_fs_compiler::codegen::HandlerKind;
-use ynwa_fs_compiler::team::PlayerSource;
 use ynwa_repository::{FsPlayerData, FsStorageError, FsTeamData, FsTeamStorage};
+use ynwa_tasks::{PlayerTasks as StoragePlayerTasks, Task as StorageTask};
 
 use crate::contracts::{
-    PlayerHandlers, PlayerStaticAttributes, ServiceError, SkillBudgetRules, SkillCostEntry,
+    PlayerStaticAttributes, PlayerTasks, ServiceError, SkillBudgetRules, SkillCostEntry, Task,
     TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
-use crate::handlers::player_source_from_handlers;
 
 pub struct FsTeamService {
     storage: FsTeamStorage,
@@ -99,16 +98,58 @@ fn validate_team_skills(
         .map_err(|error| ServiceError::InvalidInput(error.to_string()))
 }
 
-fn player_handlers_from_source(source: &PlayerSource) -> PlayerHandlers {
-    PlayerHandlers {
-        i_have_ball: source.handler(HandlerKind::IHaveBall).to_string(),
-        ball_is_free: source.handler(HandlerKind::BallIsFree).to_string(),
-        team_has_ball: source.handler(HandlerKind::TeamHasBall).to_string(),
-        opponent_has_ball: source.handler(HandlerKind::OpponentHasBall).to_string(),
-        i_have_set_piece: source.handler(HandlerKind::IHaveSetPiece).to_string(),
-        team_has_set_piece: source.handler(HandlerKind::TeamHasSetPiece).to_string(),
-        opponent_has_set_piece: source.handler(HandlerKind::OpponentHasSetPiece).to_string(),
+fn task_to_contract(task: &StorageTask) -> Task {
+    match task {
+        StorageTask::Templated {
+            template_id,
+            params,
+        } => Task::Templated {
+            template_id: template_id.clone(),
+            params: params.clone(),
+        },
+        StorageTask::InlineCode { code } => Task::InlineCode { code: code.clone() },
     }
+}
+
+fn task_from_contract(task: &Task) -> StorageTask {
+    match task {
+        Task::Templated {
+            template_id,
+            params,
+        } => StorageTask::Templated {
+            template_id: template_id.clone(),
+            params: params.clone(),
+        },
+        Task::InlineCode { code } => StorageTask::InlineCode { code: code.clone() },
+    }
+}
+
+fn tasks_to_contract(tasks: &StoragePlayerTasks) -> PlayerTasks {
+    let contract = |kind: HandlerKind| task_to_contract(tasks.task(kind));
+    PlayerTasks {
+        i_have_ball: contract(HandlerKind::IHaveBall),
+        ball_is_free: contract(HandlerKind::BallIsFree),
+        team_has_ball: contract(HandlerKind::TeamHasBall),
+        opponent_has_ball: contract(HandlerKind::OpponentHasBall),
+        i_have_set_piece: contract(HandlerKind::IHaveSetPiece),
+        team_has_set_piece: contract(HandlerKind::TeamHasSetPiece),
+        opponent_has_set_piece: contract(HandlerKind::OpponentHasSetPiece),
+    }
+}
+
+fn tasks_from_contract(number: u32, tasks: &PlayerTasks) -> StoragePlayerTasks {
+    StoragePlayerTasks::new(number, |kind| {
+        let task = match kind {
+            HandlerKind::IHaveBall => &tasks.i_have_ball,
+            HandlerKind::BallIsFree => &tasks.ball_is_free,
+            HandlerKind::TeamHasBall => &tasks.team_has_ball,
+            HandlerKind::OpponentHasBall => &tasks.opponent_has_ball,
+            HandlerKind::IHaveSetPiece => &tasks.i_have_set_piece,
+            HandlerKind::TeamHasSetPiece => &tasks.team_has_set_piece,
+            HandlerKind::OpponentHasSetPiece => &tasks.opponent_has_set_piece,
+        };
+        task_from_contract(task)
+    })
 }
 
 fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
@@ -120,7 +161,7 @@ fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
             .players
             .into_iter()
             .map(|player| {
-                let handlers = player_handlers_from_source(&player.handlers);
+                let tasks = tasks_to_contract(&player.tasks);
                 TeamPlayer {
                     number: player.tactical.number,
                     name: player.static_data.name,
@@ -133,7 +174,7 @@ fn team_details_from_fs(team_id: &str, data: FsTeamData) -> TeamDetails {
                     },
                     play_positions: player.tactical.play_positions,
                     set_piece_positions: player.tactical.set_piece_positions,
-                    handlers,
+                    tasks,
                 }
             })
             .collect(),
@@ -148,7 +189,7 @@ fn fs_team_data_from_details(team: TeamDetails) -> FsTeamData {
             .players
             .into_iter()
             .map(|player| {
-                let handlers = player_source_from_handlers(player.number, &player.handlers);
+                let tasks = tasks_from_contract(player.number, &player.tasks);
                 FsPlayerData {
                     static_data: PlayerStatic {
                         name: player.name,
@@ -159,7 +200,7 @@ fn fs_team_data_from_details(team: TeamDetails) -> FsTeamData {
                         play_positions: player.play_positions,
                         set_piece_positions: player.set_piece_positions,
                     },
-                    handlers,
+                    tasks,
                 }
             })
             .collect(),

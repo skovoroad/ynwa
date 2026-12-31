@@ -11,6 +11,7 @@ ynwa-fs-compiler = { path = "../ynwa-fs-compiler" }
 ynwa-recording = { path = "../ynwa-recording" }
 ynwa-replay-format = { path = "../ynwa-replay-format" }
 ynwa-repository = { path = "../ynwa-repository" }
+ynwa-tasks = { path = "../ynwa-tasks" }
 async-trait = "0.1"
 tokio = { version = "1", features = ["rt"] }
 

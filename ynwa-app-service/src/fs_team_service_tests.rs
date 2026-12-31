@@ -1,10 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
 use crate::{
-    FsTeamService, PlayerHandlers, PlayerStaticAttributes, ServiceError, SkillBudgetRules,
-    SkillCostEntry, TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
+    FsTeamService, PlayerStaticAttributes, PlayerTasks, ServiceError, SkillBudgetRules,
+    SkillCostEntry, Task, TeamDetails, TeamPlayer, TeamService, TeamSummary, ALLOWED_SKILL_BUDGETS,
 };
 
 #[test]
@@ -71,15 +71,19 @@ fn attributes(_number: u32) -> PlayerStaticAttributes {
     }
 }
 
-fn handlers_for(number: u32) -> PlayerHandlers {
-    PlayerHandlers {
-        i_have_ball: format!("handler i_have_ball player {number}"),
-        ball_is_free: format!("handler ball_is_free player {number}"),
-        team_has_ball: format!("handler team_has_ball player {number}"),
-        opponent_has_ball: format!("handler opponent_has_ball player {number}"),
-        i_have_set_piece: format!("handler i_have_set_piece player {number}"),
-        team_has_set_piece: format!("handler team_has_set_piece player {number}"),
-        opponent_has_set_piece: format!("handler opponent_has_set_piece player {number}"),
+fn inline(code: impl Into<String>) -> Task {
+    Task::InlineCode { code: code.into() }
+}
+
+fn tasks_for(number: u32) -> PlayerTasks {
+    PlayerTasks {
+        i_have_ball: inline(format!("handler i_have_ball player {number}")),
+        ball_is_free: inline(format!("handler ball_is_free player {number}")),
+        team_has_ball: inline(format!("handler team_has_ball player {number}")),
+        opponent_has_ball: inline(format!("handler opponent_has_ball player {number}")),
+        i_have_set_piece: inline(format!("handler i_have_set_piece player {number}")),
+        team_has_set_piece: inline(format!("handler team_has_set_piece player {number}")),
+        opponent_has_set_piece: inline(format!("handler opponent_has_set_piece player {number}")),
     }
 }
 
@@ -112,7 +116,7 @@ fn player(number: u32) -> TeamPlayer {
         static_attributes: attributes(number),
         play_positions: play_positions(number),
         set_piece_positions: set_piece_positions(number),
-        handlers: handlers_for(number),
+        tasks: tasks_for(number),
     }
 }
 
@@ -125,7 +129,7 @@ fn team_details(team_id: &str) -> TeamDetails {
     }
 }
 
-const HANDLER_FILES: [&str; 7] = [
+const TASK_SECTIONS: [&str; 7] = [
     "i_have_ball",
     "ball_is_free",
     "team_has_ball",
@@ -134,6 +138,44 @@ const HANDLER_FILES: [&str; 7] = [
     "team_has_set_piece",
     "opponent_has_set_piece",
 ];
+
+fn task_toml(section: &str, task: &Task) -> String {
+    match task {
+        Task::InlineCode { code } => {
+            format!("[{section}]\nkind = \"code\"\ncode = '''{code}'''")
+        }
+        Task::Templated {
+            template_id,
+            params,
+        } => {
+            let mut out = format!("[{section}]\nkind = \"template\"\ntemplate = \"{template_id}\"");
+            if !params.is_empty() {
+                out.push_str(&format!("\n\n[{section}.params]"));
+                for (key, value) in params {
+                    out.push_str(&format!("\n{key} = \"{value}\""));
+                }
+            }
+            out
+        }
+    }
+}
+
+fn player_tasks_toml(tasks: &PlayerTasks) -> String {
+    [
+        ("i_have_ball", &tasks.i_have_ball),
+        ("ball_is_free", &tasks.ball_is_free),
+        ("team_has_ball", &tasks.team_has_ball),
+        ("opponent_has_ball", &tasks.opponent_has_ball),
+        ("i_have_set_piece", &tasks.i_have_set_piece),
+        ("team_has_set_piece", &tasks.team_has_set_piece),
+        ("opponent_has_set_piece", &tasks.opponent_has_set_piece),
+    ]
+    .into_iter()
+    .map(|(section, task)| task_toml(section, task))
+    .collect::<Vec<_>>()
+    .join("\n\n")
+        + "\n"
+}
 
 fn persist_team(dir: &Path, team_id: &str, team: &TeamDetails) {
     let team_dir = dir.join(team_id);
@@ -183,20 +225,11 @@ fn persist_team(dir: &Path, team_id: &str, team: &TeamDetails) {
             }
         }
         fs::write(player_dir.join("tactical.toml"), tactical).unwrap();
-        for (name, content) in [
-            ("i_have_ball", &player.handlers.i_have_ball),
-            ("ball_is_free", &player.handlers.ball_is_free),
-            ("team_has_ball", &player.handlers.team_has_ball),
-            ("opponent_has_ball", &player.handlers.opponent_has_ball),
-            ("i_have_set_piece", &player.handlers.i_have_set_piece),
-            ("team_has_set_piece", &player.handlers.team_has_set_piece),
-            (
-                "opponent_has_set_piece",
-                &player.handlers.opponent_has_set_piece,
-            ),
-        ] {
-            fs::write(player_dir.join(format!("{name}.fs")), content).unwrap();
-        }
+        fs::write(
+            player_dir.join("tasks.toml"),
+            player_tasks_toml(&player.tasks),
+        )
+        .unwrap();
     }
 }
 
@@ -251,19 +284,22 @@ fn get_team_loads_full_team_with_and_without_meta() {
         let numbers: Vec<u32> = loaded.players.iter().map(|player| player.number).collect();
         assert_eq!(numbers, (1..=11).collect::<Vec<_>>());
 
-        let handlers = &loaded.players[0].handlers;
-        let unique: HashSet<&String> = [
-            &handlers.i_have_ball,
-            &handlers.ball_is_free,
-            &handlers.team_has_ball,
-            &handlers.opponent_has_ball,
-            &handlers.i_have_set_piece,
-            &handlers.team_has_set_piece,
-            &handlers.opponent_has_set_piece,
-        ]
-        .into_iter()
-        .collect();
-        assert_eq!(unique.len(), 7, "all 7 handler slots must be distinct");
+        let tasks = &loaded.players[0].tasks;
+        let slots = [
+            &tasks.i_have_ball,
+            &tasks.ball_is_free,
+            &tasks.team_has_ball,
+            &tasks.opponent_has_ball,
+            &tasks.i_have_set_piece,
+            &tasks.team_has_set_piece,
+            &tasks.opponent_has_set_piece,
+        ];
+        for (index, slot) in slots.iter().enumerate() {
+            assert!(
+                !slots[index + 1..].contains(slot),
+                "all 7 task slots must be distinct"
+            );
+        }
         assert_eq!(
             loaded.players[0]
                 .set_piece_positions
@@ -325,14 +361,17 @@ fn save_team_round_trips_edited_uncompilable_draft() {
         .set_piece_positions
         .insert("corner own left".to_string(), "on_ball".to_string());
     edited.players[4].name = String::new();
-    edited.players[3].handlers = PlayerHandlers {
-        i_have_ball: "not valid 0".to_string(),
-        ball_is_free: "not valid 1".to_string(),
-        team_has_ball: "not valid 2".to_string(),
-        opponent_has_ball: "not valid 3".to_string(),
-        i_have_set_piece: "not valid 4".to_string(),
-        team_has_set_piece: "not valid 5".to_string(),
-        opponent_has_set_piece: "not valid 6".to_string(),
+    edited.players[3].tasks = PlayerTasks {
+        i_have_ball: inline("not valid 0"),
+        ball_is_free: Task::Templated {
+            template_id: "press_or_attack".to_string(),
+            params: BTreeMap::from([("press_count".to_string(), "5".to_string())]),
+        },
+        team_has_ball: inline("not valid 2"),
+        opponent_has_ball: inline("not valid 3"),
+        i_have_set_piece: inline("not valid 4"),
+        team_has_set_piece: inline("not valid 5"),
+        opponent_has_set_piece: inline("not valid 6"),
     };
     edited.players.reverse();
 
@@ -361,7 +400,17 @@ fn save_team_round_trips_edited_uncompilable_draft() {
             .map(String::as_str),
         Some("D4")
     );
-    assert_eq!(loaded.players[3].handlers.i_have_set_piece, "not valid 4");
+    assert_eq!(
+        loaded.players[3].tasks.i_have_set_piece,
+        inline("not valid 4")
+    );
+    assert_eq!(
+        loaded.players[3].tasks.ball_is_free,
+        Task::Templated {
+            template_id: "press_or_attack".to_string(),
+            params: BTreeMap::from([("press_count".to_string(), "5".to_string())]),
+        }
+    );
 }
 
 #[test]
@@ -446,19 +495,62 @@ fn get_team_reports_storage_errors() {
 }
 
 #[test]
-fn get_team_reports_missing_handler_files() {
-    for name in HANDLER_FILES {
+fn get_team_reports_missing_tasks_toml_and_sections() {
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    fs::remove_file(tmp.path().join("arsenal/players/01/tasks.toml")).unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(
+        message.contains("tasks.toml"),
+        "message must name tasks.toml: {message}"
+    );
+
+    for missing in TASK_SECTIONS {
         let tmp = tempfile::tempdir().unwrap();
         persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
-        fs::remove_file(tmp.path().join(format!("arsenal/players/01/{name}.fs"))).unwrap();
+        let content = TASK_SECTIONS
+            .iter()
+            .filter(|section| **section != missing)
+            .map(|section| format!("[{section}]\nkind = \"code\"\ncode = \"decision: stop\""))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        fs::write(
+            tmp.path().join("arsenal/players/01/tasks.toml"),
+            content + "\n",
+        )
+        .unwrap();
 
         let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
-        let expected_file = format!("{name}.fs");
         assert!(
-            message.contains(&expected_file),
-            "message must name {expected_file}: {message}"
+            message.contains("tasks.toml") && message.contains(missing),
+            "message must name tasks.toml and {missing}: {message}"
         );
     }
+}
+
+#[test]
+fn get_team_rejects_over_budget_and_non_step_10_teams_on_disk_as_storage_errors() {
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    fs::write(
+        tmp.path().join("arsenal/meta.toml"),
+        "display_name = \"Arsenal\"\nskill_budget = 200\n",
+    )
+    .unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(!message.is_empty());
+
+    let tmp = tempfile::tempdir().unwrap();
+    persist_team(tmp.path(), "arsenal", &team_details("arsenal"));
+    let static_path = tmp.path().join("arsenal/players/01/static.toml");
+    let original = fs::read_to_string(&static_path).unwrap();
+    fs::write(
+        &static_path,
+        original.replace("reaction_rate = 50", "reaction_rate = 55"),
+    )
+    .unwrap();
+    let message = storage_error(&FsTeamService::new(tmp.path()), "arsenal");
+    assert!(!message.is_empty());
 }
 
 #[test]
@@ -590,7 +682,7 @@ fn save_team_persists_updated_skills_within_budget_and_preserves_tactic_and_code
             loaded_player.set_piece_positions,
             original_player.set_piece_positions
         );
-        assert_eq!(loaded_player.handlers, original_player.handlers);
+        assert_eq!(loaded_player.tasks, original_player.tasks);
     }
 }
 

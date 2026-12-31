@@ -4,13 +4,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tempfile::TempDir;
-use ynwa_fs_compiler::team::{RosterError, TeamDiagnostic};
 use ynwa_replay_format::{MatchReplay, ReplayEvent, ReplayStage};
 
 use crate::{
-    CheckDiagnostic, CheckDiagnosticLocation, CheckPlayerSource, CheckTeamRequest, CheckTeamResult,
-    DiagnosticSeverity, HandlerId, LocalSimulationConfig, LocalSimulationService, PlayerHandlers,
-    ServiceError, SimulationRequest, SimulationService,
+    CheckTaskCodeRequest, CheckTaskCodeResult, CodeDiagnostic, DiagnosticSeverity,
+    LocalSimulationConfig, LocalSimulationService, ServiceError, SimulationRequest,
+    SimulationService,
 };
 
 fn workspace_path(relative: &str) -> PathBuf {
@@ -21,8 +20,40 @@ fn teams_dir() -> PathBuf {
     workspace_path("../teams")
 }
 
+fn templates_dir() -> PathBuf {
+    workspace_path("../templates")
+}
+
 fn preambles_dir() -> PathBuf {
     workspace_path("../ynwa-scripts/preambles")
+}
+
+fn inline_tasks_toml(i_have_ball_code: &str) -> String {
+    tasks_toml_with_i_have_ball(&format!("kind = \"code\"\ncode = '''{i_have_ball_code}'''"))
+}
+
+fn tasks_toml_with_i_have_ball(i_have_ball_entry: &str) -> String {
+    [
+        "i_have_ball",
+        "ball_is_free",
+        "team_has_ball",
+        "opponent_has_ball",
+        "team_has_set_piece",
+        "opponent_has_set_piece",
+        "i_have_set_piece",
+    ]
+    .iter()
+    .map(|section| {
+        let entry = if *section == "i_have_ball" {
+            i_have_ball_entry.to_string()
+        } else {
+            "kind = \"code\"\ncode = '''decision: stop'''".to_string()
+        };
+        format!("[{section}]\n{entry}")
+    })
+    .collect::<Vec<_>>()
+    .join("\n\n")
+        + "\n"
 }
 
 fn config_with(
@@ -132,15 +163,19 @@ fn default_config_matches_production_defaults() {
 
 #[test]
 fn new_service_uses_default_config() {
-    let service = LocalSimulationService::new(teams_dir(), preambles_dir());
+    let service = LocalSimulationService::new(teams_dir(), templates_dir(), preambles_dir());
 
     assert_eq!(service.config, LocalSimulationConfig::default());
 }
 
 #[test]
 fn runs_batch_simulation_into_match_replay() {
-    let service =
-        LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(7)));
+    let service = LocalSimulationService::with_config(
+        teams_dir(),
+        templates_dir(),
+        preambles_dir(),
+        fast_config(Some(7)),
+    );
 
     let replay = run_match(&service, "arsenal", "bournemouth").expect("replay");
 
@@ -201,8 +236,12 @@ fn runs_batch_simulation_into_match_replay() {
 
 #[test]
 fn runs_mirror_match_with_identical_team_ids() {
-    let service =
-        LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(11)));
+    let service = LocalSimulationService::with_config(
+        teams_dir(),
+        templates_dir(),
+        preambles_dir(),
+        fast_config(Some(11)),
+    );
 
     let replay = run_match(&service, "arsenal", "arsenal").expect("mirror replay");
 
@@ -240,6 +279,7 @@ fn runs_mirror_match_with_identical_team_ids() {
 fn respects_custom_sample_rate_and_timestep() {
     let service = LocalSimulationService::with_config(
         teams_dir(),
+        templates_dir(),
         preambles_dir(),
         config_with(1.0, 0.25, 0.0, Some(1), 10),
     );
@@ -266,6 +306,7 @@ fn zero_and_sub_timestep_durations_produce_valid_frames() {
     for (duration, timestep, expected_duration_ms, expected_timestamps) in cases {
         let service = LocalSimulationService::with_config(
             teams_dir(),
+            templates_dir(),
             preambles_dir(),
             config_with(duration, timestep, 0.0, Some(1), 20),
         );
@@ -288,13 +329,23 @@ fn zero_and_sub_timestep_durations_produce_valid_frames() {
 #[test]
 fn same_seed_produces_identical_replay() {
     let first = run_match(
-        &LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(42))),
+        &LocalSimulationService::with_config(
+            teams_dir(),
+            templates_dir(),
+            preambles_dir(),
+            fast_config(Some(42)),
+        ),
         "arsenal",
         "bournemouth",
     )
     .expect("first replay");
     let second = run_match(
-        &LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(42))),
+        &LocalSimulationService::with_config(
+            teams_dir(),
+            templates_dir(),
+            preambles_dir(),
+            fast_config(Some(42)),
+        ),
         "arsenal",
         "bournemouth",
     )
@@ -308,6 +359,7 @@ fn temperature_controls_seed_influence() {
     let deterministic_a = run_match(
         &LocalSimulationService::with_config(
             teams_dir(),
+            templates_dir(),
             preambles_dir(),
             config_with(1.0, 1.0 / 60.0, 0.0, Some(1), 20),
         ),
@@ -318,6 +370,7 @@ fn temperature_controls_seed_influence() {
     let deterministic_b = run_match(
         &LocalSimulationService::with_config(
             teams_dir(),
+            templates_dir(),
             preambles_dir(),
             config_with(1.0, 1.0 / 60.0, 0.0, Some(2), 20),
         ),
@@ -330,6 +383,7 @@ fn temperature_controls_seed_influence() {
     let random_a = run_match(
         &LocalSimulationService::with_config(
             teams_dir(),
+            templates_dir(),
             preambles_dir(),
             config_with(20.0, 1.0 / 60.0, 0.7, Some(1), 20),
         ),
@@ -340,6 +394,7 @@ fn temperature_controls_seed_influence() {
     let random_b = run_match(
         &LocalSimulationService::with_config(
             teams_dir(),
+            templates_dir(),
             preambles_dir(),
             config_with(20.0, 1.0 / 60.0, 0.7, Some(2), 20),
         ),
@@ -354,6 +409,7 @@ fn temperature_controls_seed_influence() {
 fn missing_seed_still_produces_a_valid_replay() {
     let service = LocalSimulationService::with_config(
         teams_dir(),
+        templates_dir(),
         preambles_dir(),
         config_with(1.0, 1.0 / 60.0, 0.7, None, 20),
     );
@@ -368,6 +424,7 @@ fn missing_seed_still_produces_a_valid_replay() {
 fn same_service_instance_is_reusable_and_supports_concurrent_calls() {
     let service = Arc::new(LocalSimulationService::with_config(
         teams_dir(),
+        templates_dir(),
         preambles_dir(),
         fast_config(Some(42)),
     ));
@@ -393,8 +450,12 @@ fn simulation_runs_off_the_async_runtime_thread() {
     let stop = AtomicBool::new(false);
     let ran_during_match = Arc::new(ran_during_match);
     let stop = Arc::new(stop);
-    let service =
-        LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(3)));
+    let service = LocalSimulationService::with_config(
+        teams_dir(),
+        templates_dir(),
+        preambles_dir(),
+        fast_config(Some(3)),
+    );
 
     let (result, heartbeat_ran) = runtime().block_on(async {
         let ran = Arc::clone(&ran_during_match);
@@ -464,7 +525,12 @@ fn rejects_invalid_config_with_descriptive_error() {
     ];
 
     for (config, expected_fragment) in cases {
-        let service = LocalSimulationService::with_config(teams_dir(), preambles_dir(), config);
+        let service = LocalSimulationService::with_config(
+            teams_dir(),
+            templates_dir(),
+            preambles_dir(),
+            config,
+        );
 
         match run_match(&service, "arsenal", "bournemouth") {
             Err(ServiceError::Simulation(message)) => {
@@ -501,13 +567,23 @@ fn assert_simulation_error(
 #[test]
 fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     assert_simulation_error(
-        &LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(1))),
+        &LocalSimulationService::with_config(
+            teams_dir(),
+            templates_dir(),
+            preambles_dir(),
+            fast_config(Some(1)),
+        ),
         "missing_a",
         "bournemouth",
         "missing_a",
     );
     assert_simulation_error(
-        &LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(1))),
+        &LocalSimulationService::with_config(
+            teams_dir(),
+            templates_dir(),
+            preambles_dir(),
+            fast_config(Some(1)),
+        ),
         "arsenal",
         "missing_b",
         "missing_b",
@@ -520,6 +596,7 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     assert_simulation_error(
         &LocalSimulationService::with_config(
             invalid_toml_dir.path(),
+            templates_dir(),
             preambles_dir(),
             fast_config(Some(1)),
         ),
@@ -532,13 +609,14 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     let broken = invalid_script_dir.path().join("broken");
     copy_dir(&teams_dir().join("arsenal"), &broken);
     fs::write(
-        broken.join("players/01/i_have_ball.fs"),
-        "decision: bogus_action",
+        broken.join("players/01/tasks.toml"),
+        inline_tasks_toml("decision: bogus_action"),
     )
     .unwrap();
     assert_simulation_error(
         &LocalSimulationService::with_config(
             invalid_script_dir.path(),
+            templates_dir(),
             preambles_dir(),
             fast_config(Some(1)),
         ),
@@ -554,6 +632,7 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     assert_simulation_error(
         &LocalSimulationService::with_config(
             invalid_player_toml_dir.path(),
+            templates_dir(),
             preambles_dir(),
             fast_config(Some(1)),
         ),
@@ -566,6 +645,7 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     assert_simulation_error(
         &LocalSimulationService::with_config(
             teams_dir(),
+            templates_dir(),
             missing_preambles_dir.path().join("no-preambles"),
             fast_config(Some(1)),
         ),
@@ -578,6 +658,7 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     assert_simulation_error(
         &LocalSimulationService::with_config(
             missing_teams_dir.path().join("no-teams"),
+            templates_dir(),
             preambles_dir(),
             fast_config(Some(1)),
         ),
@@ -587,64 +668,39 @@ fn reports_missing_teams_and_invalid_inputs_as_simulation_errors() {
     );
 
     assert_simulation_error(
-        &LocalSimulationService::with_config(teams_dir(), preambles_dir(), fast_config(Some(1))),
+        &LocalSimulationService::with_config(
+            teams_dir(),
+            templates_dir(),
+            preambles_dir(),
+            fast_config(Some(1)),
+        ),
         "",
         "bournemouth",
         "team_id",
     );
 }
 
-fn stop_handlers() -> PlayerHandlers {
-    PlayerHandlers {
-        i_have_ball: "decision: stop".to_string(),
-        ball_is_free: "decision: stop".to_string(),
-        team_has_ball: "decision: stop".to_string(),
-        opponent_has_ball: "decision: stop".to_string(),
-        i_have_set_piece: "decision: stop".to_string(),
-        team_has_set_piece: "decision: stop".to_string(),
-        opponent_has_set_piece: "decision: stop".to_string(),
-    }
-}
-
-fn check_player(number: u32) -> CheckPlayerSource {
-    CheckPlayerSource {
-        number,
-        handlers: stop_handlers(),
-    }
-}
-
-fn set_handler(handlers: &mut PlayerHandlers, kind: HandlerId, body: &str) {
-    let slot = match kind {
-        HandlerId::IHaveBall => &mut handlers.i_have_ball,
-        HandlerId::BallIsFree => &mut handlers.ball_is_free,
-        HandlerId::TeamHasBall => &mut handlers.team_has_ball,
-        HandlerId::OpponentHasBall => &mut handlers.opponent_has_ball,
-        HandlerId::IHaveSetPiece => &mut handlers.i_have_set_piece,
-        HandlerId::TeamHasSetPiece => &mut handlers.team_has_set_piece,
-        HandlerId::OpponentHasSetPiece => &mut handlers.opponent_has_set_piece,
-    };
-    *slot = body.to_string();
-}
-
-fn valid_check_request() -> CheckTeamRequest {
-    CheckTeamRequest {
-        players: (1..=11).map(check_player).collect(),
-    }
-}
-
 fn checking_service() -> LocalSimulationService {
-    LocalSimulationService::new("/nonexistent/ynwa/teams", "/nonexistent/ynwa/preambles")
+    LocalSimulationService::new(
+        "/nonexistent/ynwa/teams",
+        "/nonexistent/ynwa/templates",
+        "/nonexistent/ynwa/preambles",
+    )
 }
 
-fn check_team(
+fn check_task_code(
     service: &LocalSimulationService,
-    request: CheckTeamRequest,
-) -> Result<CheckTeamResult, ServiceError> {
-    runtime().block_on(service.check_team(request))
+    code: &str,
+    player_number: Option<u32>,
+) -> Result<CheckTaskCodeResult, ServiceError> {
+    runtime().block_on(service.check_task_code(CheckTaskCodeRequest {
+        code: code.to_string(),
+        player_number,
+    }))
 }
 
 fn assert_rendered_message(
-    diagnostic: &CheckDiagnostic,
+    diagnostic: &CodeDiagnostic,
     expected_severity: &str,
     expected_kind_fragment: &str,
 ) {
@@ -670,88 +726,47 @@ fn assert_rendered_message(
 }
 
 #[test]
-fn check_team_compiles_valid_team_in_memory_without_storage() {
-    let tmp = tempfile::tempdir().unwrap();
-    let service = LocalSimulationService::new(
-        tmp.path().join("missing-teams"),
-        tmp.path().join("missing-preambles"),
-    );
-    let request = CheckTeamRequest {
-        players: (1..=11)
-            .map(|number| {
-                let mut handlers = stop_handlers();
-                handlers.team_has_ball =
-                    "let phrase = \"hold\"\ndecision: run_to attack_position because phrase"
-                        .to_string();
-                CheckPlayerSource { number, handlers }
-            })
-            .collect(),
-    };
+fn check_task_code_accepts_valid_and_empty_code() {
+    let service = checking_service();
+    let cases: &[(&str, Option<u32>)] = &[
+        ("decision: stop", None),
+        ("decision: run_to attack_position because \"hold\"", Some(1)),
+        ("", None),
+        (
+            "let phrase = \"hold\"\ndecision: stop because phrase",
+            Some(11),
+        ),
+    ];
 
-    let result = check_team(&service, request).unwrap();
-
-    assert_eq!(
-        result,
-        CheckTeamResult {
-            errors: vec![],
-            warnings: vec![],
-        }
-    );
+    for (code, player_number) in cases {
+        let result = check_task_code(&service, code, *player_number).unwrap();
+        assert_eq!(
+            result,
+            CheckTaskCodeResult {
+                errors: vec![],
+                warnings: vec![],
+            },
+            "code {code:?} player {player_number:?}"
+        );
+    }
 }
 
 #[test]
-fn check_team_preserves_handler_warnings() {
-    let mut request = valid_check_request();
-    set_handler(
-        &mut request.players[0].handlers,
-        HandlerId::IHaveBall,
-        "let unused = 5\ndecision: stop",
-    );
-    set_handler(
-        &mut request.players[1].handlers,
-        HandlerId::BallIsFree,
-        "let squad = teammates[2]\nfor p in squad where p == teammate 1 do decision: stop end for",
-    );
+fn check_task_code_reports_self_in_teammates_warning_only_when_player_matches() {
+    let service = checking_service();
+    let code =
+        "let squad = teammates[2]\nfor p in squad where p == teammate 1 do decision: stop end for";
 
-    let result = check_team(&checking_service(), request).unwrap();
-
-    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
-    assert_eq!(result.warnings.len(), 2, "warnings: {:?}", result.warnings);
-
-    let unused_warning = result
-        .warnings
-        .iter()
-        .find(|warning| warning.message.contains("unused variable `unused`"))
-        .expect("unused variable warning must be preserved");
-    assert_eq!(unused_warning.severity, DiagnosticSeverity::Warning);
+    let matching = check_task_code(&service, code, Some(2)).unwrap();
+    assert!(matching.errors.is_empty(), "errors: {:?}", matching.errors);
     assert_eq!(
-        unused_warning.location,
-        CheckDiagnosticLocation {
-            player: 1,
-            handler: HandlerId::IHaveBall,
-        }
+        matching.warnings.len(),
+        1,
+        "warnings: {:?}",
+        matching.warnings
     );
-    assert_eq!(unused_warning.line, 1);
-    assert_eq!(unused_warning.col, 5);
-    assert_rendered_message(unused_warning, "warning", "unused variable `unused`");
-
-    let self_warning = result
-        .warnings
-        .iter()
-        .find(|warning| {
-            warning
-                .message
-                .contains("is listed in its own `teammates[...]`")
-        })
-        .expect("self-in-teammates warning must be preserved");
+    let self_warning = &matching.warnings[0];
     assert_eq!(self_warning.severity, DiagnosticSeverity::Warning);
-    assert_eq!(
-        self_warning.location,
-        CheckDiagnosticLocation {
-            player: 2,
-            handler: HandlerId::BallIsFree,
-        }
-    );
     assert_eq!(self_warning.line, 1);
     assert_eq!(self_warning.col, 13);
     assert_rendered_message(
@@ -759,20 +774,36 @@ fn check_team_preserves_handler_warnings() {
         "warning",
         "is listed in its own `teammates[...]`",
     );
+
+    for player_number in [Some(1), None] {
+        let result = check_task_code(&service, code, player_number).unwrap();
+        assert!(result.errors.is_empty());
+        assert!(
+            result.warnings.is_empty(),
+            "player {player_number:?}: unexpected warnings: {:?}",
+            result.warnings
+        );
+    }
 }
 
 #[test]
-fn check_team_reports_handler_errors_for_all_seven_handlers() {
-    let handler_ids = [
-        HandlerId::IHaveBall,
-        HandlerId::BallIsFree,
-        HandlerId::TeamHasBall,
-        HandlerId::OpponentHasBall,
-        HandlerId::IHaveSetPiece,
-        HandlerId::TeamHasSetPiece,
-        HandlerId::OpponentHasSetPiece,
-    ];
-    let error_bodies = [
+fn check_task_code_preserves_unused_variable_warning() {
+    let result =
+        check_task_code(&checking_service(), "let unused = 5\ndecision: stop", None).unwrap();
+
+    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
+    assert_eq!(result.warnings.len(), 1);
+    let warning = &result.warnings[0];
+    assert_eq!(warning.severity, DiagnosticSeverity::Warning);
+    assert_eq!(warning.line, 1);
+    assert_eq!(warning.col, 5);
+    assert_rendered_message(warning, "warning", "unused variable `unused`");
+}
+
+#[test]
+fn check_task_code_reports_errors_with_line_column_and_message_without_location() {
+    let service = checking_service();
+    let cases: &[(&str, u32, u32, &str)] = &[
         ("if true then\ndecision: stop\n", 3, 1, "expected `end`"),
         (
             "decision: bogus_action",
@@ -780,133 +811,47 @@ fn check_team_reports_handler_errors_for_all_seven_handlers() {
             11,
             "unknown action `bogus_action`",
         ),
+        ("let n = 1 + true", 1, 9, "operator `+` requires"),
     ];
 
-    for handler in handler_ids {
-        for (body, expected_line, expected_col, expected_fragment) in error_bodies {
-            let mut request = valid_check_request();
-            set_handler(&mut request.players[1].handlers, handler, body);
+    for (code, expected_line, expected_col, expected_fragment) in cases {
+        let result = check_task_code(&service, code, Some(2)).unwrap();
 
-            let result = check_team(&checking_service(), request).unwrap();
-
-            assert_eq!(
-                result.errors.len(),
-                1,
-                "handler {handler:?} body {body:?}: {:?}",
-                result.errors
-            );
-            let error = &result.errors[0];
-            assert_eq!(
-                error.location,
-                CheckDiagnosticLocation { player: 2, handler }
-            );
-            assert_eq!(error.severity, DiagnosticSeverity::Error);
-            assert_eq!(error.line, expected_line, "body {body:?}");
-            assert_eq!(error.col, expected_col, "body {body:?}");
-            assert_rendered_message(error, "error", expected_fragment);
-        }
-    }
-}
-
-#[test]
-fn check_team_aggregates_errors_across_players_and_handlers() {
-    let mut request = valid_check_request();
-    set_handler(
-        &mut request.players[1].handlers,
-        HandlerId::IHaveBall,
-        "if true then\ndecision: stop\n",
-    );
-    set_handler(
-        &mut request.players[8].handlers,
-        HandlerId::BallIsFree,
-        "decision: bogus_action",
-    );
-    set_handler(
-        &mut request.players[10].handlers,
-        HandlerId::IHaveSetPiece,
-        "let n = 1 + true",
-    );
-
-    let result = check_team(&checking_service(), request).unwrap();
-
-    assert!(result.warnings.is_empty());
-    let locations: Vec<CheckDiagnosticLocation> =
-        result.errors.iter().map(|error| error.location).collect();
-    assert_eq!(
-        locations,
-        vec![
-            CheckDiagnosticLocation {
-                player: 2,
-                handler: HandlerId::IHaveBall,
-            },
-            CheckDiagnosticLocation {
-                player: 9,
-                handler: HandlerId::BallIsFree,
-            },
-            CheckDiagnosticLocation {
-                player: 11,
-                handler: HandlerId::IHaveSetPiece,
-            },
-        ]
-    );
-    assert!(result
-        .errors
-        .iter()
-        .all(|error| error.severity == DiagnosticSeverity::Error));
-    let expected_fragments = [
-        "expected `end`",
-        "unknown action `bogus_action`",
-        "operator `+` requires",
-    ];
-    for (error, expected_fragment) in result.errors.iter().zip(expected_fragments) {
+        assert!(result.warnings.is_empty());
+        assert_eq!(result.errors.len(), 1, "code {code:?}: {:?}", result.errors);
+        let error = &result.errors[0];
+        assert_eq!(error.severity, DiagnosticSeverity::Error);
+        assert_eq!(error.line, *expected_line, "code {code:?}");
+        assert_eq!(error.col, *expected_col, "code {code:?}");
         assert_rendered_message(error, "error", expected_fragment);
     }
 }
 
 #[test]
-fn check_team_rejects_malformed_requests_upfront() {
-    let mut cases: Vec<(CheckTeamRequest, String)> = Vec::new();
-
-    for numbers in [
-        Vec::<u32>::new(),
-        (1..=10).collect(),
-        (1..=12).collect(),
-        vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10],
-        vec![0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-        vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12],
-    ] {
-        let request = CheckTeamRequest {
-            players: numbers.iter().copied().map(check_player).collect(),
-        };
-        cases.push((request, format!("roster {numbers:?}")));
+fn check_task_code_rejects_player_number_outside_1_to_11() {
+    let service = checking_service();
+    for player_number in [0, 12] {
+        match check_task_code(&service, "decision: stop", Some(player_number)) {
+            Err(ServiceError::InvalidInput(message)) => {
+                assert!(
+                    message.contains(&player_number.to_string()),
+                    "message must name player number: {message}"
+                );
+            }
+            other => panic!("player_number {player_number}: expected InvalidInput, got {other:?}"),
+        }
     }
 
-    let mut invalid_with_broken_handler = valid_check_request();
-    invalid_with_broken_handler.players[0].handlers.i_have_ball =
-        "let s = \"unterminated".to_string();
-    invalid_with_broken_handler.players.pop();
-    cases.push((
-        invalid_with_broken_handler,
-        "invalid roster with broken handler".to_string(),
-    ));
-
-    let service = checking_service();
-    for (request, label) in cases {
-        match check_team(&service, request) {
-            Err(ServiceError::InvalidInput(message)) => {
-                assert!(!message.is_empty(), "{label}: message must be non-empty");
-            }
-            other => panic!("{label}: expected InvalidInput, got {other:?}"),
-        }
+    for player_number in [Some(1), Some(11), None] {
+        assert!(check_task_code(&service, "decision: stop", player_number).is_ok());
     }
 }
 
 #[test]
-fn check_team_runs_off_the_async_runtime_thread() {
+fn check_task_code_runs_off_the_async_runtime_thread() {
     let ran_during_check = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let service = checking_service();
-    let request = valid_check_request();
     let ran = Arc::clone(&ran_during_check);
     let stop_flag = Arc::clone(&stop);
 
@@ -921,7 +866,12 @@ fn check_team_runs_off_the_async_runtime_thread() {
             }
         });
 
-        let result = service.check_team(request).await;
+        let result = service
+            .check_task_code(CheckTaskCodeRequest {
+                code: "decision: stop".to_string(),
+                player_number: Some(1),
+            })
+            .await;
         let heartbeat_ran = ran_during_check.load(Ordering::SeqCst);
         stop.store(true, Ordering::SeqCst);
         heartbeat.abort();
@@ -931,26 +881,15 @@ fn check_team_runs_off_the_async_runtime_thread() {
     assert!(result.is_ok());
     assert!(
         heartbeat_ran,
-        "check_team must not block the async runtime thread"
+        "check_task_code must not block the async runtime thread"
     );
-}
-
-#[test]
-fn map_team_diagnostics_turns_roster_diagnostic_into_invalid_input() {
-    let result = super::map_team_diagnostics(vec![TeamDiagnostic::Roster(RosterError::Empty)]);
-
-    match result {
-        Err(ServiceError::InvalidInput(message)) => {
-            assert!(!message.is_empty(), "message must be non-empty");
-        }
-        other => panic!("expected InvalidInput, got {other:?}"),
-    }
 }
 
 #[test]
 fn run_match_populates_target_cues_only_outside_setup() {
     let service = LocalSimulationService::with_config(
         teams_dir(),
+        templates_dir(),
         preambles_dir(),
         config_with(30.0, 1.0 / 60.0, 0.7, Some(7), 20),
     );
@@ -979,4 +918,33 @@ fn run_match_populates_target_cues_only_outside_setup() {
         play_cues > 0,
         "expected non-setup target cues in simulated match"
     );
+}
+
+#[test]
+fn run_match_fails_cleanly_when_a_referenced_template_is_missing() {
+    let teams = TempDir::new().unwrap();
+    let broken = teams.path().join("broken");
+    copy_dir(&teams_dir().join("arsenal"), &broken);
+    fs::write(
+        broken.join("players/01/tasks.toml"),
+        tasks_toml_with_i_have_ball("kind = \"template\"\ntemplate = \"missing_template\""),
+    )
+    .unwrap();
+
+    let service = LocalSimulationService::with_config(
+        teams.path(),
+        templates_dir(),
+        preambles_dir(),
+        fast_config(Some(1)),
+    );
+
+    match run_match(&service, "broken", "broken") {
+        Err(ServiceError::Simulation(message)) => {
+            assert!(
+                message.contains("missing_template"),
+                "unexpected error: {message}"
+            );
+        }
+        other => panic!("expected Simulation error, got {other:?}"),
+    }
 }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
 use ynwa_replay_format::MatchReplay;
@@ -28,25 +28,40 @@ pub struct PlayerStaticAttributes {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandlerId {
-    IHaveBall,
-    BallIsFree,
-    TeamHasBall,
-    OpponentHasBall,
-    IHaveSetPiece,
-    TeamHasSetPiece,
-    OpponentHasSetPiece,
+pub enum TaskGroup {
+    Play,
+    SetPiece,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlayerHandlers {
-    pub i_have_ball: String,
-    pub ball_is_free: String,
-    pub team_has_ball: String,
-    pub opponent_has_ball: String,
-    pub i_have_set_piece: String,
-    pub team_has_set_piece: String,
-    pub opponent_has_set_piece: String,
+pub struct TaskTemplate {
+    pub id: String,
+    pub name: String,
+    pub group: TaskGroup,
+    pub description: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Task {
+    Templated {
+        template_id: String,
+        params: BTreeMap<String, String>,
+    },
+    InlineCode {
+        code: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerTasks {
+    pub i_have_ball: Task,
+    pub ball_is_free: Task,
+    pub team_has_ball: Task,
+    pub opponent_has_ball: Task,
+    pub i_have_set_piece: Task,
+    pub team_has_set_piece: Task,
+    pub opponent_has_set_piece: Task,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +71,7 @@ pub struct TeamPlayer {
     pub static_attributes: PlayerStaticAttributes,
     pub play_positions: HashMap<String, String>,
     pub set_piece_positions: HashMap<String, String>,
-    pub handlers: PlayerHandlers,
+    pub tasks: PlayerTasks,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,41 +107,20 @@ pub trait TeamService: Send + Sync {
     async fn get_skill_budget_rules(&self) -> Result<SkillBudgetRules, ServiceError>;
 }
 
+#[async_trait]
+pub trait TaskTemplateService: Send + Sync {
+    async fn list_templates(&self) -> Result<Vec<TaskTemplate>, ServiceError>;
+}
+
 pub struct SimulationRequest {
     pub team_a_id: String,
     pub team_b_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckTeamRequest {
-    pub players: Vec<CheckPlayerSource>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckPlayerSource {
-    pub number: u32,
-    pub handlers: PlayerHandlers,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckTeamResult {
-    pub errors: Vec<CheckDiagnostic>,
-    pub warnings: Vec<CheckDiagnostic>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckDiagnostic {
-    pub location: CheckDiagnosticLocation,
-    pub severity: DiagnosticSeverity,
-    pub line: u32,
-    pub col: u32,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CheckDiagnosticLocation {
-    pub player: u32,
-    pub handler: HandlerId,
+pub struct CheckTaskCodeRequest {
+    pub code: String,
+    pub player_number: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,8 +129,25 @@ pub enum DiagnosticSeverity {
     Warning,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeDiagnostic {
+    pub severity: DiagnosticSeverity,
+    pub line: u32,
+    pub col: u32,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckTaskCodeResult {
+    pub errors: Vec<CodeDiagnostic>,
+    pub warnings: Vec<CodeDiagnostic>,
+}
+
 #[async_trait]
 pub trait SimulationService: Send + Sync {
     async fn run_match(&self, request: SimulationRequest) -> Result<MatchReplay, ServiceError>;
-    async fn check_team(&self, request: CheckTeamRequest) -> Result<CheckTeamResult, ServiceError>;
+    async fn check_task_code(
+        &self,
+        request: CheckTaskCodeRequest,
+    ) -> Result<CheckTaskCodeResult, ServiceError>;
 }
