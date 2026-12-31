@@ -1,0 +1,27 @@
+[i_have_ball]
+kind = "code"
+code = '''decision: stop because "secured"'''
+
+[ball_is_free]
+kind = "code"
+code = '''decision: run_to region M36:N38'''
+
+[team_has_ball]
+kind = "code"
+code = '''decision: run_to region M36:N38'''
+
+[opponent_has_ball]
+kind = "code"
+code = '''decision: run_to region M36:N38'''
+
+[team_has_set_piece]
+kind = "code"
+code = '''decision: run_to attack_position'''
+
+[opponent_has_set_piece]
+kind = "code"
+code = '''decision: run_to defence_position'''
+
+[i_have_set_piece]
+kind = "code"
+code = '''decision: default_set_piece_kick'''

@@ -31,7 +31,6 @@ fn recording_path_of_scenario() -> PathBuf {
 }
 
 #[test]
-#[ignore = "pending migrate-integration-scenarios"]
 fn recorded_scenario_replays_equivalently() {
     let report = run_scenario(&scenario_dir()).expect("scenario must run");
     assert!(

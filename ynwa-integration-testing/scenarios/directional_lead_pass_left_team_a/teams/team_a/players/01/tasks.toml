@@ -1,0 +1,27 @@
+[i_have_ball]
+kind = "code"
+code = '''decision: kick_to position_left(pos = teammate 2, dist = 5.34310184)'''
+
+[ball_is_free]
+kind = "code"
+code = '''decision: stop because "hold"'''
+
+[team_has_ball]
+kind = "code"
+code = '''decision: stop because "hold"'''
+
+[opponent_has_ball]
+kind = "code"
+code = '''decision: stop because "hold"'''
+
+[team_has_set_piece]
+kind = "code"
+code = '''decision: run_to attack_position'''
+
+[opponent_has_set_piece]
+kind = "code"
+code = '''decision: run_to defence_position'''
+
+[i_have_set_piece]
+kind = "code"
+code = '''decision: default_set_piece_kick'''

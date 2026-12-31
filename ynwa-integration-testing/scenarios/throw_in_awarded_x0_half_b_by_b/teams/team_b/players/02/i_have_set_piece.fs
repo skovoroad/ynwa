@@ -1,1 +1,0 @@
-decision: default_set_piece_kick
