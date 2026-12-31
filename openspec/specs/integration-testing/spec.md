@@ -8,11 +8,11 @@ Defines the deterministic TOML-driven scenario testing framework (`ynwa-integrat
 
 ### Requirement: Scenario Directory Layout and `{team, number}` Player Resolution
 
-Every scenario in `ynwa-integration-testing/scenarios/<name>/` SHALL contain `initial_state.toml`, `scenario.toml`, optional `final_state.toml`, and `teams/` (`team_a/` and `team_b/` in FootballScript layout compiled in partial-fixture mode, without `preamble.fs`), sharing `<workspace>/ynwa-scripts/preambles/`. All TOML player references MUST use `{ team = "A" | "B", number = u32 }` (`number >= 1`) resolving to a unique player on that team.
+Every scenario in `ynwa-integration-testing/scenarios/<name>/` SHALL contain `initial_state.toml`, `scenario.toml`, optional `final_state.toml`, and `teams/` (`team_a/` and `team_b/` in task-based `players/<NN>/tasks.toml` layout compiled in partial-fixture mode), sharing `<workspace>/ynwa-scripts/preambles/` and `<workspace>/templates/`. All TOML player references MUST use `{ team = "A" | "B", number = u32 }` (`number >= 1`) resolving to a unique player on that team.
 
 #### Scenario: Team loading and tactical number uniqueness validation
 - **WHEN** a scenario directory is loaded
-- **THEN** `"team_a"` and `"team_b"` are compiled from FootballScript in `teams/` via `FsCompiledTeamRepository` in explicit partial-fixture mode (omitted handler files default to `decision: stop`), `final_state.toml` is parsed only when present, and FootballScript compile errors or referencing `number = 0`, an unknown tactical number, or a duplicate tactical number on a team fails scenario loading with an error
+- **THEN** `"team_a"` and `"team_b"` are compiled from `teams/` via `FsCompiledTeamRepository` in explicit partial-fixture mode requiring `players/<NN>/tasks.toml` with all 7 handler sections (resolving referenced templates from the configured templates path, defaulting to `<workspace>/templates/`), `final_state.toml` is parsed only when present, and a missing `tasks.toml`, an omitted handler section, an unknown template reference, a FootballScript compile error, or referencing `number = 0`, an unknown tactical number, or a duplicate tactical number on a team fails scenario loading with an error
 
 ### Requirement: Strict Scenario TOML Schemas and Static Validation
 
@@ -48,11 +48,3 @@ Scenario execution SHALL build the world strictly at `temperature = 0.0` with a 
 #### Scenario: Stop satisfaction, comparison tolerances, accumulated diffs, and replay artifact
 - **WHEN** a scenario finishes stepping and compares expectations
 - **THEN** `steps` stop triggers at `steps >= limit` and `time` stop triggers at `elapsed_time >= limit`, positions/velocities/stat deltas compare within `1e-4` tolerance, non-empty `expect.journal` requires `1:1` parity in `"exact"` mode or ordered inclusion in `"subsequence"` mode, all mismatches are accumulated into a single readable diff report, and `<home>/.ynwa/scenarios/<name>.jsonl` remains on disk for `./tools/replay.sh` even on failure
-
-### Requirement: Scenario Team Sets as Canonical Visual Review Data
-
-`ynwa-integration-testing/scenarios/<name>/teams/` SHALL be the canonical on-disk team sets for visual review. Each scenario's `teams/` tree (standard `team_a`/`team_b` layout) MUST load directly into `ynwa-player` via its positional `<teams_path>` and `<preambles_path>` arguments (defaults `teams` and `ynwa-scripts/preambles`), replacing the former `ynwa-script-tests/scenarios/` team sets.
-
-#### Scenario: Visual review of a scenario's team sets
-- **WHEN** a developer wants to visually inspect a scenario
-- **THEN** they point `ynwa-player` at the scenario's `teams/` directory and the shared `<workspace>/ynwa-scripts/preambles/`, and the match loads for visual review
