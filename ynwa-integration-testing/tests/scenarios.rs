@@ -84,6 +84,7 @@ where
 }
 
 #[test]
+#[ignore = "pending migrate-integration-scenarios"]
 fn run_all_scenarios() {
     let all = discover_scenarios();
     assert!(

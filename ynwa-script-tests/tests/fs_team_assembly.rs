@@ -1,7 +1,7 @@
-// Integration test: a full 11x7 FootballScript team assembled by ynwa-fs-compiler
+// Integration test: a full 11x7 task-based team compiled by ynwa-tasks
 // runs end-to-end in the real Lua VM (core.lua + stdlib.lua) via make_decision().
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use ynwa_core::game::{
     BallDef, Game, GameBuilder, GameConfig, GameStage, PlayerDef, RefereeDef, ScriptingConfig,
@@ -10,10 +10,11 @@ use ynwa_core::game::{
 use ynwa_core::region::GridCell;
 use ynwa_core::systems::decision::{DecisionMaker, ScriptedDecisionMaker};
 use ynwa_core::team::Team;
+use ynwa_fs_compiler::codegen::HandlerKind;
 use ynwa_fs_compiler::registry::StdlibRegistry;
 use ynwa_fs_compiler::sema::{AnalysisConfig, GridDimensions};
-use ynwa_fs_compiler::team::{assemble_team, PlayerSource, TeamSource};
 use ynwa_script_tests::deterministic_rng;
+use ynwa_tasks::{compile_team, PlayerTasks, Task, TaskGroup, TaskTemplate, TeamTasks};
 
 fn config() -> AnalysisConfig {
     AnalysisConfig {
@@ -34,27 +35,40 @@ fn load_workspace(rel: &str) -> String {
         .unwrap_or_else(|e| panic!("Failed to load {rel}: {e}"))
 }
 
-/// One handler body per `HandlerKind::ALL` entry (in `HandlerKind::ALL` order).
-fn handler_bodies() -> [&'static str; 7] {
-    [
-        "let label = \"compiled\"\ndecision: stop because label",
-        "decision: stop because \"ball_is_free\"",
-        "decision: stop because \"team_has_ball\"",
-        "decision: stop because \"opponent_has_ball\"",
-        "decision: stop because \"team_has_set_piece\"",
-        "decision: stop because \"opponent_has_set_piece\"",
-        "decision: stop because \"i_have_set_piece\"",
-    ]
+fn stop_template() -> TaskTemplate {
+    TaskTemplate {
+        id: "stop_with_reason".to_string(),
+        name: "Stop with reason".to_string(),
+        group: TaskGroup::Play,
+        description: "Остановись с причиной {let reason = \"i_have_set_piece\"}.".to_string(),
+        code: "decision: stop because reason".to_string(),
+    }
 }
 
 fn assemble_compiled_team() -> Vec<String> {
-    let bodies = handler_bodies();
-    let players: Vec<PlayerSource> = (1..=11)
-        .map(|number| PlayerSource::new(number, |kind| bodies[kind.index()].to_string()))
-        .collect();
-    let source = TeamSource { players };
+    let templates = HashMap::from([("stop_with_reason".to_string(), stop_template())]);
 
-    let (compiled, warnings) = assemble_team(&source, &config()).expect("team must assemble");
+    let players: Vec<PlayerTasks> = (1..=11)
+        .map(|number| {
+            PlayerTasks::new(number, |kind| match (number, kind) {
+                (1, HandlerKind::IHaveBall) => Task::Templated {
+                    template_id: "stop_with_reason".to_string(),
+                    params: BTreeMap::from([("reason".to_string(), "\"compiled\"".to_string())]),
+                },
+                (1, HandlerKind::IHaveSetPiece) => Task::Templated {
+                    template_id: "stop_with_reason".to_string(),
+                    params: BTreeMap::new(),
+                },
+                _ => Task::InlineCode {
+                    code: format!("decision: stop because \"{}\"", kind.as_str()),
+                },
+            })
+        })
+        .collect();
+    let team = TeamTasks { players };
+
+    let (compiled, warnings) =
+        compile_team(&team, &templates, &config()).expect("team must compile");
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
     compiled
         .player_scripts

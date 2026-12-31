@@ -328,15 +328,43 @@ fn invalid_initial_state_is_error() {
     assert!(load_scenario(dir.path()).is_err());
 }
 
+const TASKS_SECTIONS: [&str; 7] = [
+    "i_have_ball",
+    "ball_is_free",
+    "team_has_ball",
+    "opponent_has_ball",
+    "team_has_set_piece",
+    "opponent_has_set_piece",
+    "i_have_set_piece",
+];
+
+fn write_tasks_toml(path: &Path, overrides: &[(&str, &str)]) {
+    let content = TASKS_SECTIONS
+        .iter()
+        .map(|section| {
+            let entry = overrides
+                .iter()
+                .find(|(name, _)| name == section)
+                .map(|(_, entry)| *entry)
+                .unwrap_or("kind = \"code\"\ncode = \"decision: stop\"");
+            format!("[{section}]\n{entry}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    std::fs::write(path, content + "\n").unwrap();
+}
+
 #[test]
 fn football_script_compile_error_fails_the_load() {
     let dir = TempDir::new("broken_handler");
     copy_dir_all(&fixture("valid"), dir.path());
-    std::fs::write(
-        dir.path().join("teams/team_a/players/01/i_have_ball.fs"),
-        "decision: bogus_action",
-    )
-    .unwrap();
+    write_tasks_toml(
+        &dir.path().join("teams/team_a/players/01/tasks.toml"),
+        &[(
+            "i_have_ball",
+            "kind = \"code\"\ncode = \"decision: bogus_action\"",
+        )],
+    );
 
     let error = load_error(dir.path());
     assert!(
@@ -346,27 +374,76 @@ fn football_script_compile_error_fails_the_load() {
 }
 
 #[test]
-fn partial_fixture_defaults_missing_handlers() {
-    let dir = TempDir::new("partial_defaults");
+fn missing_tasks_toml_fails_the_load() {
+    let dir = TempDir::new("missing_tasks");
     copy_dir_all(&fixture("valid"), dir.path());
-    for kind in [
-        "i_have_ball",
-        "ball_is_free",
-        "team_has_ball",
-        "opponent_has_ball",
-        "team_has_set_piece",
-        "opponent_has_set_piece",
-        "i_have_set_piece",
-    ] {
-        std::fs::remove_file(
-            dir.path()
-                .join(format!("teams/team_a/players/01/{kind}.fs")),
+    std::fs::remove_file(dir.path().join("teams/team_a/players/01/tasks.toml")).unwrap();
+
+    let error = load_error(dir.path());
+    assert!(
+        error.message().contains("tasks.toml"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn missing_handler_section_fails_the_load() {
+    for missing in TASKS_SECTIONS {
+        let dir = TempDir::new("missing_section");
+        copy_dir_all(&fixture("valid"), dir.path());
+        let content = TASKS_SECTIONS
+            .iter()
+            .filter(|section| **section != missing)
+            .map(|section| format!("[{section}]\nkind = \"code\"\ncode = \"decision: stop\""))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        std::fs::write(
+            dir.path().join("teams/team_a/players/01/tasks.toml"),
+            content + "\n",
         )
         .unwrap();
-    }
 
-    let loaded = load_scenario(dir.path()).expect("partial team must load");
+        let error = load_error(dir.path());
+        assert!(
+            error.message().contains("tasks.toml") && error.message().contains(missing),
+            "missing {missing}: unexpected error: {error}"
+        );
+    }
+}
+
+#[test]
+fn custom_templates_path_is_used_for_templated_tasks() {
+    let templates = TempDir::new("templates");
+    std::fs::write(
+        templates.path().join("stop_with_reason.toml"),
+        "name = \"Stop with reason\"\ngroup = \"play\"\ndescription = \"Остановись.\"\ncode = \"decision: stop because \\\"templated\\\"\"\n",
+    )
+    .unwrap();
+
+    let dir = TempDir::new("templated_scenario");
+    copy_dir_all(&fixture("valid"), dir.path());
+    write_tasks_toml(
+        &dir.path().join("teams/team_a/players/01/tasks.toml"),
+        &[(
+            "i_have_ball",
+            "kind = \"template\"\ntemplate = \"stop_with_reason\"",
+        )],
+    );
+
+    let loader = ScenarioLoader::new().with_templates_path(templates.path());
+    let loaded = loader.load(dir.path()).expect("templated task must load");
     assert_eq!(loaded.world.game().config().players.len(), 2);
+
+    let absent = TempDir::new("absent_templates");
+    let error = ScenarioLoader::new()
+        .with_templates_path(absent.path())
+        .load(dir.path())
+        .err()
+        .expect("missing template must fail");
+    assert!(
+        error.message().contains("stop_with_reason"),
+        "unexpected error: {error}"
+    );
 }
 
 #[test]

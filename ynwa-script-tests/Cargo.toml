@@ -8,6 +8,7 @@ authors.workspace = true
 ynwa-core = { path = "../ynwa-core" }
 ynwa-football = { path = "../ynwa-football" }
 ynwa-fs-compiler = { path = "../ynwa-fs-compiler" }
+ynwa-tasks = { path = "../ynwa-tasks" }
 serde_json = "1.0"
 uom = "0.36"
 
