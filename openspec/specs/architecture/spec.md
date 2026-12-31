@@ -20,28 +20,12 @@ The Rust 2021 Cargo workspace SHALL enforce a strictly acyclic crate graph:
 - `ynwa-repository` -> `ynwa-core`, `ynwa-fs-compiler`, `ynwa-tasks`.
 - `ynwa-app-service` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`, `ynwa-recording`, `ynwa-replay-format`, `ynwa-repository`, `ynwa-tasks`.
 - `ynwa-player`, `ynwa-simulator`, and `ynwa-integration-testing` -> `ynwa-core`, `ynwa-football`, `ynwa-recording`, `ynwa-repository`.
-- `ynwa-script-tests` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`, `ynwa-tasks`; Lua assets and `stdlib.toml` live in `ynwa-scripts/`, task templates live in `templates/`, and task-based teams live in `teams/`.
+- `ynwa-script-tests` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`, `ynwa-tasks`; system Lua assets and `stdlib.toml` live in `ynwa-scripts/`. Local `teams/` and `templates/` directories hold temporary application data (to be moved out of the repository / into a database) rather than specified source code.
 - `ynwa-app/src-tauri` SHALL live outside the root Cargo workspace (`workspace.exclude`) and depend only on `ynwa-app-service` and `ynwa-replay-format` by local path without introducing reverse dependencies into any workspace crate or importing engine/simulation/task internals (`ynwa-core`, `ynwa-football`, `ynwa-decisions`, `ynwa-tasks`).
 
-#### Scenario: Prohibiting reverse dependencies across layers
+#### Scenario: Prohibiting reverse and cross-layer dependencies
 - **WHEN** workspace dependencies are resolved by Cargo
-- **THEN** lower-level crates (`ynwa-decisions`, `ynwa-fs-compiler`, `ynwa-tasks`, `ynwa-replay-format`, `ynwa-core`) never depend on recording crates (`ynwa-recording`), sport crates (`ynwa-football`), storage crates (`ynwa-repository`), application service crates (`ynwa-app-service`), or client/test crates (`ynwa-player`, `ynwa-simulator`, `ynwa-integration-testing`, `ynwa-fsc`, `ynwa-app/src-tauri`)
-
-#### Scenario: Standalone FootballScript compiler crate
-- **WHEN** `ynwa-fs-compiler` is compiled
-- **THEN** it builds with zero dependencies on any other YNWA workspace crate and embeds `ynwa-scripts/stdlib.toml` without requiring runtime access to `ynwa-core`, `ynwa-football`, or `ynwa-decisions`
-
-#### Scenario: Task template crate depends only on compiler crate
-- **WHEN** `ynwa-tasks` is compiled
-- **THEN** it depends only on `ynwa-fs-compiler` among workspace crates and never pulls `ynwa-core`, `ynwa-football`, `ynwa-repository`, `ynwa-decisions`, or `ynwa-app-service` into its dependency graph
-
-#### Scenario: Standalone FootballScript CLI crate
-- **WHEN** `ynwa-fsc` is compiled
-- **THEN** it depends only on `ynwa-fs-compiler` among workspace crates and never pulls `ynwa-core`, `ynwa-football`, `ynwa-repository`, or `ynwa-decisions` into its dependency graph
-
-#### Scenario: Standalone replay format crate
-- **WHEN** `ynwa-replay-format` is compiled
-- **THEN** it builds with zero dependencies on any other YNWA workspace crate and exposes `MatchReplay` presentation types without pulling `ynwa-core`, `ynwa-football`, `ynwa-recording`, `ynwa-decisions`, or `uom` into its dependency graph
+- **THEN** every crate depends strictly on the allowed lower-layer crates listed above: standalone crates (`ynwa-decisions`, `ynwa-fs-compiler`, `ynwa-replay-format`) have zero YNWA dependencies, `ynwa-tasks` and `ynwa-fsc` depend only on `ynwa-fs-compiler`, and no lower-level crate depends on higher-level recording, sport, storage, service, or client/test crates
 
 #### Scenario: Application service crate isolated from Tauri runtime
 - **WHEN** the root Cargo workspace is built or tested (`cargo test`)

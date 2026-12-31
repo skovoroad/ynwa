@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Defines the isolated sandboxed Lua decision engine (`ynwa-decisions`), `LuaExecutor` and error taxonomy, JSON wire contracts (`GAME_DATA`, `context`, and `LuaDecision`), the 4-layer Lua scripting architecture and authoring rules, `TeamRepository` (`ynwa-repository`), and the Lua script testing infrastructure (`ynwa-script-tests`).
+Defines the isolated sandboxed Lua decision engine (`ynwa-decisions`), `LuaExecutor` and error taxonomy, JSON wire contracts (`GAME_DATA`, `context`, and `LuaDecision`), the 3-layer Lua scripting architecture (`core.lua`, `stdlib.lua`, and compiled per-player scripts), `TeamRepository` (`ynwa-repository`), and the Lua script testing infrastructure (`ynwa-script-tests`).
 
-User-authored Lua (`preamble.lua`, `script.lua`) is an intermediate representation for a future custom user-language transpiler; strict separation across engine preambles (`core.lua`, `stdlib.lua`) and team/player scripts preserves a clean compilation target even where the Lua VM does not enforce visibility boundaries. Authoritative function signatures and edge-case semantics for Layers 1–2 live inline in `ynwa-scripts/preambles/{core,stdlib}.lua`.
+Compiled per-player Lua scripts are generated from FootballScript tasks by `ynwa-fs-compiler` and `ynwa-tasks`; strict separation between engine preambles (`core.lua`, `stdlib.lua`) and compiled player scripts preserves a clean compilation target even where the Lua VM does not enforce visibility boundaries. Authoritative function signatures and edge-case semantics for Layers 1–2 live inline in `ynwa-scripts/preambles/{core,stdlib}.lua`.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ At `DecisionEngine::new`, each VM SHALL bind `static_data` **once** to global `G
 
 ### Requirement: Engine Config and `GAME_DATA` JSON Schema
 
-Engine initialization SHALL pass `{"players": [{"script", "static_data"}]}` (without `team_preambles` or `players[].team`) where each player's `static_data` (exposed as `GAME_DATA`) contains `field: {width, length, columns, rows}`, `physics: {max_kick_speed, max_player_speed, avg_player_speed, ball_friction}` sourced from `ynwa-core` constants, and `zones` transformed into that player's team orientation (`Team::B` coordinates and arc angles flipped, while zone keys `<name>` / `<name>_a` / `<name>_b` keep their canonical names).
+Engine initialization SHALL pass `{"players": [{"script", "static_data"}]}` where each player's `static_data` (exposed as `GAME_DATA`) contains `field: {width, length, columns, rows}`, `physics: {max_kick_speed, max_player_speed, avg_player_speed, ball_friction}` sourced from `ynwa-core` constants, and `zones` transformed into that player's team orientation (`Team::B` coordinates and arc angles flipped, while zone keys `<name>` / `<name>_a` / `<name>_b` keep their canonical names).
 
 #### Scenario: Zone JSON representations in `GAME_DATA.zones`
 - **WHEN** `Field` zones are serialized into `GAME_DATA.zones`
@@ -85,12 +85,12 @@ Lua `make_decision()` SHALL return a table deserializable into `LuaDecision` (`a
 Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state access (`core.lua`: read-only wrappers over `context` and team-indexed `GAME_DATA.zones`) from tactical helpers (`stdlib.lua`: utilities, predicates, actions, and `make_decision()` over `core.lua` without reading `context` or raw `GAME_DATA.zones.*_a/b`). `stdlib.lua` MUST be wrapped in a single `do ... end` block isolating internal `local` helpers from the public API section.
 
 #### Scenario: Layer 1 `core.lua` function catalog
-- **WHEN** Layer 2–4 scripts query game state via `core.lua`
+- **WHEN** Layer 2–3 scripts query game state via `core.lua`
 - **THEN** `core.lua` provides `ball_owner()`, `my_position()`, `my_velocity()`, `my_tactical_positions()`, `ball_position()`, `ball_velocity()`, `get_teammates()` (includes me), `get_opponents()`, `my_index()`, `my_team_name()`, `get_ball_owner_team()`, `is_setup_stage()`, `is_restart_stage()`, `restart_team()`, `stage_reason()`, `get_opponent_goal()` (`goal_b` for `"A"`, `goal_a` for `"B"`), `get_own_goal()` (`goal_a` for `"A"`, `goal_b` for `"B"`), `get_opponent_penalty_area()` (`penalty_area_b` for `"A"`, `penalty_area_a` for `"B"`), and `get_own_penalty_area()` (`penalty_area_a` for `"A"`, `penalty_area_b` for `"B"`)
 - **AND** only `my_position()`, `ball_position()`, `my_team_name()`, and `get_ball_owner_team()` belong to the user-facing API; the other Layer 1 functions are marked internal by comment
 
 #### Scenario: Layer 2 `stdlib.lua` utilities, actions, and `make_decision()` dispatch
-- **WHEN** Layer 3–4 scripts call `stdlib.lua` public functions
+- **WHEN** Layer 3 scripts call `stdlib.lua` public functions
 - **THEN** `stdlib.lua` provides:
   - domain constructors, tactical position getters, and zone getters: `teammate(number)`, `opponent(number)`, `teammates(numbers?)`, `opponents(numbers?)`, `region(from, to)`, `basic_position()`, `attack_position()`, `defence_position()`, `opponent_penalty_area()`, `own_penalty_area()`, `left_half()`, `right_half()`, `own_half()`, `opponent_half()`
   - queries (`player | position` where applicable): `distance(a, b)` (2D XZ, ignoring `y`), `count_teammates_around(target, radius)`, `count_opponents_around(target, radius)`, `position_ahead(target, distance)`, `position_behind(target, distance)`, `position_left(target, distance)`, `position_right(target, distance)`
@@ -175,7 +175,7 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **AND** when `player` is an opponent or `n` does not exist on the caller's team, `pass_to` raises a descriptive Lua `error(...)`
 
 #### Scenario: Directional lead-targeted pass actions
-- **WHEN** a team preamble or player script references `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, or `pass_right_to`
+- **WHEN** a player script references `pass_ahead_to`, `pass_behind_to`, `pass_left_to`, or `pass_right_to`
 - **THEN** all four retired directional pass actions do not exist in the public scope and evaluate to `nil`
 
 #### Scenario: Team B symmetry for directional lead passes
@@ -200,16 +200,16 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **AND** when `pos` and `of` have equal `z` (for `ahead`/`behind`) or equal `x` (for `left`/`right`), including self-comparison (`pos == of`), the predicate returns `false`
 
 #### Scenario: Ball directional predicates without tolerance
-- **WHEN** a team preamble or player script references `is_ball_ahead` or `is_ball_behind`
+- **WHEN** a player script references `is_ball_ahead` or `is_ball_behind`
 - **THEN** both retired predicates do not exist in the public scope and evaluate to `nil`
 
 #### Scenario: Ball owner number
-- **WHEN** a team preamble or player script references `ball_owner_number`
+- **WHEN** a player script references `ball_owner_number`
 - **THEN** `ball_owner_number` does not exist and evaluates to `nil`
 
 #### Scenario: Kick to an opaque position
-- **WHEN** a team preamble or player script references `kick_to_position`
-- **THEN** `kick_to_position` is an internal `local` helper inside `stdlib.lua` and evaluates to `nil` in the team preamble scope
+- **WHEN** a player script references `kick_to_position`
+- **THEN** `kick_to_position` is an internal `local` helper inside `stdlib.lua` and evaluates to `nil` in the player script scope
 
 #### Scenario: Unknown player number error handling
 - **WHEN** a script passes `teammate(n)` or `opponent(n)` with an unknown squad number `n` to any query, predicate, or pass action
@@ -252,11 +252,11 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 `stdlib.lua` SHALL expose `each(player_list)` and 8 stable sorting iterators `order_by_<key>_<dir>(player_list)` for `distance_to_me`, `distance_to_ball`, `distance_to_opponent_goal`, and `distance_to_own_goal` in `asc` and `desc` order. Each yields one `player` per step, preserves input order on equal keys, and terminates when the list is empty.
 
 #### Scenario: `each` yields the list in order
-- **WHEN** a team preamble iterates `for player in each(teammates({10, 11}))`
+- **WHEN** a player script iterates `for player in each(teammates({10, 11}))`
 - **THEN** the loop body runs twice, first with `teammate(10)` then with `teammate(11)`, and no numeric key is exposed to the loop body
 
 #### Scenario: `order_by_distance_asc` sorts by ascending distance with stable tie-break
-- **WHEN** a team preamble references legacy `order_by_distance_asc` or iterates `for player in order_by_distance_to_me_asc(teammates({6, 8, 7, 11}))`
+- **WHEN** a player script references legacy `order_by_distance_asc` or iterates `for player in order_by_distance_to_me_asc(teammates({6, 8, 7, 11}))`
 - **THEN** legacy `order_by_distance_asc` does not exist and evaluates to `nil`, while `order_by_distance_to_me_asc` yields `player` values ordered by ascending `distance(my_position(), player)` preserving input order on equal distances
 
 #### Scenario: `order_by_<key>_<dir>` sorts teammates and opponents stably
@@ -264,11 +264,11 @@ Engine-owned Lua preambles in `ynwa-scripts/preambles/` SHALL separate state acc
 - **THEN** the `player` values are yielded ordered by the requested distance metric (using goal center for goal distances) in the requested direction, and equal-distance entries preserve their input list order
 
 #### Scenario: Empty source yields no iterations
-- **WHEN** a team preamble iterates over an empty `player_list` (`each({})` or `order_by_distance_to_me_asc({})`)
+- **WHEN** a player script iterates over an empty `player_list` (`each({})` or `order_by_distance_to_me_asc({})`)
 - **THEN** the loop body never executes
 
 #### Scenario: Iterators compose with full-team number lists
-- **WHEN** a team preamble iterates `for player in order_by_distance_to_me_asc(teammates())` or `for player in each(opponents())`
+- **WHEN** a player script iterates `for player in order_by_distance_to_me_asc(teammates())` or `for player in each(opponents())`
 - **THEN** the loop yields the `player` values returned by `teammates()` (excluding me) or `opponents()` in the iterator's order, without calling `get_teammates()` / `get_opponents()`
 
 ### Requirement: Stdlib actions accept a custom reason
@@ -289,15 +289,11 @@ Decision-producing `stdlib.lua` actions that currently hard-code a `reason` SHAL
 
 ### Requirement: Player Script Authoring Rules (Layer 3)
 
-Layer 3 compiled player scripts (all 7 reaction handlers explicitly defined, no team preamble, no `team_play` / `player_play`) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, and (5) never read raw `.x`/`.y`/`.z`.
-
-#### Scenario: Partial `player_play` override falling back to `team_play`
-- **WHEN** a player script defines legacy `team_play` or `player_play` tables instead of the 7 global handler functions
-- **THEN** `make_decision()` ignores `player_play` and `team_play` and raises a missing-handler error rather than falling back to `team_play`
+Layer 3 compiled player scripts (all 7 reaction handlers explicitly defined) SHALL: (1) use only the user-facing API without `context`/`GAME_DATA`, (2) never override `make_decision()`, (3) never hand-craft `{action=...}`, (4) avoid `get_teammates()`/`get_opponents()` and nested loops, and (5) never read raw `.x`/`.y`/`.z`.
 
 #### Scenario: Explicit standalone 7-handler player script
-- **WHEN** a player script explicitly defines all 7 global handler functions (`i_have_ball`, `ball_is_free`, `team_has_ball`, `opponent_has_ball`, `i_have_set_piece`, `team_has_set_piece`, `opponent_has_set_piece`) without a team preamble
-- **THEN** `make_decision()` invokes each defined handler directly for its matching state without any fallback chain
+- **WHEN** a player script explicitly defines all 7 global handler functions (`i_have_ball`, `ball_is_free`, `team_has_ball`, `opponent_has_ball`, `i_have_set_piece`, `team_has_set_piece`, `opponent_has_set_piece`)
+- **THEN** `make_decision()` invokes each defined handler directly for its matching state
 
 #### Scenario: DSL-aligned loop via iterator helpers
 - **WHEN** a player script iterates (without nesting) with `each(...)` or `order_by_<key>_<dir>(...)` over `teammates(...)` or `opponents(...)`, and does not call `get_teammates()` or `get_opponents()`
@@ -305,7 +301,7 @@ Layer 3 compiled player scripts (all 7 reaction handlers explicitly defined, no 
 
 ### Requirement: TeamRepository Contract and Filesystem Team Layout
 
-`ynwa-repository` SHALL provide `FsTeamStorage` (`Strict` 11x7 mode enforcing `validate_team_budget` on load/save, and `PartialFixture` 1..=11 mode checking `10..=100` rates) persisting per-player tasks in `players/<NN>/tasks.toml` with all 7 handler sections mandatory in both modes, plus `FsCompiledTeamRepository` taking `FsTeamStorage`, `TaskTemplateStorage`, and `AnalysisConfig` to load referenced templates lazily and compile teams via `ynwa-tasks`.
+`ynwa-repository` SHALL provide `FsTeamStorage` (`Strict` 11x7 mode enforcing `validate_team_budget` on load/save, and `PartialFixture` 1..=11 mode checking `10..=100` rates) persisting per-player tasks in `players/<NN>/tasks.toml` per the `task-templates` schema, plus `FsCompiledTeamRepository` taking `FsTeamStorage`, `TaskTemplateStorage`, and `AnalysisConfig` to load referenced templates lazily and compile teams via `ynwa-tasks`. Local `teams/` contents are temporary application data rather than specified repository code.
 
 #### Scenario: Player TOML schemas, tactical squad numbers, and custom play regions
 - **WHEN** `FsCompiledTeamRepository` loads a task-based team directory (in strict or partial-fixture mode)
@@ -316,15 +312,15 @@ Layer 3 compiled player scripts (all 7 reaction handlers explicitly defined, no 
 - **WHEN** a team directory contains a `tactical.toml` with a multi-cell range (such as `"M1:N1"` or `"A1:B2"`) in `[play_positions]` or `[set_piece_positions]`, or omits `basic`, `attack`, or `defence` in `[play_positions]`
 - **THEN** team loading / validation returns a descriptive `Err(...)` naming the player and invalid or missing key
 
-#### Scenario: Missing player `script.lua` fails team loading
+#### Scenario: Missing `tasks.toml` or handler section fails team loading
 - **WHEN** `FsTeamStorage::new(base)` or `FsTeamStorage::new_partial(base)` loads a player directory that omits `tasks.toml` or omits any of the 7 required handler sections in `tasks.toml`
-- **THEN** `load_team` returns `Err(...)` naming the missing file or section without defaulting omitted handlers to `decision: stop`
+- **THEN** `load_team` returns `Err(...)` naming the missing file or section
 
-#### Scenario: FsTeamStorage lists, loads, and saves FootballScript team directories
+#### Scenario: FsTeamStorage lists, loads, and saves task-based team directories
 - **WHEN** a caller saves an 11x7 `FsTeamData` (with step-10 skills within `skill_budget`, including uncompilable inline code or invalid parameter override drafts) via `FsTeamStorage::save_team`, lists available teams via `list_teams`, and loads it back via `load_team`
 - **THEN** `list_teams` returns every team's `id` and `display_name` sorted by `id`, `load_team` round-trips all attributes, single-cell positions, and 11 `players/<NN>/tasks.toml` files without running the compiler, and strict-mode `load_team` / `save_team` reject over-budget teams, non-step-10 skills, invalid `team_id`, `skill_budget` mutations, or missing required files with descriptive `Err(...)`
 
-#### Scenario: FsCompiledTeamRepository loads and compiles a FootballScript team directory
+#### Scenario: FsCompiledTeamRepository loads and compiles a task-based team directory
 - **WHEN** `FsCompiledTeamRepository::load_team(team_id)` loads a task-based team directory via `FsTeamStorage` and `TaskTemplateStorage` (in strict or partial-fixture mode)
 - **THEN** it loads only the unique `template_id`s referenced by the team's `Task::Templated` entries (skipping `templates/` when all tasks are `Task::InlineCode`), compiles the team via `ynwa-tasks` (`compile_team` in strict mode, `compile_partial_team` in partial-fixture mode), and returns `Ok(TeamRecord)` with compiled player scripts; missing `tasks.toml`, unknown `template_id`, corrupted referenced template TOML, invalid player counts/numbers, or FootballScript compilation errors return `Err(...)` with descriptive diagnostics
 

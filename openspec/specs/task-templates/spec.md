@@ -4,6 +4,8 @@
 
 Defines the task-template domain crate (`ynwa-tasks`), description placeholder parsing, `let`-prefix assembly with diagnostic span compensation, template/inline/team compilation, filesystem template library storage, and TOML serialization schemas for task templates and player task assignments.
 
+Actual files inside local `templates/` and `teams/` directories are temporary application data (scheduled to move out of the repository / into a database) rather than specified repository code; this specification governs only their schemas and storage behavior.
+
 ## Requirements
 
 ### Requirement: Task Template and Task Domain Model
@@ -77,11 +79,3 @@ Defines the task-template domain crate (`ynwa-tasks`), description placeholder p
 #### Scenario: Serializing and deserializing tasks.toml with mandatory 7 handler sections
 - **WHEN** `TasksTomlDto` serializes and deserializes 7 handler entries mixing `kind = "template"` (with and without `params`) and `kind = "code"`
 - **THEN** round-trip preserves all 7 tasks, omits `[<handler>.params]` when `params` is empty, rejects unknown fields or extra sections, and rejects any `tasks.toml` missing one or more of the 7 handler sections
-
-### Requirement: Built-in Base Template Library
-
-The repository SHALL provide a `templates/` directory containing a non-empty set of valid `*.toml` task templates using readable English `snake_case` filenames.
-
-#### Scenario: All built-in templates in templates/ load and compile cleanly
-- **WHEN** an integration test loads every template from the workspace `templates/` directory through `TaskTemplateStorage`, validates each with `ynwa-tasks` against the default `26x40` pitch grid, and compiles each into Lua scripts
-- **THEN** the `templates/` directory is non-empty, every template present loads cleanly, validates with zero errors and zero warnings, and compiles to non-empty Lua code

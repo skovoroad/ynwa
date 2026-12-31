@@ -43,10 +43,10 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 ### Requirement: FootballScript Lexer
 
-`ynwa-fs-compiler` SHALL provide a handwritten, fail-fast lexer (`tokenize`) for UTF-8 FootballScript source text. It MUST recognize all 26 reserved keywords (excluding removed `block` and `use`), ASCII identifiers, integers, decimal numbers (including `.5` and `10.`, rejecting scientific notation `1e5`), unescaped single-line `"..."` strings, `#` line comments, operators, punctuation (`:`, `,`, `(`, `)`, `[`, `]`, `...`), and emit a dedicated `DivisionNotSupported` error for `/`.
+`ynwa-fs-compiler` SHALL provide a handwritten, fail-fast lexer (`tokenize`) for UTF-8 FootballScript source text. It MUST recognize all 26 reserved keywords, ASCII identifiers, integers, decimal numbers (including `.5` and `10.`, rejecting scientific notation `1e5`), unescaped single-line `"..."` strings, `#` line comments, operators, punctuation (`:`, `,`, `(`, `)`, `[`, `]`, `...`), and emit a dedicated `DivisionNotSupported` error for `/`.
 
 #### Scenario: Tokenizing keywords, identifiers, literals, operators, and comments
-- **WHEN** `tokenize` scans valid FootballScript input with whitespace, tabs, newlines, `#` comments, keywords, identifiers (including `block` and `use`, which are ordinary identifiers), numbers, strings (including `\` as an ordinary character), operators (`+`, `-`, `*`, `=`, `==`, `!=`, `<`, `<=`, `>`, `>=`), and punctuation (`...`, `:`, `,`, `(`, `)`, `[`, `]`)
+- **WHEN** `tokenize` scans valid FootballScript input with whitespace, tabs, newlines, `#` comments, keywords, identifiers, numbers, strings (including `\` as an ordinary character), operators (`+`, `-`, `*`, `=`, `==`, `!=`, `<`, `<=`, `>`, `>=`), and punctuation (`...`, `:`, `,`, `(`, `)`, `[`, `]`)
 - **THEN** it produces the exact sequence of `Token { kind, span }` values (skipping whitespace and comments) terminated by `Eof`
 
 #### Scenario: Decimal number forms and forbidden scientific notation
@@ -59,7 +59,7 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 ### Requirement: FootballScript Statement Parser and AST
 
-`ynwa-fs-compiler` SHALL provide a handwritten Recursive Descent + Pratt parser with a single entry point `parse(src) -> Result<Program, Diagnostic>` that produces a spanned AST for `program = { stmt }` (without `block` declarations or `use` statements). It MUST fail fast on the first syntax error and defer domain range checks (`1..11`, grid bounds, `A0`) to semantic analysis.
+`ynwa-fs-compiler` SHALL provide a handwritten Recursive Descent + Pratt parser with a single entry point `parse(src) -> Result<Program, Diagnostic>` that produces a spanned AST for `program = { stmt }`. It MUST fail fast on the first syntax error and defer domain range checks (`1..11`, grid bounds, `A0`) to semantic analysis.
 
 #### Scenario: Parsing standalone statements into a program AST
 - **WHEN** `parse` receives statements (`let`, `set`, `if`/`else if`/`else`/`end if`, `for`/`end for`, `decision:`) in any combination
@@ -82,7 +82,7 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 - **THEN** the parser produces `arg: None` when the token after the action name is `because`, a statement-starting/block-closing keyword, or `EOF`, and parses `arg: Some(expr)` otherwise
 
 #### Scenario: Syntax errors fail fast with targeted diagnostics
-- **WHEN** `parse` encounters a positional call argument (`foo(x)`), mismatched closing keyword (`if ... end for`), missing `then`/`do`/`=`/`:`, unclosed `if`/`for`/`(`/`[`, excessive nesting depth (deeply nested parentheses, unary operators, or `if`/`for` blocks), legacy `block`/`use` syntax, or an expression where a statement is expected
+- **WHEN** `parse` encounters a positional call argument (`foo(x)`), mismatched closing keyword (`if ... end for`), missing `then`/`do`/`=`/`:`, unclosed `if`/`for`/`(`/`[`, excessive nesting depth (deeply nested parentheses, unary operators, or `if`/`for` blocks), or an expression where a statement is expected
 - **THEN** it stops at the first error and returns the targeted `DiagnosticKind` (including `PositionalArgumentNotAllowed`, `MismatchedEndKeyword`, `NestingTooDeep`, `ExpectedToken`, `UnexpectedToken`) with exact `Span`, while still accepting empty-argument calls `foo()` in the AST for semantic-phase diagnostics
 
 ### Requirement: FootballScript Handler Semantic Analysis and Typed IR
@@ -143,7 +143,7 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 ### Requirement: FootballScript Standalone Compiler CLI (`ynwa-fsc`)
 
-`ynwa-fsc` SHALL wrap `ynwa-fs-compiler` with `parse`, `check`, `compile`, `registry`, `catalog`, and `--help`/`-h` subcommands over standalone FootballScript handlers (without `--preamble` or `--preamble-only`). It MUST exit with `0` on success, `1` on compiler diagnostics, and `2` on invalid CLI usage or I/O errors.
+`ynwa-fsc` SHALL wrap `ynwa-fs-compiler` with `parse`, `check`, `compile`, `registry`, `catalog`, and `--help`/`-h` subcommands over standalone FootballScript handlers. It MUST exit with `0` on success, `1` on compiler diagnostics, and `2` on invalid CLI usage or I/O errors.
 
 #### Scenario: Parsing a valid FootballScript file or stdin exits with status 0
 - **WHEN** `ynwa-fsc parse <file>` or `ynwa-fsc parse -` receives valid FootballScript source
@@ -159,10 +159,10 @@ Defines the FootballScript compiler crate (`ynwa-fs-compiler`) and its declarati
 
 #### Scenario: Catalog subcommand outputs the editor language catalog as JSON
 - **WHEN** `ynwa-fsc catalog` is invoked
-- **THEN** it prints a deterministic, sorted JSON object containing `keywords` (26 reserved keywords without `block` and `use`), `globals`, `functions`, `actions`, and `order_by_keys` derived from `ynwa-fs-compiler::lexer::KEYWORDS` and `StdlibRegistry::builtin()` to `stdout` and exits with status `0`
+- **THEN** it prints a deterministic, sorted JSON object containing `keywords` (the 26 reserved keywords), `globals`, `functions`, `actions`, and `order_by_keys` derived from `ynwa-fs-compiler::lexer::KEYWORDS` and `StdlibRegistry::builtin()` to `stdout` and exits with status `0`
 
 #### Scenario: Invalid CLI usage or unreadable input exits with status 2
-- **WHEN** `ynwa-fsc` is invoked with an unknown subcommand, missing required path, unknown flag (including removed `--preamble` or `--preamble-only`), or a non-existent file path
+- **WHEN** `ynwa-fsc` is invoked with an unknown subcommand, missing required path, unknown flag, or a non-existent file path
 - **THEN** it writes a concise error message to `stderr` and exits with status `2`
 
 #### Scenario: Checking standalone handler files via `ynwa-fsc check`

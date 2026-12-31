@@ -34,7 +34,7 @@ Every football `Field` SHALL register exactly **19** zones (`3` neutral `None` z
 
 ### Requirement: Mandatory 8 Fixed Set-Piece Keys and `on_ball` Role Validation
 
-`FootballWorldBuilder` SHALL require every player on both teams to declare all **8** fixed `SET_PIECE_KEYS` in `tactical.set_piece_positions`. Each of the **4** `own` keys MUST have `count("on_ball") == 1` per team; all other keys (including all **4** `opp` keys) MUST have `count("on_ball") == 0`. `"on_ball"` populates `PlayerDef::set_piece_roles` (not `regions`), and `"kick off opp"` aliases `REGION_START_POSITION` (`"start"`).
+`FootballWorldBuilder` SHALL require every player on both teams to declare all **8** fixed `SET_PIECE_KEYS` in `tactical.set_piece_positions`. Each of the **4** `own` keys MUST have `count("on_ball") == 1` per team; all other keys (including all **4** `opp` keys) MUST have `count("on_ball") == 0`. `"on_ball"` populates `PlayerDef::set_piece_roles` (not `regions`), and `"kick off opp"` is stored under its own key without aliasing `"start"`.
 
 #### Scenario: Exact catalog of 8 mandatory fixed set-piece keys
 - **WHEN** team tactical configurations are validated at startup
