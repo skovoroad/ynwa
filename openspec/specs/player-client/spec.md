@@ -8,15 +8,15 @@ Defines the interactive `macroquad` desktop client (`ynwa-player`), including CL
 
 ### Requirement: CLI Modes, Flag Validation, and Recording Paths
 
-`ynwa-player` SHALL parse `[<teams_path="teams">] [<preambles_path="ynwa-scripts/preambles">] [--team-a <id="team_a">] [--team-b <id="team_b">] [--duration <seconds=120.0>] [--record [--out <dir>]] [--replay <file>] [--show-ball-control-sector]` into `Play`, `Record`, or `Replay` mode. It MUST reject duplicate flags, `--record` with `--replay`, `--out` without `--record`, `--duration` with `--replay`, `--team-a` or `--team-b` with `--replay`, non-positive/non-finite `--duration`, unknown `--*` flags, or `> 2` positional arguments. `--record` MUST stream JSON Lines output to `<out_or_~/.ynwa/games>/game_YYYYMMDD-HHMMSS[_2..].jsonl`.
+`ynwa-player` SHALL parse `[<teams_path="teams">] [<preambles_path="ynwa-scripts/preambles">] [--templates <dir="templates">] [--team-a <id="team_a">] [--team-b <id="team_b">] [--duration <seconds=120.0>] [--record [--out <dir>]] [--replay <file>] [--show-ball-control-sector]` into `Play`, `Record`, or `Replay` mode, rejecting duplicate, unknown, or conflicting flags (including `--templates` with `--replay`) with exit code `1`.
 
 #### Scenario: Mutually exclusive CLI flags and root shell wrappers
 - **WHEN** `ynwa-player` is invoked directly or via `./tools/record_game.sh` / `./tools/replay.sh <recording.jsonl>`
-- **THEN** `./tools/record_game.sh` forwards arguments to `ynwa-player --record`, `./tools/replay.sh` opens the `.jsonl` recording in replay mode, and invalid flag combinations (`--record --replay`, `--out` without `--record`, `--duration` with `--replay`, `--duration <= 0`, or `--team-a`/`--team-b` with `--replay`) print an error to `stderr` and exit with code `1`
+- **THEN** `./tools/record_game.sh` forwards arguments to `ynwa-player --record`, `./tools/replay.sh` opens the `.jsonl` recording in replay mode, and invalid flag combinations (`--record --replay`, `--out` without `--record`, `--duration` with `--replay`, `--duration <= 0`, duplicate `--templates`, `> 2` positional arguments, or `--team-a`/`--team-b`/`--templates` with `--replay`) print an error to `stderr` and exit with code `1`, while `--record` streams JSON Lines output to `<out_or_~/.ynwa/games>/game_YYYYMMDD-HHMMSS[_2..].jsonl`
 
 #### Scenario: Selecting custom team directories in Play and Record modes
-- **WHEN** `ynwa-player` is invoked with `--team-a high_press --team-b deep_block`
-- **THEN** it loads `<teams_path>/high_press` as `Team::A` and `<teams_path>/deep_block` as `Team::B`
+- **WHEN** `ynwa-player` is invoked with `--team-a high_press --team-b deep_block --templates custom_templates`
+- **THEN** it loads `<teams_path>/high_press` as `Team::A` and `<teams_path>/deep_block` as `Team::B`, resolving referenced task templates from `custom_templates` (or `templates` when `--templates` is omitted)
 
 #### Scenario: Truncated replay step count recovery
 - **WHEN** `ynwa-player` loads a crashed recording via `--replay` where `record.footer.total_steps == 0`

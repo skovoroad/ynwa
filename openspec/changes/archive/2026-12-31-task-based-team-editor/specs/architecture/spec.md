@@ -12,7 +12,7 @@ The Rust 2021 Cargo workspace SHALL enforce a strictly acyclic crate graph:
 - `ynwa-recording` -> `ynwa-core`, `ynwa-replay-format`.
 - `ynwa-football` -> `ynwa-core` (`ynwa-repository` and `ynwa-recording` allowed in `[dev-dependencies]` only).
 - `ynwa-repository` -> `ynwa-core`, `ynwa-fs-compiler`, `ynwa-tasks`.
-- `ynwa-app-service` -> `ynwa-core`, `ynwa-football`, `ynwa-recording`, `ynwa-replay-format`, `ynwa-repository`, `ynwa-tasks`.
+- `ynwa-app-service` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`, `ynwa-recording`, `ynwa-replay-format`, `ynwa-repository`, `ynwa-tasks`.
 - `ynwa-player`, `ynwa-simulator`, and `ynwa-integration-testing` -> `ynwa-core`, `ynwa-football`, `ynwa-recording`, `ynwa-repository`.
 - `ynwa-script-tests` -> `ynwa-core`, `ynwa-football`, `ynwa-fs-compiler`, `ynwa-tasks`; Lua assets and `stdlib.toml` live in `ynwa-scripts/`, task templates live in `templates/`, and task-based teams live in `teams/`.
 - `ynwa-app/src-tauri` SHALL live outside the root Cargo workspace (`workspace.exclude`) and depend only on `ynwa-app-service` and `ynwa-replay-format` by local path without introducing reverse dependencies into any workspace crate or importing engine/simulation/task internals (`ynwa-core`, `ynwa-football`, `ynwa-decisions`, `ynwa-tasks`).
