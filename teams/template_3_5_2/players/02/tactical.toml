@@ -1,0 +1,16 @@
+number = 2
+
+[play_positions]
+basic = "I11"
+attack = "H19"
+defence = "I5"
+
+[set_piece_positions]
+"kick off own" = "I9"
+"kick off opp" = "I9"
+"goal kick own" = "I8"
+"goal kick opp" = "I17"
+"corner own left" = "I11"
+"corner own right" = "I11"
+"corner opp left" = "I4"
+"corner opp right" = "I4"

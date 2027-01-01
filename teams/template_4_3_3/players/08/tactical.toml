@@ -1,0 +1,16 @@
+number = 8
+
+[play_positions]
+basic = "S20"
+attack = "U28"
+defence = "Q14"
+
+[set_piece_positions]
+"kick off own" = "S15"
+"kick off opp" = "S15"
+"goal kick own" = "S16"
+"goal kick opp" = "S25"
+"corner own left" = "P35"
+"corner own right" = "P35"
+"corner opp left" = "Q6"
+"corner opp right" = "Q6"

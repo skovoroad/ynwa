@@ -1,0 +1,89 @@
+[i_have_ball]
+kind = "code"
+code = """
+for p in teammates[...]
+order by distance_to_me asc
+where
+    p in own_half and count_opponents_around(pos = p, radius = 15) == 0
+do
+    decision: pass_to p
+end for
+for p in teammates[...]
+order by distance_to_me asc
+where
+    p in own_half and count_opponents_around(pos = p, radius = 10) == 0
+do
+    decision: pass_to p
+end for
+for p in teammates[...]
+order by distance_to_me asc
+where
+    p in own_half and count_opponents_around(pos = p, radius = 5) == 0
+do
+    decision: pass_to p
+end for
+decision: kick_to opponent_half"""
+
+[ball_is_free]
+kind = "code"
+code = """
+if distance(from = my_position, to = ball_position) < 10 then
+    decision: chase_ball
+end if
+if ball_position in left_half then
+    decision: run_to region M1
+end if
+decision: run_to region N1"""
+
+[team_has_ball]
+kind = "code"
+code = """
+if ball_position in left_half then
+    decision: run_to region M1
+end if
+decision: run_to region N1"""
+
+[opponent_has_ball]
+kind = "code"
+code = """
+if distance(from = my_position, to = ball_position) < 10 then
+    decision: chase_ball
+end if
+if ball_position in left_half then
+    decision: run_to region M1
+end if
+decision: run_to region N1"""
+
+[team_has_set_piece]
+kind = "code"
+code = ""
+
+[opponent_has_set_piece]
+kind = "code"
+code = ""
+
+[i_have_set_piece]
+kind = "code"
+code = """
+for p in teammates[...]
+order by distance_to_me asc
+where
+    p in own_half and count_opponents_around(pos = p, radius = 15) == 0
+do
+    decision: pass_to p
+end for
+for p in teammates[...]
+order by distance_to_me asc
+where
+    p in own_half and count_opponents_around(pos = p, radius = 10) == 0
+do
+    decision: pass_to p
+end for
+for p in teammates[...]
+order by distance_to_me asc
+where
+    p in own_half and count_opponents_around(pos = p, radius = 5) == 0
+do
+    decision: pass_to p
+end for
+decision: kick_to opponent_half"""

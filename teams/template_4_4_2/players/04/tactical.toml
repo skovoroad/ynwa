@@ -1,0 +1,16 @@
+number = 4
+
+[play_positions]
+basic = "P11"
+attack = "R20"
+defence = "P5"
+
+[set_piece_positions]
+"kick off own" = "P9"
+"kick off opp" = "P9"
+"goal kick own" = "P8"
+"goal kick opp" = "P17"
+"corner own left" = "P11"
+"corner own right" = "P11"
+"corner opp left" = "O4"
+"corner opp right" = "O4"

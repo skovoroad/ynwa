@@ -1,0 +1,56 @@
+[i_have_ball]
+kind = "code"
+code = """
+if my_position in opponent_penalty_area then
+    decision: shoot_to_goal
+end if
+if distance(from = my_position, to = attack_position) < 5 then
+    for p in teammates[10, 7]
+    where
+        is_free(player = p)
+    do
+        decision: pass_to p
+    end for
+    for p in teammates[10, 7]
+    order by distance_to_me asc
+    do
+        decision: pass_to p
+    end for
+end if
+decision: run_to attack_position"""
+
+[ball_is_free]
+kind = "code"
+code = """
+if is_among_closest_to_ball(count = 2) then
+    decision: chase_ball
+end if
+decision: run_to defence_position"""
+
+[team_has_ball]
+kind = "code"
+code = "decision: run_to attack_position"
+
+[opponent_has_ball]
+kind = "code"
+code = """
+if is_among_closest_to_ball(count = 3) then
+    decision: chase_ball
+end if
+decision: run_to defence_position"""
+
+[team_has_set_piece]
+kind = "code"
+code = ""
+
+[opponent_has_set_piece]
+kind = "code"
+code = ""
+
+[i_have_set_piece]
+kind = "code"
+code = """
+if is_corner then
+    decision: kick_to opponent_penalty_area
+end if
+decision: default_set_piece_kick"""

@@ -1,0 +1,16 @@
+number = 11
+
+[play_positions]
+basic = "R30"
+attack = "R36"
+defence = "R25"
+
+[set_piece_positions]
+"kick off own" = "R18"
+"kick off opp" = "R18"
+"goal kick own" = "R24"
+"goal kick opp" = "R32"
+"corner own left" = "P38"
+"corner own right" = "P38"
+"corner opp left" = "R30"
+"corner opp right" = "R30"
