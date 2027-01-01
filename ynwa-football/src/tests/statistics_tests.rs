@@ -999,7 +999,7 @@ fn own_rebound_after_a_shot_does_not_credit_a_stale_assist() {
 }
 
 #[test]
-fn opponent_touch_interrupts_assist_probability() {
+fn opponent_touch_interrupts_assist_eligibility() {
     let journal = [
         kick(1.0, A_9, "pass_to_#9"),
         possession(1.5, A_10),
@@ -1248,6 +1248,20 @@ fn pass_out_of_bounds_via_setup_credits_passer_turnover() {
 }
 
 #[test]
+fn initial_kickoff_handoff_without_stage_change_is_not_a_recovery() {
+    for player in [A_9, B_9] {
+        let journal = [possession(9.25, player), restart(9.25, "kick off")];
+        let stats = stats_of(&journal, 10.0);
+        let team = team_of(player);
+
+        assert_eq!(stats.team(team).recoveries, 0, "{player}");
+        assert_eq!(stats.team(team.opposite()).recoveries, 0, "{player}");
+        assert_eq!(stats.players[player].recoveries, 0, "{player}");
+        assert_eq!(stats.players[player].touches, 1, "{player}");
+    }
+}
+
+#[test]
 fn setup_to_restart_handoff_does_not_count_as_recovery() {
     let cases: Vec<Vec<JournalEntry>> = vec![
         vec![
@@ -1330,6 +1344,22 @@ fn goalkeeper_saves_count_opponent_shot_pickups_for_both_teams() {
                 assert_eq!(player.saves, 0, "{index}");
             }
         }
+    }
+}
+
+#[test]
+fn goalkeeper_save_survives_intermediate_loose_ball_possession() {
+    for (shooter, goalkeeper, saving_team) in [(A_9, B_GK, Team::B), (B_9, A_GK, Team::A)] {
+        let journal = [
+            play(0.5),
+            shot(1.0, shooter),
+            possession_none(1.2),
+            possession(1.5, goalkeeper),
+        ];
+        let stats = stats_of(&journal, 2.0);
+
+        assert_eq!(stats.team(saving_team).saves, 1, "{shooter}");
+        assert_eq!(stats.players[goalkeeper].saves, 1);
     }
 }
 

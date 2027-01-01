@@ -245,6 +245,13 @@ struct OutOfBounds {
     player_index: Option<usize>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ImplicitRecovery {
+    player_index: usize,
+    team: Option<Team>,
+    timestamp: f32,
+}
+
 /// Folds journal events into match statistics one at a time.
 #[derive(Debug, Clone, Default)]
 pub struct StatsAccumulator {
@@ -258,6 +265,7 @@ pub struct StatsAccumulator {
     pending_pass: Option<PendingPass>,
     pending_shot: Option<PendingShot>,
     pending_out_of_bounds: Option<OutOfBounds>,
+    pending_implicit_recovery: Option<ImplicitRecovery>,
     skip_recovery_for: Option<usize>,
     active_possession: Option<ActivePossession>,
     last_touch_player: Option<usize>,
@@ -374,7 +382,6 @@ impl StatsAccumulator {
     ) {
         let Some(receiver) = possessed_by else {
             self.close_active_possession(timestamp);
-            self.pending_shot = None;
             return;
         };
         if self
@@ -383,6 +390,7 @@ impl StatsAccumulator {
         {
             return;
         }
+        self.pending_implicit_recovery = None;
 
         let previous_team = self.active_possession.and_then(|active| active.team);
         self.close_active_possession(timestamp);
@@ -448,6 +456,13 @@ impl StatsAccumulator {
                 if let Some(player) = self.players.get_mut(receiver) {
                     player.recoveries += 1;
                 }
+                if self.stage.is_none() {
+                    self.pending_implicit_recovery = Some(ImplicitRecovery {
+                        player_index: receiver,
+                        team: receiver_team,
+                        timestamp,
+                    });
+                }
             }
         }
     }
@@ -467,11 +482,13 @@ impl StatsAccumulator {
         self.stage = Some(stage.clone());
         match stage {
             GameStage::Play => {
+                self.pending_implicit_recovery = None;
                 if self.open_play.is_none() {
                     self.open_play = Some(timestamp);
                 }
             }
             GameStage::Setup(reason) => {
+                self.pending_implicit_recovery = None;
                 self.close_play(timestamp);
                 if let Some(team) = self.pending_restart_team.take() {
                     match reason.as_str() {
@@ -494,6 +511,17 @@ impl StatsAccumulator {
                 self.last_assist_candidate = [None; 2];
             }
             GameStage::Restart(_) => {
+                if let Some(recovery) = self.pending_implicit_recovery.take() {
+                    if recovery.timestamp == timestamp {
+                        if let Some(team) = recovery.team {
+                            let team_stats = &mut self.teams[team_index(team)];
+                            team_stats.recoveries = team_stats.recoveries.saturating_sub(1);
+                        }
+                        if let Some(player) = self.players.get_mut(recovery.player_index) {
+                            player.recoveries = player.recoveries.saturating_sub(1);
+                        }
+                    }
+                }
                 self.close_play(timestamp);
             }
         }
