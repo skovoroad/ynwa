@@ -1033,6 +1033,42 @@ fn defender_own_goal_credits_no_player_goal_or_assist() {
 }
 
 #[test]
+fn own_goal_credits_no_goals_and_assists_only_when_scoring_team_passed() {
+    for (passer, receiver, defender, conceding) in
+        [(A_9, A_10, B_9, Team::B), (B_9, B_10, A_9, Team::A)]
+    {
+        let deflection = [
+            play(0.5),
+            kick(1.0, passer, "pass_to_#9"),
+            possession(1.5, receiver),
+            kick_outcome(1.8, defender),
+            football_event(2.0, FootballEvent::Goal(conceding)),
+        ];
+        let stats = stats_of(&deflection, 2.0);
+        for player in &stats.players {
+            assert_eq!(player.goals, 0, "{passer}");
+        }
+        assert_eq!(stats.players[passer].assists, 1, "{passer}");
+        assert_eq!(stats.players[receiver].assists, 0, "{receiver}");
+        assert_eq!(stats.players[defender].assists, 0, "{defender}");
+
+        let defender_possession = [
+            play(0.5),
+            kick(1.0, passer, "pass_to_#9"),
+            possession(1.5, receiver),
+            possession(1.8, defender),
+            kick_outcome(2.0, defender),
+            football_event(2.5, FootballEvent::Goal(conceding)),
+        ];
+        let stats = stats_of(&defender_possession, 2.5);
+        for player in &stats.players {
+            assert_eq!(player.goals, 0, "{passer}");
+            assert_eq!(player.assists, 0, "{passer}");
+        }
+    }
+}
+
+#[test]
 fn malformed_or_unknown_external_events_are_ignored() {
     let journal = [
         possession(1.0, A_9),

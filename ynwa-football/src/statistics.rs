@@ -606,6 +606,12 @@ impl StatsAccumulator {
                             }
                         }
                     }
+                } else if let Some((passer, _receiver)) =
+                    self.last_assist_candidate[team_index(scoring_team)]
+                {
+                    if let Some(player) = self.players.get_mut(passer) {
+                        player.assists += 1;
+                    }
                 }
                 self.close_active_possession(timestamp);
                 self.last_assist_candidate = [None; 2];

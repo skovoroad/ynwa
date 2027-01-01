@@ -3,8 +3,11 @@
 use crate::test_utils::deterministic_rng;
 use crate::FootballWorldBuilder;
 use std::cell::RefCell;
-use ynwa_core::game::GameStage;
+use std::rc::Rc;
+use uom::si::length::meter;
+use ynwa_core::game::{Game, GameStage};
 use ynwa_core::repository::{TeamRecord, TeamRepository};
+use ynwa_core::system::System;
 use ynwa_core::team::Team;
 use ynwa_repository::{FsCompiledTeamRepository, FsTeamStorage, TaskTemplateStorage};
 
@@ -164,6 +167,62 @@ fn build_applies_requested_stage() {
 
     assert_eq!(world.game().config().players.len(), 22);
     assert_eq!(world.game().state().stage, GameStage::Play);
+}
+
+struct PreStepProbe {
+    observations: Rc<RefCell<Vec<(f32, f32, u64)>>>,
+}
+
+impl System for PreStepProbe {
+    fn update(&mut self, game: &mut Game, timestamp: f32) {
+        self.observations.borrow_mut().push((
+            timestamp,
+            game.state.elapsed_time,
+            game.state.step_count,
+        ));
+    }
+}
+
+#[test]
+fn live_match_world_observes_pre_step_state_and_accumulates_telemetry_same_step() {
+    let repo = real_repository();
+    let mut world = builder(&repo, preambles_path())
+        .with_rng(deterministic_rng())
+        .with_stage(GameStage::Play)
+        .build()
+        .expect("valid repository must build");
+    let observations = Rc::new(RefCell::new(Vec::new()));
+    world.add_system(Box::new(PreStepProbe {
+        observations: Rc::clone(&observations),
+    }));
+
+    world.step(0.1);
+    {
+        let observed = observations.borrow();
+        assert_eq!(observed.len(), 1);
+        assert!((observed[0].0 - 0.1).abs() < 1e-4);
+        assert_eq!(observed[0].1, 0.0);
+        assert_eq!(observed[0].2, 0);
+    }
+    assert!((world.game().state().elapsed_time - 0.1).abs() < 1e-4);
+    assert_eq!(world.game().state().step_count, 1);
+    assert!(
+        world.game().state().player_states.iter().any(|state| state
+            .telemetry
+            .play_distance
+            .get::<meter>()
+            > 0.0),
+        "decisions and motion telemetry must propagate within the same live step"
+    );
+
+    world.step(0.1);
+    {
+        let observed = observations.borrow();
+        assert_eq!(observed.len(), 2);
+        assert!((observed[1].0 - 0.2).abs() < 1e-4);
+        assert!((observed[1].1 - 0.1).abs() < 1e-4);
+        assert_eq!(observed[1].2, 1);
+    }
 }
 
 #[test]
