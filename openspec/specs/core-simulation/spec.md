@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines `World` step execution across arbitrary system pipelines, `Game` initialization and partial state merging, temperature-controlled randomness (`RngManager`), and the 6-system **live match** pipeline (`SportGameManager -> PlayerReactionSystem -> BallPossessionSystem -> DecisionSystem -> ActionSystem -> PhysicsSystem`).
+Defines `World` step execution across arbitrary system pipelines, `Game` initialization and partial state merging, temperature-controlled randomness (`RngManager`), and the 7-system **live match** pipeline (`SportGameManager -> PlayerReactionSystem -> BallPossessionSystem -> DecisionSystem -> ActionSystem -> PhysicsSystem -> MotionTelemetrySystem`).
 
 Live-match step dataflow (`rules -> intent -> action -> physics`) and coordination flags (replay and test worlds register different system subsets on `World`; see `recording-and-replay`):
 1. **Sport Game Manager**: evaluates match events first, switches `GameStage` (`Setup(reason)` / `Play`), and assigns non-scripted positioning decisions in `Setup` — ensuring events take effect before player decisions in the same tick without one-frame lag.
@@ -11,6 +11,7 @@ Live-match step dataflow (`rules -> intent -> action -> physics`) and coordinati
 4. **`DecisionSystem`**: checks 2D arrival for `Pending`/`Active` decisions (`< 0.5` m -> `DecisionState::Pending(Decision::Stop)`) every tick; invokes `DecisionMaker` for `Requested` players (never in `Setup`), flips `Team::B` output to Display Orientation, and transitions to `DecisionState::Pending`.
 5. **`ActionSystem`**: consumes `DecisionState::Pending` once into straight-line velocity (`Stop`/`Run`) or a ball kick (`Kick`), transitioning to `DecisionState::Active`.
 6. **`PhysicsSystem`**: integrates `position += velocity * dt` and free-ball friction last so all step mutations apply consistently. In `Setup`, reaching a target triggers `Decision::Stop` (step 4), which the Sport Game Manager observes on the next tick to mark `is_ready = true` until all players are ready to enter `Play`.
+7. **`MotionTelemetrySystem`**: accumulates each player's 2D planar displacement into `PlayerTelemetry::play_distance` during `Play` after physics, without modifying team or player statistics.
 
 Key domain concepts:
 - **`temperature` (`RngConfig::temperature`, `0.0..=1.0`)**: continuous stochasticity scale controlling random spread across tackle contests and kicks — `0.0` disables all randomness for deterministic tests, `1.0` gives full variance, and live matches use `0.7`.
@@ -28,11 +29,11 @@ Key domain concepts:
 
 ### Requirement: Configurable World Step Execution and Live Simulation Ordering
 
-`World::step(&mut self, timestep: f32)` SHALL compute `new_ts = elapsed_time + timestep`, call each registered `System::update(&mut game, new_ts)` in insertion order **before** advancing `game.step(timestep)` (`elapsed_time = new_ts` and `step_count += 1`). `World` MUST allow arbitrary system lists (replay, tests), while **live match** worlds MUST order: Sport Game Manager, `PlayerReactionSystem`, `BallPossessionSystem`, `DecisionSystem`, `ActionSystem`, `PhysicsSystem`.
+`World::step(&mut self, timestep: f32)` SHALL compute `new_ts = elapsed_time + timestep`, call each registered `System::update(&mut game, new_ts)` in insertion order **before** advancing `game.step(timestep)` (`elapsed_time = new_ts` and `step_count += 1`). `World` MUST allow arbitrary system lists (replay, tests), while **live match** worlds MUST order: Sport Game Manager, `PlayerReactionSystem`, `BallPossessionSystem`, `DecisionSystem`, `ActionSystem`, `PhysicsSystem`, `MotionTelemetrySystem`.
 
 #### Scenario: Pre-step elapsed_time visibility and pipeline composability
-- **WHEN** `World::step(timestep)` runs at `elapsed_time = t_prev` and `step_count = n_prev` on either a 6-system live match world or a reduced replay/test world
-- **THEN** every registered system receives `timestamp = t_prev + timestep` while observing `game.state.elapsed_time == t_prev` and `game.state.step_count == n_prev`, after which `elapsed_time` becomes `new_ts` and `step_count` becomes `n_prev + 1`, and in a live match world flags raised by earlier systems propagate through `DecisionSystem`, `ActionSystem`, and `PhysicsSystem` within the **same** step
+- **WHEN** `World::step(timestep)` runs at `elapsed_time = t_prev` and `step_count = n_prev` on either a 7-system live match world or a reduced replay/test world
+- **THEN** every registered system receives `timestamp = t_prev + timestep` while observing `game.state.elapsed_time == t_prev` and `game.state.step_count == n_prev`, after which `elapsed_time` becomes `new_ts` and `step_count` becomes `n_prev + 1`, and in a live match world flags raised by earlier systems propagate through `DecisionSystem`, `ActionSystem`, `PhysicsSystem`, and `MotionTelemetrySystem` within the **same** step
 
 ### Requirement: Temperature-Controlled Randomness (`RngManager`)
 
@@ -207,3 +208,19 @@ When `player_state.decision` is `DecisionState::Requested`, `DecisionSystem` SHA
 #### Scenario: Extra reach beyond stopping point preserves control on slightly underhit passes
 - **WHEN** a free ball rolls toward a `last_possessing_team` receiver who stands strictly ahead inside half-angle `max_kick_deviation(50)` at a distance between `v² / (2 · BALL_FRICTION_DECELERATION)` and `v² / (2 · BALL_FRICTION_DECELERATION) + 5.0` m
 - **THEN** `ball_control_team(game)` returns `Some(team)`, while a receiver beyond `v² / (2 · BALL_FRICTION_DECELERATION) + 5.0` m falls outside the sector and yields `None`
+
+### Requirement: Player Motion Telemetry System
+
+`ynwa-core` SHALL store sport-agnostic motion telemetry in `PlayerState::telemetry` (`PlayerTelemetry { play_distance: Length }` initialized to `0.0` m and serialized in SI meters as part of `GameState`) and provide `MotionTelemetrySystem` (`new()` and `from_timestamp(last_update)`) that accumulates each player's 2D planar displacement (`hypot(vx * dt, vz * dt)`) into `play_distance` strictly during `GameStage::Play` without modifying `player_stats` or `team_stats`.
+
+#### Scenario: MotionTelemetrySystem accumulates planar play_distance during Play only
+- **WHEN** `MotionTelemetrySystem` runs after `PhysicsSystem` while a player moves `5.0` m in `Setup("kick off")`, `12.0` m in `Play`, and `3.0` m in `Restart("throw in")`
+- **THEN** `player_state.telemetry.play_distance` equals `12.0` m (within floating-point tolerance)
+
+#### Scenario: MotionTelemetrySystem never writes to player_stats
+- **WHEN** `MotionTelemetrySystem` steps during `Play`
+- **THEN** `game.state.player_stats` and `game.state.team_stats` remain completely untouched by `MotionTelemetrySystem`
+
+#### Scenario: Resumed MotionTelemetrySystem matches continuous telemetry accumulation
+- **WHEN** a mid-match `GameState` snapshot at `t_mid` is restored via `Game::apply_state` and stepped with `MotionTelemetrySystem::from_timestamp(t_mid)`
+- **THEN** `player_state.telemetry.play_distance` continues accumulating from the restored value and matches a continuous run within floating-point tolerance
