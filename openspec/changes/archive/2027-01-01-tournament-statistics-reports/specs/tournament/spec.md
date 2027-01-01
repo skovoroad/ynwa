@@ -4,7 +4,7 @@
 
 ### Requirement: Match Execution via the Simulator and Score Extraction
 
-For each scheduled match the runner SHALL invoke `ynwa-simulator` with home as `--team-a`, away as `--team-b`, `--teams`, `--templates`, `--preambles`, simulation parameters, an output recording path, and a per-match seed. It SHALL extract `header.config.players`, `footer.elapsed_time`, `footer.team_stats`, and `footer.player_stats`, mapping `Team::A` to home and `Team::B` to away, and abort with a non-zero exit status on simulator failure.
+For each scheduled match the runner SHALL invoke `ynwa-simulator` with home as `--team-a`, away as `--team-b`, `--teams`, `--templates`, `--preambles`, simulation parameters, an output path, and a per-match seed. It SHALL extract `header.config.players` (team and number only), `footer.elapsed_time`, `team_stats`, and `player_stats` (`Team::A` home, `Team::B` away), aborting non-zero on simulator failure.
 
 #### Scenario: Home/away score mapping and failure propagation
 - **WHEN** a match is run with team `X` as home (`--team-a`) and team `Y` as away (`--team-b`)
@@ -21,17 +21,17 @@ The runner SHALL write four human-readable, space-aligned files under `<output>/
 
 #### Scenario: Statistics text reports written alongside results and standings
 - **WHEN** a tournament completes
-- **THEN** `team_stats.txt` and `player_stats.txt` are also written under `<output>/<run>/` with space-aligned columns using team folder names
+- **THEN** `team_stats.txt` and `player_stats.txt` are also written under `<output>/<run>/` with space-aligned columns using team folder names, `team_stats.txt` uses narrow per-metric tables rather than one wide team row, and players are identified by team folder name and squad number without player names
 
 ## ADDED Requirements
 
 ### Requirement: Tournament-Wide Team Statistics Aggregation and Report
 
-The runner SHALL sum all absolute team statistics (`score`, `possession_time`, `opponent_possession_time`, `play_time`, `elapsed_time`, `shots`, `passes`, `accurate_passes`, `tackles`, `successful_tackles`, `dribbles`, `successful_dribbles`, `corners`, `throw_ins`, `goal_kicks`, `recoveries`, `turnovers`, `saves`) across home and away matches, compute per-match averages and tournament percentages from sums (`0.0` on missing key or zero denominator), and write `team_stats.txt`.
+The runner SHALL sum all absolute team statistics across home and away matches, compute per-match averages and tournament percentages from sums (`0.0` on missing key or zero denominator), and write `team_stats.txt`. The report SHALL use narrow per-section tables: `Matches` (`team`, `played`), one table per absolute metric (`team`, `total`, `per_match`), and one table per percentage metric (`team`, `pct`).
 
 #### Scenario: Team statistics sum absolute counters across home and away matches and recompute percentages
 - **WHEN** team `alpha` plays two matches: Match 1 (`passes = 10`, `accurate_passes = 8`, `shots = 4`, `score = 2`) and Match 2 (`passes = 30`, `accurate_passes = 12`, `shots = 6`, `score = 0`)
-- **THEN** `team_stats.txt` reports `alpha` with total `passes = 40`, `accurate_passes = 20`, `pass_accuracy_pct = 50.0%` (not `(80% + 40%) / 2 = 60%`), total `shots = 10`, and `shot_conversion_pct = 20.0%`
+- **THEN** `team_stats.txt` reports `alpha` with total `passes = 40`, `accurate_passes = 20`, `pass_accuracy_pct = 50.0%` (not `(80% + 40%) / 2 = 60%`), total `shots = 10`, and `shot_conversion_pct = 20.0%` in separate narrow per-metric tables
 
 #### Scenario: Team possession percentage uses opponent possession totals across the tournament
 - **WHEN** team `alpha` plays Match 1 with `possession_time = 60.0` vs opponent `40.0`, and Match 2 with `possession_time = 30.0` vs opponent `70.0`
@@ -39,7 +39,7 @@ The runner SHALL sum all absolute team statistics (`score`, `possession_time`, `
 
 ### Requirement: Tournament-Wide Player Statistics Leaderboards and Goalkeeper Report
 
-The runner SHALL aggregate absolute player statistics keyed by `(team_id, squad_number)` across the tournament, recompute per-player percentages from tournament sums, track `goals_conceded` for goalkeepers (`number == 1`), and write `player_stats.txt` with Top-5 and Bottom-5 tables across all outfield players (`number != 1`) per metric plus a dedicated Goalkeepers table.
+The runner SHALL aggregate absolute player statistics keyed by `(team_id, squad_number)` across the tournament without reading player names, recompute per-player percentages from tournament sums, track `goals_conceded` for goalkeepers (`number == 1`), and write `player_stats.txt` with Top-5 and Bottom-5 tables across all outfield players (`number != 1`) per metric plus a dedicated Goalkeepers table; players SHALL be identified only by `team` and `number` columns.
 
 #### Scenario: Outfield player leaderboards report Top 5 and Bottom 5 across all teams excluding goalkeepers
 - **WHEN** a tournament of 3 teams (30 outfield players and 3 goalkeepers) finishes
@@ -51,8 +51,12 @@ The runner SHALL aggregate absolute player statistics keyed by `(team_id, squad_
 
 #### Scenario: Goalkeeper summary reports dedicated goalkeeper statistics including goals conceded
 - **WHEN** a tournament completes with 3 teams
-- **THEN** `player_stats.txt` includes a Goalkeepers section with one row per team's `#1` player showing `saves`, `goals_conceded`, `touches`, `passes`, `accurate_passes`, `pass_accuracy_pct`, `recoveries`, and `distance_covered`
+- **THEN** `player_stats.txt` includes a Goalkeepers section with one row per team's `#1` player showing `saves`, `goals_conceded`, `touches`, `passes`, `accurate_passes`, `pass_accuracy_pct`, `recoveries`, and `distance_covered`, with no player name column
 
 #### Scenario: Deterministic tie-breaking in player leaderboards
 - **WHEN** multiple outfield players share the same metric value
 - **THEN** Top 5 orders ties by `(team_id asc, number asc)` and Bottom 5 orders ties by `(team_id asc, number asc)` so repeated runs on identical inputs produce byte-identical `player_stats.txt`
+
+#### Scenario: Player names are not reported
+- **WHEN** a recording header contains player `name` fields
+- **THEN** `player_stats.txt` identifies players only by `team` and `number` columns and does not include any player names

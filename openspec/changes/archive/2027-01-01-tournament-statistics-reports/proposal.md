@@ -6,11 +6,11 @@ During tactical balancing of template teams, `tools/tournament.py` currently ext
 
 ## What Changes
 
-- Extend `tools/tournament.py` to read both `header.config.players` (mapping player indices to team, squad number, and name) and `footer.team_stats` / `footer.player_stats` from each match recording before discarding temporary files.
+- Extend `tools/tournament.py` to read both `header.config.players` (mapping player indices to team and squad number; player names are not part of tournament reports) and `footer.team_stats` / `footer.player_stats` from each match recording before discarding temporary files.
 - Aggregate absolute team and player statistics across the entire tournament, and recompute percentage metrics (`possession_pct`, `play_time_pct`, `pass_accuracy_pct`, `tackle_success_pct`, `dribble_success_pct`, `shot_conversion_pct`) from tournament-wide sums rather than averaging per-match percentages.
 - Write two additional human-readable, space-aligned reports under `<output>/<run>/`:
-  - `team_stats.txt`: per-team tournament totals, per-match averages, and recomputed percentages for every team statistic.
-  - `player_stats.txt`: per-metric **Top 5** and **Bottom 5** leaderboards across all outfield players (`number != 1`) from all teams (excluding players with zero denominator attempts from percentage bottom/top rankings), plus a dedicated goalkeeper (`number == 1`) summary section (`saves`, `passes`, `pass_accuracy_pct`, `touches`, `goals_conceded`).
+  - `team_stats.txt`: narrow per-metric tables for each team statistic showing tournament totals and per-match averages, plus separate narrow tables for recomputed percentage metrics.
+  - `player_stats.txt`: players identified by `(team_id, number)` only (no player names), per-metric **Top 5** and **Bottom 5** leaderboards across all outfield players (`number != 1`) from all teams (excluding players with zero denominator attempts from percentage bottom/top rankings), plus a dedicated goalkeeper (`number == 1`) summary section (`saves`, `goals_conceded`, `touches`, `passes`, `accurate_passes`, `pass_accuracy_pct`, `recoveries`, `distance_covered`).
 - Update `tools/test_tournament.py` (or tournament unit tests) to verify aggregation, percentage recomputation, goalkeeper separation, and report formatting.
 
 ## Capabilities
@@ -38,6 +38,7 @@ _(None — all requirements belong to the existing `tournament` capability.)_
   - `Percentage leaderboards exclude players with zero attempts`
   - `Goalkeeper summary reports dedicated goalkeeper statistics including goals conceded`
   - `Deterministic tie-breaking in player leaderboards`
+  - `Player names are not reported`
 
 ## Impact
 

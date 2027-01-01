@@ -9,7 +9,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +31,42 @@ RESULTS_HEADER = (
     "recording",
 )
 NO_RECORDING = "-"
+TEAM_ABSOLUTE_KEYS = (
+    "score",
+    "possession_time",
+    "play_time",
+    "shots",
+    "passes",
+    "accurate_passes",
+    "tackles",
+    "successful_tackles",
+    "dribbles",
+    "successful_dribbles",
+    "corners",
+    "throw_ins",
+    "goal_kicks",
+    "recoveries",
+    "turnovers",
+    "saves",
+)
+PLAYER_ABSOLUTE_KEYS = (
+    "touches",
+    "possession_time",
+    "goals",
+    "assists",
+    "shots",
+    "passes",
+    "accurate_passes",
+    "passes_received",
+    "tackles",
+    "successful_tackles",
+    "dribbles",
+    "successful_dribbles",
+    "recoveries",
+    "turnovers",
+    "saves",
+    "distance_covered",
+)
 STANDINGS_HEADER = (
     "team",
     "played",
@@ -49,10 +85,100 @@ class TournamentError(Exception):
 
 
 @dataclass(frozen=True)
+class Metric:
+    key: str
+    format: str
+    numerator: str | None = None
+    denominator: str | None = None
+
+
+TEAM_TOTAL_METRICS = (
+    Metric("score", "count"),
+    Metric("possession_time", "time"),
+    Metric("opponent_possession_time", "time"),
+    Metric("play_time", "time"),
+    Metric("elapsed_time", "time"),
+    Metric("goals_conceded", "count"),
+    Metric("shots", "count"),
+    Metric("passes", "count"),
+    Metric("accurate_passes", "count"),
+    Metric("tackles", "count"),
+    Metric("successful_tackles", "count"),
+    Metric("dribbles", "count"),
+    Metric("successful_dribbles", "count"),
+    Metric("corners", "count"),
+    Metric("throw_ins", "count"),
+    Metric("goal_kicks", "count"),
+    Metric("recoveries", "count"),
+    Metric("turnovers", "count"),
+    Metric("saves", "count"),
+)
+TEAM_PERCENTAGE_METRICS = (
+    Metric("possession_pct", "pct", "possession_time", "total_possession_time"),
+    Metric("play_time_pct", "pct", "play_time", "elapsed_time"),
+    Metric("pass_accuracy_pct", "pct", "accurate_passes", "passes"),
+    Metric("tackle_success_pct", "pct", "successful_tackles", "tackles"),
+    Metric("dribble_success_pct", "pct", "successful_dribbles", "dribbles"),
+    Metric("shot_conversion_pct", "pct", "score", "shots"),
+)
+PLAYER_OUTFIELD_METRICS = (
+    Metric("touches", "count"),
+    Metric("possession_time", "time"),
+    Metric("distance_covered", "decimal"),
+    Metric("goals", "count"),
+    Metric("assists", "count"),
+    Metric("shots", "count"),
+    Metric("shot_conversion_pct", "pct", "goals", "shots"),
+    Metric("passes", "count"),
+    Metric("accurate_passes", "count"),
+    Metric("pass_accuracy_pct", "pct", "accurate_passes", "passes"),
+    Metric("passes_received", "count"),
+    Metric("tackles", "count"),
+    Metric("successful_tackles", "count"),
+    Metric("tackle_success_pct", "pct", "successful_tackles", "tackles"),
+    Metric("dribbles", "count"),
+    Metric("successful_dribbles", "count"),
+    Metric("dribble_success_pct", "pct", "successful_dribbles", "dribbles"),
+    Metric("recoveries", "count"),
+    Metric("turnovers", "count"),
+)
+PLAYER_PERCENTAGE_METRICS = tuple(
+    metric for metric in PLAYER_OUTFIELD_METRICS if metric.denominator is not None
+)
+GOALKEEPER_METRICS = (
+    Metric("saves", "count"),
+    Metric("goals_conceded", "count"),
+    Metric("touches", "count"),
+    Metric("passes", "count"),
+    Metric("accurate_passes", "count"),
+    Metric("pass_accuracy_pct", "pct", "accurate_passes", "passes"),
+    Metric("recoveries", "count"),
+    Metric("distance_covered", "decimal"),
+)
+
+
+@dataclass(frozen=True)
 class Match:
     round: int
     home: str
     away: str
+
+
+@dataclass(frozen=True)
+class PlayerMatchStats:
+    number: int
+    stats: dict[str, float]
+
+
+@dataclass(frozen=True)
+class MatchSummary:
+    home_score: int
+    away_score: int
+    elapsed_time: float
+    home_team_stats: dict[str, float]
+    away_team_stats: dict[str, float]
+    home_players: list[PlayerMatchStats]
+    away_players: list[PlayerMatchStats]
 
 
 @dataclass(frozen=True)
@@ -62,6 +188,30 @@ class MatchResult:
     away_score: int
     seed: int
     recording: str
+    summary: MatchSummary
+
+
+@dataclass
+class TeamStatTotals:
+    team: str
+    played: int = 0
+    elapsed_time: float = 0.0
+    opponent_possession_time: float = 0.0
+    goals_conceded: float = 0.0
+    stats: dict[str, float] = field(
+        default_factory=lambda: {key: 0.0 for key in TEAM_ABSOLUTE_KEYS}
+    )
+
+
+@dataclass
+class PlayerStatTotals:
+    team: str
+    number: int
+    played: int = 0
+    goals_conceded: float = 0.0
+    stats: dict[str, float] = field(
+        default_factory=lambda: {key: 0.0 for key in PLAYER_ABSOLUTE_KEYS}
+    )
 
 
 @dataclass
@@ -289,34 +439,150 @@ def run_simulator(args, match, match_seed, recording_path):
         raise TournamentError(message)
 
 
-def read_score(recording_path):
-    """Reads the final `A`/`B` scores from the recording footer."""
-    lines = [
-        line
-        for line in recording_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    if not lines:
-        raise TournamentError(f"recording is empty: {recording_path}")
+def _stat_values(entry):
+    if not isinstance(entry, dict):
+        return {}
+    values = entry.get("values", {})
+    return values if isinstance(values, dict) else {}
+
+
+def _normalize_stats(raw_values, default_keys, recording_path, label):
+    normalized = {key: 0.0 for key in default_keys}
+    if isinstance(raw_values, dict):
+        for key, value in raw_values.items():
+            try:
+                normalized[str(key)] = float(value)
+            except (TypeError, ValueError) as error:
+                raise TournamentError(
+                    f"recording has non-numeric {label} value for {key}: "
+                    f"{recording_path}"
+                ) from error
+    return normalized
+
+
+def read_match_summary(recording_path):
+    """Reads the first and last non-empty recording lines into a match summary."""
+    first_line = None
+    last_line = None
+    line_count = 0
     try:
-        footer = json.loads(lines[-1])
+        with recording_path.open("r", encoding="utf-8") as handle:
+            for raw_line in handle:
+                line = raw_line.strip()
+                if not line:
+                    continue
+                line_count += 1
+                if first_line is None:
+                    first_line = line
+                last_line = line
+    except OSError as error:
+        raise TournamentError(f"cannot read recording: {recording_path}") from error
+    if first_line is None:
+        raise TournamentError(f"recording is empty: {recording_path}")
+
+    header = None
+    if line_count > 1:
+        try:
+            header = json.loads(first_line)
+        except json.JSONDecodeError as error:
+            raise TournamentError(
+                f"recording header is not JSON: {recording_path}"
+            ) from error
+        if not isinstance(header, dict):
+            raise TournamentError(
+                f"recording header is not a JSON object: {recording_path}"
+            )
+
+    try:
+        footer = json.loads(last_line)
     except json.JSONDecodeError as error:
         raise TournamentError(f"recording footer is not JSON: {recording_path}") from error
-    try:
-        home_values = footer["team_stats"]["A"]["values"]
-        away_values = footer["team_stats"]["B"]["values"]
-        home_score = int(home_values.get("score", 0))
-        away_score = int(away_values.get("score", 0))
-    except (KeyError, TypeError, ValueError) as error:
+    if not isinstance(footer, dict):
         raise TournamentError(
-            f"recording footer has no team_stats score: {recording_path}"
+            f"recording footer is not a JSON object: {recording_path}"
+        )
+
+    try:
+        team_stats = footer["team_stats"]
+        home_raw = team_stats["A"]["values"]
+        away_raw = team_stats["B"]["values"]
+    except (KeyError, TypeError) as error:
+        raise TournamentError(
+            f"recording footer has no team_stats: {recording_path}"
         ) from error
-    return home_score, away_score
+    if not isinstance(home_raw, dict) or not isinstance(away_raw, dict):
+        raise TournamentError(
+            f"recording footer has no team_stats values: {recording_path}"
+        )
+    home_team_stats = _normalize_stats(
+        home_raw, TEAM_ABSOLUTE_KEYS, recording_path, "team_stats"
+    )
+    away_team_stats = _normalize_stats(
+        away_raw, TEAM_ABSOLUTE_KEYS, recording_path, "team_stats"
+    )
+    try:
+        home_score = int(home_team_stats["score"])
+        away_score = int(away_team_stats["score"])
+        elapsed_time = float(footer.get("elapsed_time", 0.0))
+    except (TypeError, ValueError) as error:
+        raise TournamentError(
+            f"recording footer has invalid score or elapsed_time: {recording_path}"
+        ) from error
+
+    config_players = []
+    if header is not None:
+        config = header.get("config", {})
+        if isinstance(config, dict):
+            raw_players = config.get("players", [])
+            if isinstance(raw_players, list):
+                config_players = raw_players
+    raw_player_stats = footer.get("player_stats", [])
+    if not isinstance(raw_player_stats, list):
+        raise TournamentError(
+            f"recording footer has invalid player_stats: {recording_path}"
+        )
+
+    home_players = []
+    away_players = []
+    for index, raw_player in enumerate(config_players):
+        if not isinstance(raw_player, dict):
+            continue
+        team = raw_player.get("team")
+        if team not in ("A", "B"):
+            continue
+        try:
+            number = int(raw_player.get("number", 0))
+        except (TypeError, ValueError) as error:
+            raise TournamentError(
+                f"recording header has invalid player number: {recording_path}"
+            ) from error
+        if index < len(raw_player_stats):
+            raw_values = _stat_values(raw_player_stats[index])
+        else:
+            raw_values = {}
+        stats = _normalize_stats(
+            raw_values, PLAYER_ABSOLUTE_KEYS, recording_path, "player_stats"
+        )
+        player = PlayerMatchStats(number=number, stats=stats)
+        if team == "A":
+            home_players.append(player)
+        else:
+            away_players.append(player)
+
+    return MatchSummary(
+        home_score=home_score,
+        away_score=away_score,
+        elapsed_time=elapsed_time,
+        home_team_stats=home_team_stats,
+        away_team_stats=away_team_stats,
+        home_players=home_players,
+        away_players=away_players,
+    )
 
 
 def play_match(args, match, match_seed, recording_path):
     run_simulator(args, match, match_seed, recording_path)
-    return read_score(recording_path)
+    return read_match_summary(recording_path)
 
 
 def play_tournament(args, schedule, seeds, run_dir):
@@ -329,22 +595,25 @@ def play_tournament(args, schedule, seeds, run_dir):
                 matches_dir / f"{index:04d}_{match.home}_vs_{match.away}.jsonl"
             )
             recording = f"matches/{recording_path.name}"
-            home_score, away_score = play_match(
-                args, match, match_seed, recording_path
-            )
+            summary = play_match(args, match, match_seed, recording_path)
         else:
             recording = NO_RECORDING
             with tempfile.TemporaryDirectory() as temporary_dir:
                 recording_path = Path(temporary_dir) / "match.jsonl"
-                home_score, away_score = play_match(
-                    args, match, match_seed, recording_path
-                )
+                summary = play_match(args, match, match_seed, recording_path)
 
-        result = MatchResult(match, home_score, away_score, match_seed, recording)
+        result = MatchResult(
+            match,
+            summary.home_score,
+            summary.away_score,
+            match_seed,
+            recording,
+            summary,
+        )
         results.append(result)
         print(
-            f"Round {match.round}: {match.home} {home_score}-{away_score} "
-            f"{match.away} (seed {match_seed})"
+            f"Round {match.round}: {match.home} {summary.home_score}-"
+            f"{summary.away_score} {match.away} (seed {match_seed})"
         )
     return results
 
@@ -367,6 +636,89 @@ def compute_standings(team_ids, results):
     )
 
 
+def safe_pct(numerator, denominator):
+    if denominator <= 0.0:
+        return 0.0
+    return 100.0 * numerator / denominator
+
+
+def format_metric(value, format_kind):
+    if format_kind == "pct":
+        return f"{value:.1f}%"
+    if format_kind in ("time", "decimal"):
+        return f"{value:.1f}"
+    if format_kind == "average":
+        return f"{value:.2f}"
+    return f"{value:.0f}"
+
+
+def metric_value(source, metric, raw_value):
+    if metric.denominator is None:
+        return raw_value(source, metric.key)
+    return safe_pct(
+        raw_value(source, metric.numerator),
+        raw_value(source, metric.denominator),
+    )
+
+
+def team_total_value(totals, key):
+    if key == "elapsed_time":
+        return totals.elapsed_time
+    if key == "opponent_possession_time":
+        return totals.opponent_possession_time
+    if key == "goals_conceded":
+        return totals.goals_conceded
+    if key == "total_possession_time":
+        return totals.stats.get("possession_time", 0.0) + totals.opponent_possession_time
+    return totals.stats.get(key, 0.0)
+
+
+def aggregate_team_totals(team_ids, results):
+    totals = {team: TeamStatTotals(team) for team in team_ids}
+    for result in results:
+        summary = result.summary
+        sides = (
+            (
+                totals.get(result.match.home),
+                summary.home_team_stats,
+                summary.away_team_stats,
+            ),
+            (
+                totals.get(result.match.away),
+                summary.away_team_stats,
+                summary.home_team_stats,
+            ),
+        )
+        for side, own_stats, opponent_stats in sides:
+            if side is None:
+                continue
+            side.played += 1
+            side.elapsed_time += summary.elapsed_time
+            side.opponent_possession_time += float(
+                opponent_stats.get("possession_time", 0.0)
+            )
+            side.goals_conceded += float(opponent_stats.get("score", 0.0))
+            for key in TEAM_ABSOLUTE_KEYS:
+                side.stats[key] += float(own_stats.get(key, 0.0))
+    return totals
+
+
+def team_percentages(totals):
+    return {
+        metric.key: metric_value(totals, metric, team_total_value)
+        for metric in TEAM_PERCENTAGE_METRICS
+    }
+
+
+def team_averages(totals):
+    if totals.played == 0:
+        return {metric.key: 0.0 for metric in TEAM_TOTAL_METRICS}
+    return {
+        metric.key: team_total_value(totals, metric.key) / totals.played
+        for metric in TEAM_TOTAL_METRICS
+    }
+
+
 def format_table(header, rows):
     columns = [header, *rows]
     widths = [
@@ -381,6 +733,176 @@ def format_table(header, rows):
         ]
         lines.append("  ".join(cells).rstrip())
     return "\n".join(lines) + "\n"
+
+
+def format_team_stats(standings, team_totals):
+    ordered = [team_totals[standing.team] for standing in standings]
+    sections = []
+    matches_rows = tuple((totals.team, totals.played) for totals in ordered)
+    sections.append(
+        "Matches\n" + format_table(("team", "played"), matches_rows).rstrip()
+    )
+    for metric in TEAM_TOTAL_METRICS:
+        rows = tuple(
+            (
+                totals.team,
+                format_metric(team_total_value(totals, metric.key), metric.format),
+                format_metric(team_averages(totals)[metric.key], "average"),
+            )
+            for totals in ordered
+        )
+        sections.append(
+            f"{metric.key}\n"
+            + format_table(("team", "total", "per_match"), rows).rstrip()
+        )
+    for metric in TEAM_PERCENTAGE_METRICS:
+        rows = tuple(
+            (
+                totals.team,
+                format_metric(
+                    team_percentages(totals)[metric.key], metric.format
+                ),
+            )
+            for totals in ordered
+        )
+        sections.append(
+            f"{metric.key}\n" + format_table(("team", "pct"), rows).rstrip()
+        )
+    return "\n\n".join(sections) + "\n"
+
+
+def write_team_stats_report(run_dir, standings, team_totals):
+    (run_dir / "team_stats.txt").write_text(
+        format_team_stats(standings, team_totals), encoding="utf-8"
+    )
+
+
+def player_total_value(player, key):
+    if key == "goals_conceded":
+        return player.goals_conceded
+    return player.stats.get(key, 0.0)
+
+
+def player_percentages(player):
+    return {
+        metric.key: metric_value(player, metric, player_total_value)
+        for metric in PLAYER_PERCENTAGE_METRICS
+    }
+
+
+def aggregate_player_totals(results):
+    totals = {}
+
+    def add_player(team, player, goals_conceded):
+        key = (team, player.number)
+        total = totals.get(key)
+        if total is None:
+            total = PlayerStatTotals(team=team, number=player.number)
+            totals[key] = total
+        total.played += 1
+        total.goals_conceded += goals_conceded
+        for stat_key in PLAYER_ABSOLUTE_KEYS:
+            total.stats[stat_key] += float(player.stats.get(stat_key, 0.0))
+
+    for result in results:
+        summary = result.summary
+        for player in summary.home_players:
+            add_player(result.match.home, player, summary.away_score)
+        for player in summary.away_players:
+            add_player(result.match.away, player, summary.home_score)
+    return totals
+
+
+def player_metric_eligible(player, metric):
+    if metric.denominator is None:
+        return True
+    return player_total_value(player, metric.denominator) > 0.0
+
+
+def rank_players(players, metric, top, limit=5):
+    eligible = [
+        player for player in players if player_metric_eligible(player, metric)
+    ]
+
+    def value(player):
+        return metric_value(player, metric, player_total_value)
+
+    if top:
+        ordered = sorted(eligible, key=lambda p: (-value(p), p.team, p.number))
+    else:
+        ordered = sorted(eligible, key=lambda p: (value(p), p.team, p.number))
+    return ordered[:limit]
+
+
+def format_leaderboard(players, metric):
+    if not players:
+        return "(no eligible players)"
+    rows = tuple(
+        (
+            player.team,
+            player.number,
+            format_metric(
+                metric_value(player, metric, player_total_value), metric.format
+            ),
+        )
+        for player in players
+    )
+    return format_table(("team", "number", "value"), rows).rstrip()
+
+
+def format_player_stats(players):
+    players = list(players)
+    outfield = [player for player in players if player.number != 1]
+    goalkeepers = sorted(
+        (player for player in players if player.number == 1),
+        key=lambda player: (player.team, player.number),
+    )
+    sections = []
+    for metric in PLAYER_OUTFIELD_METRICS:
+        top = rank_players(outfield, metric, top=True)
+        bottom = rank_players(outfield, metric, top=False)
+        sections.append(
+            f"{metric.key}\nTop 5\n{format_leaderboard(top, metric)}\n\n"
+            f"Bottom 5\n{format_leaderboard(bottom, metric)}"
+        )
+    if goalkeepers:
+        header = (
+            "team",
+            "number",
+            *(metric.key for metric in GOALKEEPER_METRICS),
+        )
+        rows = tuple(
+            (
+                goalkeeper.team,
+                goalkeeper.number,
+                *(
+                    format_metric(
+                        metric_value(
+                            goalkeeper, metric, player_total_value
+                        ),
+                        metric.format,
+                    )
+                    for metric in GOALKEEPER_METRICS
+                ),
+            )
+            for goalkeeper in goalkeepers
+        )
+        goalkeeper_table = format_table(header, rows).rstrip()
+    else:
+        goalkeeper_table = "(no goalkeepers)"
+    sections.append(f"Goalkeepers\n{goalkeeper_table}")
+    return "\n\n".join(sections) + "\n"
+
+
+def write_player_stats_report(run_dir, player_totals):
+    players = (
+        player_totals.values()
+        if isinstance(player_totals, dict)
+        else player_totals
+    )
+    (run_dir / "player_stats.txt").write_text(
+        format_player_stats(players), encoding="utf-8"
+    )
 
 
 def write_reports(run_dir, results, standings):
@@ -434,9 +956,15 @@ def main(argv=None):
         return 1
 
     standings = compute_standings(args.team_ids, results)
+    team_totals = aggregate_team_totals(args.team_ids, results)
+    player_totals = aggregate_player_totals(results)
     write_reports(run_dir, results, standings)
+    write_team_stats_report(run_dir, standings, team_totals)
+    write_player_stats_report(run_dir, player_totals)
     print(f"Results: {run_dir / 'results.txt'}")
     print(f"Standings: {run_dir / 'standings.txt'}")
+    print(f"Team stats: {run_dir / 'team_stats.txt'}")
+    print(f"Player stats: {run_dir / 'player_stats.txt'}")
     return 0
 
 

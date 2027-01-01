@@ -2,7 +2,7 @@
 
 ## Context
 
-`tools/tournament.py` currently parses only `footer["team_stats"]["A"|"B"]["values"]["score"]` from each match's `.jsonl` recording and writes `results.txt` and `standings.txt`. Each `.jsonl` recording already starts with a `header` line containing `config.players` (ordered identically to `footer.player_stats`, each entry carrying `team` `"A"`/`"B"`, `number`, and `name`) and ends with a `footer` line containing `elapsed_time`, `team_stats`, and `player_stats`.
+`tools/tournament.py` currently parses only `footer["team_stats"]["A"|"B"]["values"]["score"]` from each match's `.jsonl` recording and writes `results.txt` and `standings.txt`. Each `.jsonl` recording already starts with a `header` line containing `config.players` (ordered identically to `footer.player_stats`, each entry carrying `team` `"A"`/`"B"` and `number`; `name` is present in the header but football player names are not a supported tournament report concept and are ignored) and ends with a `footer` line containing `elapsed_time`, `team_stats`, and `player_stats`.
 
 With `expand-match-statistics`, `RecordFooter` carries expanded absolute counters (and per-match percentages) for both teams and all 22 players.
 
@@ -27,7 +27,7 @@ With `expand-match-statistics`, `RecordFooter` carries expanded absolute counter
 ### 2. Data Model for Aggregation
 - **Decision**: Introduce two plain `@dataclass` accumulators in `tools/tournament.py`:
   - `TeamStatTotals(team: str)` holding `played`, `elapsed_time`, `opponent_possession_time`, `goals_conceded`, and a `dict[str, float]` of summed absolute team counters.
-  - `PlayerStatTotals(team: str, number: int, name: str)` keyed by `(team_id, number)` holding `played`, `goals_conceded`, and a `dict[str, float]` of summed absolute player counters.
+  - `PlayerStatTotals(team: str, number: int)` keyed by `(team_id, number)` holding `played`, `goals_conceded`, and a `dict[str, float]` of summed absolute player counters.
 - **Rationale**: Data-driven metric definitions (a declarative list of metric descriptors specifying key, label, formatting, and optional `(num_key, den_key)` percentage formula) keep formatting, sorting, and test coverage concise without copy-pasting 20 nearly identical blocks.
 
 ### 3. Recomputing Percentages from Tournament Sums
@@ -35,10 +35,10 @@ With `expand-match-statistics`, `RecordFooter` carries expanded absolute counter
 - **Rationale**: Averaging per-match percentages weights low-volume matches equally with high-volume matches and distorts results. Recomputing from sums is exact.
 
 ### 4. Outfield Leaderboards and Goalkeeper Separation
-- **Decision**: Partition aggregated players into `outfield = [p for p in players if p.number != 1]` and `goalkeepers = [p for p in players if p.number == 1]`.
+- **Decision**: Partition aggregated players into `outfield = [p for p in players if p.number != 1]` and `goalkeepers = [p for p in players if p.number == 1]`; identity is `(team_id, number)` only, with no name column in any player table.
   - For each outfield metric, build Top 5 (`sorted(eligible, key=lambda p: (-val(p), p.team, p.number))[:5]`) and Bottom 5 (`sorted(eligible, key=lambda p: (val(p), p.team, p.number))[:5]`).
   - For percentage metrics, `eligible` filters to players with `denominator > 0`; if `eligible` is empty, print `(no eligible players)` rather than crashing.
-  - Render a dedicated `Goalkeepers` table ordered by `(team asc, number asc)` with `saves`, `goals_conceded`, `touches`, `passes`, `accurate_passes`, `pass_accuracy_pct`, `recoveries`, `distance_covered`.
+  - Render a dedicated `Goalkeepers` table ordered by `(team asc, number asc)` with `team`, `number`, `saves`, `goals_conceded`, `touches`, `passes`, `accurate_passes`, `pass_accuracy_pct`, `recoveries`, `distance_covered`.
 - **Rationale**: Including goalkeepers in outfield Bottom 5 tables fills every offensive/distance Bottom 5 with `#1` players and hides under-involved outfield players. Separating them yields actionable tables for both roles.
 
 ### 5. Compatibility with Existing `play_match` / Test Doubles
@@ -48,7 +48,7 @@ With `expand-match-statistics`, `RecordFooter` carries expanded absolute counter
 ## Risks / Trade-offs
 
 - **Risk: Wide `team_stats.txt` table**. Displaying all 15+ absolute counters, per-match averages, and 6 percentages on a single row would exceed readable terminal width.
-  - *Mitigation*: Format `team_stats.txt` as clean, grouped space-aligned sub-tables (e.g. Totals + Percentages, and Per-Match Averages) with consistent column alignment, keeping every line readable in a standard terminal/editor.
+  - *Mitigation*: Format `team_stats.txt` as narrow space-aligned tables: a `Matches` table (`team`, `played`), one table per absolute metric (`team`, `total`, `per_match`), and one table per percentage metric (`team`, `pct`). No team results table exceeds four columns.
 - **Risk: Small tournaments with fewer than 5 outfield players**. Slicing `[:5]` naturally outputs all available players without error.
 
 ## Test strategy
