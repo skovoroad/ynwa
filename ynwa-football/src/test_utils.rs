@@ -18,7 +18,7 @@ use ynwa_core::region::GridCell;
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_core::systems::{
     ActionSystem, BallPossessionSystem, DecisionError, DecisionMaker, DecisionSystem,
-    PhysicsSystem, PlayerReactionSystem,
+    MotionTelemetrySystem, PhysicsSystem, PlayerReactionSystem,
 };
 use ynwa_core::team::Team;
 use ynwa_core::world::World;
@@ -129,6 +129,7 @@ pub(crate) fn build_recording_world_with_rng(
     ));
     world.add_system(Box::new(ActionSystem::new()));
     world.add_system(Box::new(PhysicsSystem::new()));
+    world.add_system(Box::new(MotionTelemetrySystem::new()));
 
     let collection = attach_journal(world.game_mut());
     (world, collection)
@@ -194,6 +195,13 @@ pub(crate) fn assert_equivalent(expected: &GameState, actual: &GameState) {
         assert!(
             close_velocity(&expected_player.velocity, &actual_player.velocity),
             "player {index} velocity"
+        );
+        assert!(
+            close(
+                expected_player.telemetry.play_distance.get::<meter>(),
+                actual_player.telemetry.play_distance.get::<meter>(),
+            ),
+            "player {index} telemetry play_distance"
         );
     }
     assert!(

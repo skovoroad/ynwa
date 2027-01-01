@@ -154,6 +154,12 @@ pub struct BallDef {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RefereeDef {}
 
+/// Sport-agnostic motion telemetry accumulated for a player.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayerTelemetry {
+    pub play_distance: uom::si::f32::Length,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayerState {
     pub position: Point3D,
@@ -163,6 +169,7 @@ pub struct PlayerState {
     pub decision_reason: Option<String>, // Short explanation of why this decision was made
     pub last_error: Option<String>,
     pub is_ready: bool, // True when player has reached their Setup target (decision is Stop)
+    pub telemetry: PlayerTelemetry,
 }
 
 impl PlayerState {
@@ -185,6 +192,7 @@ impl Default for PlayerState {
             decision_reason: None,
             last_error: None,
             is_ready: false,
+            telemetry: PlayerTelemetry::default(),
         }
     }
 }
@@ -356,6 +364,7 @@ impl GameBuilder {
                     decision_reason: None,
                     last_error: None,
                     is_ready: false,
+                    telemetry: PlayerTelemetry::default(),
                 }
             })
             .collect();

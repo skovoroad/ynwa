@@ -46,8 +46,9 @@ fn advance_to(world: &mut World, timestep: f32, duration: f32) {
 
 /// Materializes the journal-derived statistics into the final state, then finalizes the journal.
 fn finalize_recording(world: &mut World, events: &[JournalEntry]) -> Result<(), String> {
-    let stats = compute_match_stats(events, world.game().state().elapsed_time);
-    apply_match_stats_to_state(&mut world.game_mut().state, &stats);
+    let elapsed_time = world.game().state().elapsed_time;
+    let stats = compute_match_stats(events, &world.game().config().players, elapsed_time);
+    apply_match_stats_to_state(&mut world.game_mut().state, &stats, elapsed_time);
     world.game_mut().finish_journal()
 }
 

@@ -27,7 +27,8 @@ use ynwa_core::repository::{TeamRecord, TeamRepository};
 use ynwa_core::rng::{DefaultRngManager, RngConfig, RngManager};
 use ynwa_core::systems::decision::ScriptedDecisionMaker;
 use ynwa_core::systems::{
-    ActionSystem, BallPossessionSystem, DecisionSystem, PhysicsSystem, PlayerReactionSystem,
+    ActionSystem, BallPossessionSystem, DecisionSystem, MotionTelemetrySystem, PhysicsSystem,
+    PlayerReactionSystem,
 };
 use ynwa_core::team::Team;
 use ynwa_core::world::World;
@@ -228,6 +229,7 @@ fn add_football_systems(world: &mut World, decision_system: DecisionSystem) {
     world.add_system(Box::new(decision_system));
     world.add_system(Box::new(ActionSystem::new()));
     world.add_system(Box::new(PhysicsSystem::new()));
+    world.add_system(Box::new(MotionTelemetrySystem::new()));
 }
 
 /// Builds a football [`World`] from a team repository and Lua preambles.

@@ -12,7 +12,7 @@ use ynwa_core::record::Record;
 use ynwa_core::replay::ReplayDriver;
 use ynwa_core::rng::{DefaultRngManager, RngConfig};
 use ynwa_core::system::System;
-use ynwa_core::systems::PhysicsSystem;
+use ynwa_core::systems::{MotionTelemetrySystem, PhysicsSystem};
 use ynwa_core::world::World;
 
 /// Pins the ball the way `FootballGameManager` does at the start of every `Setup` tick.
@@ -70,6 +70,7 @@ pub fn create_football_replay_world_from_state(
     world.add_system(Box::new(ReplaySetupBallPlacer));
     world.add_system(Box::new(ReplayDriver::from_index(journal, next_index)));
     world.add_system(Box::new(PhysicsSystem::from_timestamp(last_update)));
+    world.add_system(Box::new(MotionTelemetrySystem::from_timestamp(last_update)));
     Ok(world)
 }
 

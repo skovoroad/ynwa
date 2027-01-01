@@ -7,6 +7,7 @@ use crate::field_builder::create_football_field;
 use crate::replay::{
     create_football_replay_world, create_football_replay_world_from_state, decode_football_events,
 };
+use crate::statistics::{apply_match_stats_to_state, compute_match_stats};
 use crate::test_utils::{
     assert_equivalent, build_recording_world, build_recording_world_with, STEPS, TIMESTEP,
 };
@@ -83,6 +84,71 @@ fn replay_resumed_mid_match_matches_full_replay() {
     }
 
     assert_equivalent(full.game().state(), resumed.game().state());
+}
+
+#[test]
+fn replay_materializes_matching_distance_covered_from_initial_and_resumed_state() {
+    let (original, record) = record_short_game();
+    let total_steps = record.footer.total_steps;
+    let elapsed = record.footer.elapsed_time;
+    let config = record.header.config.clone();
+
+    let mut live_state = original.game().state().clone();
+    let live_stats = compute_match_stats(&record.journal, &config.players, elapsed);
+    apply_match_stats_to_state(&mut live_state, &live_stats, elapsed);
+    let live_distances: Vec<f64> = live_state
+        .player_stats
+        .iter()
+        .map(|stats| stats.get("distance_covered"))
+        .collect();
+    assert!(
+        live_distances.iter().any(|&distance| distance > 0.0),
+        "live simulation must accumulate distance: {live_distances:?}"
+    );
+
+    let mut full = create_football_replay_world(record.clone()).unwrap();
+    for _ in 0..total_steps {
+        full.step(TIMESTEP);
+    }
+    let mut full_state = full.game().state().clone();
+    let full_stats = compute_match_stats(&record.journal, &config.players, elapsed);
+    apply_match_stats_to_state(&mut full_state, &full_stats, elapsed);
+
+    let mid = total_steps / 2;
+    let mut prefix = create_football_replay_world(record.clone()).unwrap();
+    for _ in 0..mid {
+        prefix.step(TIMESTEP);
+    }
+    let checkpoint = prefix.game().state().clone();
+    let next_index = record
+        .journal
+        .partition_point(|entry| entry.timestamp <= checkpoint.elapsed_time);
+    let mut resumed = create_football_replay_world_from_state(
+        config.clone(),
+        checkpoint,
+        record.journal.clone(),
+        next_index,
+    )
+    .unwrap();
+    for _ in mid..total_steps {
+        resumed.step(TIMESTEP);
+    }
+    let mut resumed_state = resumed.game().state().clone();
+    let resumed_stats = compute_match_stats(&record.journal, &config.players, elapsed);
+    apply_match_stats_to_state(&mut resumed_state, &resumed_stats, elapsed);
+
+    for (index, expected) in live_distances.iter().enumerate() {
+        let full_distance = full_state.player_stats[index].get("distance_covered");
+        let resumed_distance = resumed_state.player_stats[index].get("distance_covered");
+        assert!(
+            (full_distance - expected).abs() < 1e-4,
+            "player {index} full replay distance {full_distance} != live {expected}"
+        );
+        assert!(
+            (resumed_distance - expected).abs() < 1e-4,
+            "player {index} resumed replay distance {resumed_distance} != live {expected}"
+        );
+    }
 }
 
 #[test]

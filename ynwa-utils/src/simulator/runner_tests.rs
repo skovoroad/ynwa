@@ -8,8 +8,9 @@ use ynwa_recording::{json_journal_file_reader, RecordReader};
 use super::run;
 use crate::simulator::cli::Cli;
 
-const STATISTIC_KEYS: [&str; 8] = [
+const TEAM_ABSOLUTE_KEYS: [&str; 15] = [
     "possession_time",
+    "play_time",
     "shots",
     "passes",
     "accurate_passes",
@@ -17,6 +18,46 @@ const STATISTIC_KEYS: [&str; 8] = [
     "successful_tackles",
     "dribbles",
     "successful_dribbles",
+    "corners",
+    "throw_ins",
+    "goal_kicks",
+    "recoveries",
+    "turnovers",
+    "saves",
+];
+
+const TEAM_PERCENTAGE_KEYS: [&str; 6] = [
+    "possession_pct",
+    "play_time_pct",
+    "pass_accuracy_pct",
+    "tackle_success_pct",
+    "dribble_success_pct",
+    "shot_conversion_pct",
+];
+
+const PLAYER_ABSOLUTE_KEYS: [&str; 15] = [
+    "touches",
+    "possession_time",
+    "goals",
+    "assists",
+    "shots",
+    "passes",
+    "accurate_passes",
+    "passes_received",
+    "tackles",
+    "successful_tackles",
+    "dribbles",
+    "successful_dribbles",
+    "recoveries",
+    "turnovers",
+    "saves",
+];
+
+const PLAYER_PERCENTAGE_KEYS: [&str; 4] = [
+    "pass_accuracy_pct",
+    "tackle_success_pct",
+    "dribble_success_pct",
+    "shot_conversion_pct",
 ];
 
 fn workspace_path(relative: &str) -> PathBuf {
@@ -43,13 +84,14 @@ fn read_record(path: &Path) -> Record {
     reader.read().unwrap()
 }
 
+fn footer_json(path: &Path) -> serde_json::Value {
+    let text = std::fs::read_to_string(path).unwrap();
+    serde_json::from_str(text.lines().last().expect("footer line")).unwrap()
+}
+
 /// Keys present in the persisted footer statistics of `team`, read from the raw JSON Lines.
 fn footer_stat_keys(path: &Path, team: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(path).unwrap();
-    let footer: serde_json::Value =
-        serde_json::from_str(text.lines().last().expect("footer line")).unwrap();
-
-    footer["team_stats"][team]["values"]
+    footer_json(path)["team_stats"][team]["values"]
         .as_object()
         .expect("team statistics values")
         .keys()
@@ -74,21 +116,49 @@ fn run_steps_until_the_duration_elapses_and_finalizes_the_recording() {
     );
     assert_eq!(record.footer.total_steps, 4);
     assert_eq!(record.footer.elapsed_time, 1.0);
-    assert_eq!(
-        record.footer.player_stats.len(),
-        record.header.config.players.len()
-    );
+    let player_count = record.header.config.players.len();
+    assert_eq!(player_count, 22);
+    assert_eq!(record.footer.player_stats.len(), player_count);
     assert!(record.footer.team_stats.contains_key(&Team::A));
     assert!(record.footer.team_stats.contains_key(&Team::B));
 
+    let footer = footer_json(&path);
     for team in ["A", "B"] {
         let keys = footer_stat_keys(&path, team);
-        for key in STATISTIC_KEYS {
+        for key in TEAM_ABSOLUTE_KEYS
+            .iter()
+            .chain(TEAM_PERCENTAGE_KEYS.iter())
+            .chain(["score"].iter())
+        {
             assert!(
                 keys.iter().any(|present| present == key),
                 "team {team} footer statistics are missing {key}: {keys:?}"
             );
         }
+    }
+
+    let player_stats = footer["player_stats"]
+        .as_array()
+        .expect("player statistics array");
+    assert_eq!(player_stats.len(), player_count);
+    for (index, stats) in player_stats.iter().enumerate() {
+        let values = stats["values"]
+            .as_object()
+            .expect("player statistics values");
+        for key in PLAYER_ABSOLUTE_KEYS
+            .iter()
+            .chain(["distance_covered"].iter())
+            .chain(PLAYER_PERCENTAGE_KEYS.iter())
+        {
+            assert!(
+                values.contains_key(*key),
+                "player {index} footer statistics are missing {key}"
+            );
+        }
+        let distance = values["distance_covered"]
+            .as_f64()
+            .expect("distance_covered must be numeric");
+        assert!(distance >= 0.0, "player {index} distance: {distance}");
     }
 }
 

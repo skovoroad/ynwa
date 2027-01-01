@@ -55,6 +55,7 @@ fn create_test_player(
         decision_reason: None,
         last_error: None,
         is_ready: false,
+        telemetry: crate::game::PlayerTelemetry::default(),
     };
 
     (player_def, player_state)
