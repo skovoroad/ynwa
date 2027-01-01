@@ -39,15 +39,17 @@ operations:
       - For each task, write the failing test before the implementation and confirm it is red, then implement and confirm it is green.
       - Prefer idiomatic Rust stubs (todo!() / unimplemented!()) for red tests instead of commenting tests out, so the crate keeps compiling.
       - Every test must trace to a spec scenario or requirement; if a test's expected behavior must change, update the spec delta and discuss rather than weakening the assertion.
+      - Strive for maximum test coverage of all new and modified code: cover every branch, state transition, boundary value, and error path, using parameterized tests wherever input conditions fundamentally affect the result.
       - Before marking apply tasks complete, run the full verification checklist from context rule 5.
 
 rules:
   proposal:
     - State which spec scenarios (acceptance tests) this change adds or modifies.
   design:
-    - Include a "Test strategy" section naming the internal-boundary and edge-case tests and how each traces to a scenario or requirement.
+    - Include a "Test strategy" section aiming for maximum test coverage of new and modified code: explicitly enumerate internal-boundary tests, state transitions, boundary values, edge cases, and error paths (preferring parameterized cases), and trace each to a scenario or requirement.
   tasks:
     - Express each task as red (write the failing test) then green (implement), not "add code and test" in one step.
+    - Make red tasks explicitly cover all branches, edge cases, and error paths planned in the design's "Test strategy" so new code achieves maximum test coverage.
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.
